@@ -1073,6 +1073,9 @@ body.sn-embedded {
 .cp-book-reflection-text,
 .cp-quote-text,
 .cp-source-lesson-body,
+.cp-source-notes,
+.cp-reference-notes,
+.cp-theme-card-desc,
 .cp-chapter-summary {
   white-space: pre-line;
   unicode-bidi: plaintext;
@@ -1086,8 +1089,8 @@ body.sn-embedded {
   font-style: italic;
   color: var(--cp-muted);
   font-size: 0.9375rem;
-  white-space: nowrap;
 }
+.cp-unbroken { white-space: nowrap; }
 
 /* =============================================================
  * Header — view switcher
@@ -1695,6 +1698,9 @@ input.cp-input, select.cp-input { height: 36px; }
   font-weight: 600;
   letter-spacing: 0.04em;
 }
+/* Beside its picture, an Arabic name and title too. */
+.cp-people-item-name,
+.cp-reference-title { text-align: left; }
 .cp-people-item-name {
   font-family: var(--font-sans);
   font-size: 0.875rem;
