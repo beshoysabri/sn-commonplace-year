@@ -240,6 +240,21 @@ describe('Edit as text', () => {
     }
   });
 
+  it('a lesson that is left alone stays whole, however the page is divided', () => {
+    const book = { ...y, lessons: y.lessons.map((l) => (l.number === '26#05' ? { ...l, reflection: 'A talk worth hearing again.\n\nhttps://example.com/two' } : l)) };
+    const { draft } = bringOnto({ text: 'One thing.\nAnother thing.' }, book, [lesson(book, '26#05'), lesson(book, '26#17')], then);
+    for (const split of [undefined, 'lines', 'paragraphs'] as const) {
+      const choices = choose(split ? { split } : {});
+      const p = makePlan(draft.text, book, loadedOn(draft, book, then), choices);
+      expect(p.items.filter((i) => i.lesson).map((i) => [i.number, i.kind]), split).toEqual([['26#05', 'same'], ['26#17', 'same']]);
+      expect(applyPlan(book, p, choices).changed).toEqual([]);
+      expect(tidyPage(draft.text, book, loadedOn(draft, book, then), choices)!.text).toContain(textOf(book, '26#05', '26#17'));
+    }
+    // He goes on writing in it: now it is what the page says.
+    const more = draft.text.replace('example.com/two', 'example.com/two\nand its slides');
+    expect(makePlan(more, book, loadedOn({ ...draft, text: more }, book, then)).items.find((i) => i.number === '26#05')!.changes).toMatchObject([{ field: 'reflection', on: true }]);
+  });
+
   it('labels on top of the page say nothing about a lesson that is brought in', () => {
     const top = 'From: Walden\nWho: Henry David Thoreau\nThemes: simplicity\n\n';
     const { draft } = bringOnto({ text: `${top}Things do not change; we change.` }, y, [lesson(y, '26#23')], then);

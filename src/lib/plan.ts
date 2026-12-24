@@ -12,7 +12,7 @@
  */
 import { compareLesson, everyone, MOVED_ON, readAlike, type Change, type Loaded } from './compare';
 import { splitSynthesis } from './fragments';
-import { isAside, lostWords, readAside } from './lesson-text';
+import { isAside, lostWords, readAside, readOwn } from './lesson-text';
 import { parseMarkdown } from './markdown';
 import { pairUp, type BookLesson } from './match';
 import { lastIndex, numberDispenser, numberKey, numberWriter, readNumber } from './numbering';
@@ -162,6 +162,67 @@ function readPage(text: string, options: ReadOptions): Page {
   };
 }
 
+/**
+ * A lesson that was brought in ends where it ended then, however the reader
+ * would divide its lines: a link in a paragraph of its own is no lesson because
+ * it stands there. What was left alone says what it said.
+ */
+function asBrought(page: Page, loaded: Loaded[], data: CommonplaceYear): Page {
+  const { lines, reading } = page;
+  if (loaded.length === 0) return page;
+  const numbers = new Map(data.lessons.map((l) => [l.id, numberKey(l.number)]));
+  const byStart = new Map(reading.lessons.map((r) => [r.lines[0], r]));
+  const byNumber = new Map(reading.lessons.flatMap((r) => (r.number ? [[numberKey(r.number), r] as const] : [])));
+  const starts = new Map<string, number[]>();
+  lines.forEach((s, n) => s && !lines[n - 1]?.trim() && starts.set(s, [...(starts.get(s) ?? []), n]));
+  let { lessons, leftOut } = reading;
+  const put = (first: ReadLesson, to: number, whole: ReadLesson) => {
+    const from = first.lines[0];
+    const rest = lessons.filter((r) => r !== first && r.lines[0] > from && r.lines[0] <= to);
+    // Where he went on writing below it, the reader has the word.
+    if (rest.some((r) => r.lines[1] > to)) return;
+    lessons = lessons.flatMap((r) => (r === first ? [{ ...whole, ...(first.number ? { number: first.number } : {}), lines: [from, to] as [number, number] }] : rest.includes(r) ? [] : [r]));
+    leftOut = leftOut.filter((l) => l.n < from || l.n > to);
+  };
+  for (const { id, text } of loaded) {
+    const own = cleanLines(text).map((l) => l.s);
+    const from = starts.get(own[0])?.find((n) => own.every((s, i) => s === lines[n + i]) && !lines[n + own.length]?.trim());
+    const first = from === undefined ? byNumber.get(numbers.get(id) ?? '') : byStart.get(from);
+    if (!first || !lessons.includes(first)) continue;
+    if (from !== undefined) {
+      const to = from + own.length - 1;
+      if (first.lines[1] > to || (first.lines[1] === to && first.number)) continue;
+      const whole = readAs(text, first.number, data.year);
+      if (whole) put(first, to, whole);
+      continue;
+    }
+    const to = goesOn(lines, first.lines[1], own);
+    const longer = to > first.lines[1] ? readAs(lines.slice(first.lines[0], to + 1).join('\n'), first.number, data.year) : null;
+    if (longer && isMoreOf(longer, first)) put(first, to, longer);
+  }
+  return lessons === reading.lessons ? page : { ...page, reading: { ...reading, lessons, leftOut } };
+}
+
+/** Our own text, read as it is written. Its number is known already, however this year writes them. */
+const readAs = (text: string, number: string | undefined, year: number) => readOwn(number && text.startsWith(number) ? `#${text.slice(number.length)}` : text, year);
+
+/** The last line up to which the page goes on, below a line, as the text did that was brought in. */
+function goesOn(lines: string[], end: number, own: string[]): number {
+  let last = end;
+  own.forEach((s, at) => {
+    if (s !== lines[end]) return;
+    for (let [i, n] = [at + 1, end + 1]; i < own.length && own[i] === (lines[n] ?? ''); i++, n++) if (own[i]) last = Math.max(last, n);
+  });
+  return last;
+}
+
+/** The same lesson, with more at the end of a text, or labels behind it. */
+function isMoreOf(longer: ReadLesson, r: ReadLesson): boolean {
+  const texts = ['body', 'reflection', 'original'] as const;
+  const others = ['title', 'important', 'who', 'whoByQuote', 'also', 'from', 'themes', 'date'] as const;
+  return texts.every((f) => (longer[f] ?? '').startsWith(r[f] ?? '')) && others.every((f) => JSON.stringify(longer[f] || undefined) === JSON.stringify(r[f] || undefined));
+}
+
 const keyText = (r: ReadLesson) => r.body || (r.title ?? r.original ?? '');
 
 /** Names for the lessons of a page, taken from what stands there and not from the book. */
@@ -187,8 +248,8 @@ export interface OnPage {
 }
 
 /** The lessons of a page as far as his choices know them. */
-export function lessonsOnPage(text: string, data: CommonplaceYear, choices: Choices): OnPage[] {
-  const { reading } = pageOf(text, data, data.year, choices);
+export function lessonsOnPage(text: string, data: CommonplaceYear, choices: Choices, loaded: Loaded[] = []): OnPage[] {
+  const { reading } = asBrought(pageOf(text, data, data.year, choices), loaded, data);
   const keys = keysOf(reading.lessons);
   return reading.lessons.map((read, i) => ({ key: keys[i], text: keyText(read), read }));
 }
@@ -199,7 +260,7 @@ export function lessonsOnPage(text: string, data: CommonplaceYear, choices: Choi
 
 export function makePlan(text: string, data: CommonplaceYear, loaded: Loaded[] = [], choices: Choices = NO_CHOICES): Plan {
   let options = optionsFor(data, data.year, choices);
-  let page = pageOf(text, data, data.year, choices);
+  let page = asBrought(pageOf(text, data, data.year, choices), loaded, data);
 
   // The first list in an empty note brings its year along.
   const listYear = page.reading.year ?? yearOfNumbers(page.reading, data.year);
@@ -222,7 +283,7 @@ export function makePlan(text: string, data: CommonplaceYear, loaded: Loaded[] =
 /** The same for lessons that were read already. */
 export function planReading(reading: Reading, text: string, data: CommonplaceYear, loaded: Loaded[] = [], choices: Choices = NO_CHOICES): Plan {
   const lines = cleanLines(text).map((l) => l.s);
-  const page: Page = { reading, block: (r) => lines.slice(r.lines[0], r.lines[1] + 1).join('\n'), asides: [], lines };
+  const page = asBrought({ reading, block: (r) => lines.slice(r.lines[0], r.lines[1] + 1).join('\n'), asides: [], lines }, loaded, data);
   return { ...planPage(page, data, loaded, choices, optionsFor(data, data.year, choices)), year: data.year, yearFrom: null, whole: null };
 }
 
