@@ -316,7 +316,8 @@ const SETTLED = 'Divided line by line';
 /** A lesson of the page in our own form, with everything it says there, and every doubt about it that its card shows. */
 function write(item: PlanItem, r: ReadLesson, number: string, year: number): string {
   const doubts = item.lesson && item.changes.length === 0 ? lostWords(r) : r.checks.filter((c) => c !== SETTLED);
-  const notes = [...new Set([...doubts, ...item.asides])].map(writeAside);
+  // Those that stand there already keep their places, so that a tidy page stays as it is.
+  const notes = [...new Set([...item.asides, ...doubts])].map(writeAside);
   const emptied = (Object.keys(LABELS) as Array<keyof typeof LABELS>).filter((f) => r.emptied.includes(f)).map((f) => `${LABELS[f]}:`);
   const add = (text: string, more: string[] = []) => [text, ...emptied, ...more, ...notes].join('\n');
   const reads = (text: string) => {
