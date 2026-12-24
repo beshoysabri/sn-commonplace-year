@@ -9,7 +9,7 @@ describe('find and replace', () => {
     const y = createSampleYear();
     const o = { find: 'ego', put: 'self' };
     const hits = findHits(y, y.lessons, { ...o, wholeWord: true });
-    expect(hits.map((h) => [h.label, h.times])).toEqual([['the name on 2 lessons', 1], ['23#4', 3]]);
+    expect(hits.map((h) => [h.label, h.times])).toEqual([['the theme on 2 lessons', 1], ['23#4', 3]]);
     const next = replaceHits(y, hits.slice(1), { ...o, wholeWord: true });
     expect(next.lessons[3].body).toBe('The biggest self trip going is getting rid of your self, and of course the joke of it all is that your self does not exist.');
     expect(next.themes.some((t) => t.name === 'ego')).toBe(true);

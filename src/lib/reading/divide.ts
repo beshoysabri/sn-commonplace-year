@@ -99,6 +99,7 @@ function cells(page: Page, table: Table) {
 
 function listHead(page: Page, lines: Line[]): Line[] {
   const start = lines.findIndex((l) => !blank(l));
+  if (start < 0) return lines;
   const head = numberOf(page, lines[start]) ? null : readHead(lines[start].s, page.options.year);
   if (head) {
     page.ours = isOurHead(lines[start].s);

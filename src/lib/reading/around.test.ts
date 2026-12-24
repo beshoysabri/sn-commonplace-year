@@ -39,3 +39,13 @@ describe('his own sentences that sound a little like it', () => {
     for (const line of ['Would you like me to add themes as well?', 'Here are the lessons of a bad week:', 'هل تريد المزيد؟']) expect(read(line).lessons.map((l) => l.body), line).toEqual([line]);
   });
 });
+
+describe('a page of quotation signs alone', () => {
+  it('holds no lesson, whatever way to divide it was chosen for the page before', () => {
+    for (const page of ['>', '> ', '>\n>', '\t']) {
+      for (const split of [undefined, 'numbers', 'list', 'rules', 'bullets', 'paragraphs', 'lines', 'one'] as const) {
+        expect(readLessons(page, { year: 2026, split }).lessons, `${JSON.stringify(page)} as ${split}`).toEqual([]);
+      }
+    }
+  });
+});
