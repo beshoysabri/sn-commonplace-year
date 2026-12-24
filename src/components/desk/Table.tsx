@@ -389,7 +389,9 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
   const paste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const plain = e.clipboardData.getData('text/plain');
     const html = e.clipboardData.getData('text/html');
-    if (writing) {
+    // The empty last row is no lesson yet: a list pasted into it is a list, also when a tap has opened it.
+    if (writing && mark?.at.row === blank.id && !e.currentTarget.value.trim()) leave();
+    else if (writing) {
       // Into the open cell it goes like into any field, only without the marks a sheet puts around it.
       const bare = bareCell(plain, html);
       if (bare === plain) return;

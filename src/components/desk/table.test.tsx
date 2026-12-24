@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, createEvent, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseMarkdown, serializeMarkdown } from '../../lib/markdown';
 import { removeLessons, updateLessons, withBody } from '../../lib/ops';
@@ -674,6 +674,26 @@ describe('pasting', () => {
     expect(app.store.getSnapshot().data.lessons).toHaveLength(6);
     await app.user.click(within(screen.getByRole('status')).getByRole('button', { name: 'Undo' }));
     expect(app.store.getSnapshot().draft).toBeNull();
+  });
+
+  it('into the empty last row is the same when it is open already, as it is after a tap', async () => {
+    const app = await openTable();
+    await app.user.pointer({ keys: '[TouchA]', target: cell(6, TEXT) });
+    expect(editor()).toHaveFocus();
+    paste('“Be kind.”\n— Philo');
+    expect(message()).toContain('26#7 added. “Philo” is a new person.');
+    // More goes on behind it, and a paste behind half a sentence is part of the sentence.
+    await app.user.keyboard('He says so.');
+    await app.user.pointer({ keys: '[TouchA]', target: cell(7, TEXT) });
+    await app.user.keyboard('Two things: ');
+    const event = createEvent.paste(editor()!, { clipboardData: { getData: (type: string) => (type === 'text/html' ? '' : '1. Walk.\n2. Read.') } });
+    fireEvent(editor()!, event);
+    expect(event.defaultPrevented).toBe(false);
+    await app.user.pointer({ keys: '[TouchA]', target: cell(0, DATE) });
+    await app.user.pointer({ keys: '[TouchA]', target: cell(8, TEXT) });
+    paste('1. Be kind to the unkind people.\n2. They need it the most.');
+    expect(message()).toContain('This looks like 2 lessons. Look before they go in.');
+    expect(app.saved()!.lessons.slice(6).map((l) => l.body)).toEqual(['“Be kind.” He says so.', 'Two things:']);
   });
 
   it('cells with their headings find their columns, also in another order', async () => {
