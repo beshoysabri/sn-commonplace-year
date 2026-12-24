@@ -88,7 +88,7 @@ Some things are quick here:
 | To | Do this |
 |---|---|
 | give a lesson a title | write it behind the number: `26#4 Slow things` |
-| star it | put `★` or ⭐ behind the number: `26#4 ★` |
+| star it | put `★` or ⭐ behind the number, or in front of it: `26#4 ★` |
 | add a theme, a book or a date | add a line: `Themes: patience`, `From: Walden`, `Date: 12 Mar` |
 | add what you think about it | add a line: `Reflection: Twenty pages before the phone.` |
 | give it another number | change the number |
@@ -118,6 +118,8 @@ Only these themes and this date change. Everything else about the two lessons st
 4. Look at the right side, then press **Add 3 lessons**.
 
 Words around the list, such as "Here are three quotes:", get `//` in front. They stay out of the book.
+
+You can also paste between two lessons: click on the empty line there, or in front of the number of the second one. After adding, the new lessons stand at the end, in the order of their numbers.
 
 It understands:
 
@@ -158,6 +160,8 @@ Every new or changed lesson has a card. In a changed one, words that go away are
 | Much like 26#8 | it is close to a lesson you have, but it could be another one | **Change that one instead**, or do nothing: then it is a new lesson |
 | 26#4 is another lesson in the book | the number is taken by another text | nothing: it gets the next free number |
 | It stands below 26#5 without a number | it may be a lesson, or a part of the one above | give it a number, or join it to the lesson above |
+| It is a list of 4 below one number | each line may be a lesson of its own | cut the list and paste it below the last lesson: then each line gets a number. Or leave it, if it is one lesson |
+| Its number is gone from the page | the words are still there, so it is the same lesson | put the number back. To join the text to the lesson above, delete the empty line between them too |
 | **Not part of any lesson** | these lines do not go into the book | press a line to go to it |
 
 - Press the number on a card to go to that lesson on the page.
@@ -229,7 +233,7 @@ See also: 26#4, 25#7
 | `— Augustus / Erasmus` | who said it. `/` between the names of two quotes, `;` between two names for the same one |
 | `Themes: patience, work` | themes, with commas |
 | `From: The Twelve Caesars; Adages` | books, with `;` between them |
-| `Date: 12 Mar` | also `12/3`, `2026-03-12`, `12 Mar 2025` |
+| `Date: 12 Mar` | also `12/3`, `2026-03-12`, `12 Mar 2025`. The day can stand behind the number too: `26#14 12 Mar` |
 | `Original (latin): …` | the text in its own language |
 | `Reflection: …` | what it means to you |
 | `See also: 26#4, 25#7` | lessons that belong together, also from another year |
@@ -364,6 +368,7 @@ If a search or a filter is on, only the lessons shown are changed.
 
 - After every step a message at the bottom says what was done. **Undo** in it takes back exactly that step.
 - The two arrows at the top right of the Desk go further back and forward. `Ctrl+Z` does the same.
+- On the Write page `Ctrl+Z` takes back what you did last: your typing, or what you have just put into the book.
 - The Table saves each change at once. On the Write page your text is kept while you type, and the book changes when you press the button.
 - **Two devices:** what you write on the phone and on the computer is put together. If both changed the same words, the later ones stand, and a message offers the others.
 - **A locked note** can be read and copied, not changed.
@@ -406,7 +411,7 @@ If a search or a filter is on, only the lessons shown are changed.
 
 **A lesson I deleted from the page is still in the book.** That is on purpose. See [Delete a lesson](#delete-a-lesson).
 
-**I moved a lesson on the page, and it went back.** Lessons stand in the order of their numbers. Change the number, or use **Number in this order** in the Table.
+**I moved a lesson on the page, and the button says "No changes".** In the book the lessons stand in the order of their numbers. Change the number, or use **Number in this order** in the Table.
 
 **A pasted list was divided in the wrong places.** Undo it. Then empty the page (`Ctrl+A`, `Delete`), paste it there and choose how it is divided. See [Work on only a few lessons](#work-on-only-a-few-lessons).
 

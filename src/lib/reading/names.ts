@@ -324,7 +324,8 @@ function couldBeSomebody(t: string, isKnown?: Knows, own = false): boolean {
     // "Viktor Frankl." is a name; "Nothing, Lucilius, is ours, except time." is not one with its book.
     return !CLAUSES.has(first) && isOnlyName(core.replace(/[,،].*$/, '')) && !/[,،]\s*\p{Ll}/u.test(core);
   }
-  if (isTitleCase(said)) return true;
+  // "May Sarton, Journal of a Solitude (1973)" begins with a name, "May the road rise" doesn't.
+  if (isTitleCase(said.replace(/\s*\((?:1\d|20)\d\d\)$/, ''))) return true;
   if (CLAUSES.has(first)) return list.length === 1 && /^(?:i|he|she|we|you|they)$/.test(first);
   return HOMELY.test(said) || !VERB.test(said);
 }

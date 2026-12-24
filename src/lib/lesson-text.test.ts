@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createSampleYear } from './data';
-import { lessonsToText, lessonToText, readOwn, writeDate } from './lesson-text';
+import { lessonsToText, lessonToText, readOwn, writeDate, writeLesson } from './lesson-text';
 import { lessonOf, readLessons, type ReadLesson } from './reading';
 import { randomYear } from '../test/randomYear';
 import { seeded } from '../test/random';
@@ -47,6 +47,13 @@ describe('a lesson as text', () => {
         'Reflection: Five voices, one argument. The path is a verb, not a noun.',
       ].join('\n'),
     );
+  });
+
+  it('says that a title is one where it reads like a day', () => {
+    const text = '26#1\nTitle: 12 March\nBread is a slow teacher.\nDate: 14 Mar';
+    const read = readOwn(text, 2026)!;
+    expect([read.title, read.date]).toEqual(['12 March', '2026-03-14']);
+    expect(writeLesson(read, 2026)).toBe(text);
   });
 
   it('writes a date the short way inside the year', () => {

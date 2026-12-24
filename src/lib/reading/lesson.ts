@@ -345,9 +345,9 @@ interface Piece {
   written: string;
 }
 
-/** Whether a line behind a number is the lesson's title, and not already its text. */
+/** Whether a line behind a number is the lesson's title, and not already its text, or its day. */
 export function readsAsTitle(title: string, own = false, isKnown?: ReadOptions['isKnown']): boolean {
-  if (!title || SENTENCE_END.test(title) || opensQuote(title) || /^[—―]/.test(title)) return false;
+  if (!title || SENTENCE_END.test(title) || opensQuote(title) || /^[—―]/.test(title) || readDate(title, 2000)) return false;
   const name = inlineName(title, { isKnown });
   if (name && (!name.guess || isKnown?.(readCredit(name.credit, isKnown).who[0] ?? ''))) return false;
   return own || (!name && !/[;:,]$/.test(title) && words(title).length <= 10);

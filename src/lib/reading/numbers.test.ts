@@ -16,6 +16,8 @@ describe('the number at the start of a line', () => {
     ['#٢٩', '29', ''],
     ['Lesson 7:', '7', ''],
     ['Number: 26#40', '26#40', ''],
+    ['★ 26#6', '26#6', '★'],
+    ['⭐ 26#6 On bread', '26#6', '⭐ On bread'],
   ])('%s', (line, number, head) => {
     expect(readNumberLine(line)).toMatchObject({ number, head });
   });
@@ -30,6 +32,14 @@ describe('the number at the start of a line', () => {
     expect(readDashed('24-7 is a lie')).toBeNull();
     expect(readDashed('2026-03-12')).toBeNull();
   });
+});
+
+it('behind the number stands a title, or the day', () => {
+  const read = (head: string) => readLessons(`26#1 ${head}\nSalt remembers the sea.`, { year: 2026 }).lessons[0];
+  expect(read('On salt')).toMatchObject({ title: 'On salt', body: 'Salt remembers the sea.' });
+  for (const day of ['24 Dec', '★ 24 Dec', '- 24/12/2026', '24.12.2026']) expect(read(day)).toMatchObject({ date: '2026-12-24', body: 'Salt remembers the sea.' });
+  expect(read('24 Dec').title).toBeUndefined();
+  expect(readLessons('★ 26#1\nSalt remembers the sea.', { year: 2026 }).lessons[0]).toMatchObject({ number: '26#1', important: true, body: 'Salt remembers the sea.' });
 });
 
 describe('numbers with a dash on a page', () => {

@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { createEmptyYear, createNewLesson } from './data';
 import { insertByNumber } from './numbering';
 import { removeLessons, updateLessons } from './ops';
-import { withText } from './page';
+import { bringOnto, withText } from './page';
 import { applyPlan, makePlan, NO_CHOICES, sayTally, tally, toCheck, type Choices } from './plan';
 import corpus from './reading/reading.corpus.json';
-import { addBelow, bringBack, completePage, followBook, loadedOnWhole, mergeWhole, nextOnPage, numberBelow, planWhole, putList, restingPage, samePage, saysTheYear, startPage, waitsAt, wholeAfterAdding, withNext, withoutWaiting, writtenOn } from './whole-page';
+import { addBelow, asWhole, bringBack, completePage, followBook, isOutOfOrder, loadedOnWhole, mergeWhole, nextOnPage, numberBelow, planWhole, putList, restingPage, samePage, saysTheYear, startPage, waitsAt, wholeAfterAdding, withNext, withoutWaiting, writtenOn } from './whole-page';
 import { lessonOf } from './reading';
 import { foldPage, unfoldPage, yearPage } from './year-page';
 import { demoYear } from '../sample/demo';
@@ -132,6 +132,124 @@ describe('what he does to the page', () => {
     const back = completePage(unfoldPage({ ...kept, loaded: [...kept.loaded!] }, YEAR), YEAR);
     expect(back).toEqual(page);
     expect(button(back, YEAR)).toBe('Add 1 and change 1');
+  });
+});
+
+describe('what stands between lessons he left alone is read by itself', () => {
+  const SIX = yearOf(`${LIST}
+
+26#4
+Bread is a slow teacher.
+
+26#5
+Well begun is half done.
+— Aristotle
+
+26#6
+Every river begins small.`);
+  const FAR = '\n\nI keep my notes in one place.';
+  const changes = (d: Draft, y: CommonplaceYear) => planOf(d, y).items.filter((i) => i.kind !== 'same').map((i) => [i.number, i.kind, ...i.changes.map((c) => `${c.field}: ${c.after}`)]);
+
+  it('a thought without a number goes to no lesson further up that he has changed', () => {
+    const page = write(SIX, (t) => t.replace('message', 'letter').replace('— Aristotle', `— Aristotle${FAR}`));
+    expect(changes(page, SIX)).toEqual([['26#3', 'changed', 'body: Answer the letter you have been avoiding.'], ['26#7', 'new']]);
+    expect(planOf(page, SIX).items.at(-2)).toMatchObject({ kind: 'new', notes: ['It stands below 26#5 without a number'] });
+  });
+
+  it('and no lesson between the two is on the page twice once the book has changed', () => {
+    const page = write(SIX, (t) => t.replace('little', 'less').replace('slow teacher.', `slow teacher.${FAR}`));
+    const later = edit(SIX, '26#3', { body: 'Answer the message you have been avoiding. Today, before noon.' });
+    const next = followBook(page, SIX, later)!;
+    expect(next.text).toBe(page.text.replace('avoiding.', 'avoiding. Today, before noon.'));
+    expect(button(next, later)).toBe('Add 1 and change 1');
+    const { data } = applyPlan(later, planOf(next, later), NO_CHOICES);
+    expect(data.lessons.map((l) => l.body)).toContain('Answer the message you have been avoiding. Today, before noon.');
+    expect(data.lessons.at(-1)!.body).toBe('I keep my notes in one place.');
+  });
+
+  it('a hashtag, a label or a day belongs to the lesson right above it', () => {
+    const below = (line: string) => changes(write(SIX, (t) => t.replace('message', 'letter').replace('— Aristotle', `— Aristotle\n\n${line}`)), SIX)[1];
+    expect(below('#courage')).toEqual(['26#5', 'changed', 'themes: courage']);
+    expect(below('Date: 12 Mar')).toEqual(['26#5', 'changed', 'date: 12 Mar']);
+    expect(below('12 March')).toEqual(['26#5', 'changed', 'date: 12 Mar']);
+  });
+
+  it('a label above the first lesson says nothing about the others, and he is told', () => {
+    for (const label of ['Themes: courage', 'Date: 12 Mar', 'From: Walden']) {
+      for (const change of [(t: string) => t.replace('message', 'letter'), (t: string) => t.replace('little', 'less'), (t: string) => `${t}\n\n26#7\nThe sea refuses no river.`]) {
+        const plan = planOf(write(SIX, (t) => `${label}\n\n${change(t)}`), SIX);
+        expect(plan.reading.leftOut.map((l) => l.s)).toEqual([label]);
+        for (const i of plan.items) expect([i.read.themes?.includes('courage') ?? false, i.read.date, i.changes.length > 1]).toEqual([false, undefined, false]);
+      }
+    }
+  });
+
+  it('a list of another year keeps its days, and the lessons of this year keep theirs', () => {
+    const y = yearOf('26#1\nWho does not thank for little will not thank for much.\nDate: 12 Mar\n\n26#2\nBread is a slow teacher.');
+    const page = write(y, (t) => `${t.replace('little', 'less')}\n\nLessons 2017\n\n#1\nSalt remembers the sea.\nDate: 3 Apr`);
+    expect(planOf(page, y).yearFrom).toMatchObject({ year: 2017 });
+    expect(changes(page, y)).toEqual([['26#1', 'changed', 'body: Who does not thank for less will not thank for much.'], ['26#3', 'new']]);
+    expect(planOf(page, y).items.at(-1)!.read.date).toBe('2017-04-03');
+  });
+
+  it('two changes do what each of them does alone', () => {
+    const one = (t: string) => t.replace('message', 'letter');
+    const others: Array<(t: string) => string> = [
+      (t) => t.replace('— Aristotle', '— Aristotle\n\n- Salt.\n- Bread and salt.'),
+      (t) => t.replace('— Aristotle', '— Aristotle\n\n“Festina lente.” — Augustus'),
+      (t) => t.replace('begins small.', 'begins small.\nReflection: So do I.'),
+      (t) => t.replace(/26#6[\s\S]*/, ''),
+      (t) => `${t}\n\n## Rest\n\n26#7\nLeave the last word to the other.`,
+    ];
+    for (const other of others) {
+      const [alone, both] = [other, (t: string) => one(other(t))].map((f) => planOf(write(SIX, f), SIX));
+      const rest = (p: typeof alone) => p.items.filter((i) => i.number !== '26#3').map((i) => [i.number, i.kind, i.read.body, i.read.who, i.read.themes, i.read.reflection, i.notes]);
+      expect(rest(both)).toEqual(rest(alone));
+      expect(both.gone).toEqual(alone.gone);
+      expect(both.reading.leftOut).toEqual(alone.reading.leftOut);
+    }
+  });
+});
+
+describe('what the page says where nothing is to be added', () => {
+  it('lessons in another order are the year all the same', () => {
+    const [a, b, c] = LIST.split('\n\n');
+    const moved = `${a}\n\n${c}\n\n${b}\n\n26#4\n`;
+    expect(saysTheYear(moved, YEAR)).toBe(true);
+    expect([moved, restingPage(YEAR)].map((t) => isOutOfOrder(t, YEAR))).toEqual([true, false]);
+    expect(writtenOn(null, moved, YEAR)).toBeNull();
+    // One of them twice, or one word in it, is something he has done.
+    expect(saysTheYear(`${a}\n\n${c}\n\n${c}`, YEAR)).toBe(false);
+    expect(saysTheYear(moved.replace('message', 'massage'), YEAR)).toBe(false);
+  });
+
+  it('a lesson that has lost its number is still the one, and he is told', () => {
+    const page = write(YEAR, (t) => t.replace('26#3\n', ''));
+    expect(button(page, YEAR)).toBe('Nothing to add');
+    expect(planOf(page, YEAR).items.at(-1)).toMatchObject({ kind: 'same', notes: ['Its number is gone from the page. By its words it is still 26#3'] });
+    expect(toCheck(planOf(page, YEAR), NO_CHOICES)).toHaveLength(1);
+  });
+
+  it('a list typed below one number may be several lessons', () => {
+    const listed = (list: string) => planOf(write(YEAR, (t) => `${t}\n\n26#4\n${list}`), YEAR).items.at(-1)!.notes;
+    expect(listed('1. The obstacle is the way. — Marcus Aurelius\n2. A closed door is also an answer.\n3. Festina lente. — Augustus')).toEqual(['It is a list of 3 below one number. Each may be a lesson of its own']);
+    expect(listed('- Bread.\n- Salt.')).toHaveLength(1);
+    // With words above it, it is a part of the text.
+    expect(listed('Three things to carry:\n- Bread.\n- Salt.')).toEqual([]);
+  });
+
+  it('an empty number above the one he wrote himself is nothing', () => {
+    const plan = planOf(write(YEAR, (t) => `${t}\n\n26#4\n\n26#7 ★\nBread is a slow teacher.`), YEAR);
+    expect([plan.items.length, plan.reading.leftOut, plan.items.at(-1)!.number]).toEqual([4, [], '26#7']);
+    // Where nothing follows it, he is told.
+    expect(planOf(write(YEAR, (t) => t.replace('26#3', '26#9\n\n26#3')), YEAR).reading.leftOut.length + planOf(write(YEAR, (t) => t.replace('26#3', '26#9\n\n26#3')), YEAR).items.filter((i) => i.kind === 'none').length).toBe(1);
+  });
+
+  it('how it is divided is only said where something is divided in another way', () => {
+    const splits = (d: Draft) => planOf(d, YEAR).reading.splits;
+    expect(splits(write(YEAR, (t) => t.replace('little', 'less')))).toEqual(['numbers']);
+    expect(splits(write(YEAR, (t) => t.replace('— Estonian Proverb', '— Estonian Proverb\n\nBread is a slow teacher.')))).toEqual(['numbers']);
+    expect(splits(write(YEAR, (t) => `${t}\n\n- Bread is a slow teacher.\n- Salt remembers the sea.`))).toEqual(['numbers', 'bullets']);
   });
 });
 
@@ -285,6 +403,56 @@ describe('the book changes while the page is unfinished', () => {
   });
 });
 
+describe('two lessons with one number on the page', () => {
+  // He wrote below 26#4, and the Table has given that number away meanwhile.
+  const later = add(YEAR, '26#4', 'From the phone.');
+  const page = followBook(write(YEAR, (t) => t + NEW), YEAR, later)!;
+  const off = (text: string) => text.replace('26#4\nFrom the phone.\n\n', '');
+
+  it('when he takes the one of the book off, his own does not write it over', () => {
+    expect(button(page, later)).toBe('Add 1 lesson');
+    const next = writtenOn(page, off(page.text), later)!;
+    expect(button(next, later)).toBe('Add 1 lesson');
+    const { data } = applyPlan(later, planOf(next, later), { ...NO_CHOICES, ...next.choices } as Choices);
+    expect(data.lessons.map((l) => [l.number, l.body]).slice(3)).toEqual([['26#4', 'From the phone.'], ['26#5', 'Bread is a slow teacher.']]);
+    // The note remembers it.
+    const again = completePage(unfoldPage({ ...foldPage(next, later), loaded: [...next.loaded!] }, later), later);
+    expect(button(again, later)).toBe('Add 1 lesson');
+  });
+
+  it('nor when he deletes it letter by letter', () => {
+    let d = page;
+    const at = d.text.indexOf('From the phone.') + 'From the phone.'.length;
+    for (let n = at; n > at - 'From the phone.'.length - 6; n--) d = writtenOn(d, d.text.slice(0, n - 1) + d.text.slice(n), later)!;
+    expect(d.text).not.toContain('phone');
+    expect(button(d, later)).toBe('Add 1 lesson');
+  });
+
+  it('writing it anew at its place still changes it', () => {
+    const next = write(YEAR, (t) => t.replace('Answer the message you have been avoiding.', 'Bread is a slow teacher.'));
+    expect(button(next, YEAR)).toBe('Change 1 lesson');
+  });
+});
+
+describe('a page of some lessons that becomes the whole year', () => {
+  const some = (y: CommonplaceYear, then = new Map<string, string>()) => bringOnto(null, y, [lesson(y, '26#2'), lesson(y, '26#3')], then);
+
+  it('knows of the book what was changed in it until then, whatever the clock says', () => {
+    const old = { ...YEAR, lessons: YEAR.lessons.map((l, i) => ({ ...l, updatedAt: `2026-01-0${i + 1}T00:00:00.000Z` })) };
+    expect(some(old).draft.since).toBe('2026-01-03T00:00:00.000Z');
+    expect(startPage(old).since).toBe('2026-01-03T00:00:00.000Z');
+  });
+
+  it('is nothing unfinished when he has changed nothing, and stands in the order of the book', () => {
+    const then = new Map<string, string>();
+    const { draft } = bringOnto(some(YEAR, then).draft, YEAR, YEAR.lessons, then);
+    const loaded = () => YEAR.lessons.map((l) => ({ id: l.id, text: then.get(l.id)!, number: l.number }));
+    expect(asWhole(draft, loaded(), YEAR)).toBeNull();
+    const typed = asWhole({ ...draft, text: draft.text.replace('message', 'letter') }, loaded(), YEAR)!;
+    expect(typed.text).toBe(LIST.replace('message', 'letter'));
+  });
+});
+
 describe('a page out of the note', () => {
   it('has the lessons that a version without whole pages has put into the book', () => {
     const page = foldPage(write(YEAR, (t) => t + NEW), YEAR);
@@ -424,6 +592,50 @@ describe('a list that is pasted onto the whole year', () => {
   it('keeps the numbers of lessons it knows, and the day of another year', () => {
     const list = put('2024|CODE\n\n24#01\nBread is a slow teacher.\nDate: 28 Dec\n\n24#02\nAnswer the message you have been avoiding.\nThemes: work')!;
     expect(list.text).toBe(`${LIST}\n\n26#4\nBread is a slow teacher.\nDate: 2024-12-28\n\n26#3\nAnswer the message you have been avoiding.\nThemes: work`);
+  });
+
+  describe('between two lessons', () => {
+    const page = restingPage(YEAR);
+    /** The caret stands in front of these words, and so many letters further up. */
+    const at = (words: string, up = 0) => page.indexOf(words) - up;
+    const between = (list: string, place: number, end = place) => putList(page, [place, end], list, YEAR);
+
+    it('on the blank line, or in front of a number, it stands apart from both; the number that waits moves on', () => {
+      const LISTED = '1. One thing.\n2. Another thing.';
+      const want = `${LIST.replace('\n\n26#3', '\n\n26#4\nOne thing.\n\n26#5\nAnother thing.\n\n26#3')}\n\n26#6\n`;
+      for (const place of [at('26#3', 1), at('26#3')]) expect(between(LISTED, place)!.text).toBe(want);
+      expect(between(LISTED, at('26#3'))!.caret).toBe(want.indexOf('Another thing.') + 'Another thing.'.length);
+      // Also in the place of a lesson that he has selected.
+      const over = between(LISTED, at('26#2'), at('26#3'))!;
+      expect(over.text).toContain('— Estonian Proverb\n\n26#4\nOne thing.\n\n26#5\nAnother thing.\n\n26#3\n');
+    });
+
+    it('one lesson as well, when it is one by itself; words alone go on where they are put', () => {
+      expect(between('Festina lente.\n— Augustus', at('26#3', 1))!.text).toContain('Themes: simplicity\n\n26#4\nFestina lente.\n— Augustus\n\n26#3\n');
+      expect(between('Festina lente.', at('26#3'))!.text).toContain('Themes: simplicity\n\n26#4\nFestina lente.\n\n26#3\n');
+      expect(between('Festina lente.', at('26#3', 1))).toBeNull();
+      expect(between('Themes: work', at('26#3', 1))).toBeNull();
+      // Right behind the last word he goes on with the lesson above.
+      const more = page.replace('Themes: simplicity\n', 'Themes: simplicity\n\n');
+      expect(putList(more, [more.indexOf('26#3') - 2, more.indexOf('26#3') - 2], 'Festina lente.\n— Augustus', YEAR)).toBeNull();
+    });
+
+    it('below a number that has no words yet it is the text of that lesson', () => {
+      const empty = page.replace('Answer the message you have been avoiding.', '');
+      const below = empty.indexOf('26#3\n') + 5;
+      expect(putList(empty, [below, below], 'One thing.\n\nAnother thing.', YEAR)).toBeNull();
+    });
+  });
+
+  it('a number that another lesson has stays as it is written: the card says so', () => {
+    const list = put('26#2\nالبساطة.\n\n26#3\nأجب على الرسالة.')!;
+    expect(list.text).toBe(`${LIST}\n\n26#2\nالبساطة.\n\n26#3\nأجب على الرسالة.`);
+    const plan = planOf(writtenOn(null, list.text, YEAR)!, YEAR);
+    expect(plan.items.slice(3)).toMatchObject([{ kind: 'new', number: '26#4', notes: ['26#2 is another lesson in the book'] }, { kind: 'new', number: '26#5', notes: ['26#3 is another lesson in the book'] }]);
+    // In the place of all that was there, the numbers are those of his lessons.
+    const all = restingPage(YEAR).replace('Answer the message you have been avoiding.', 'Reply today, however late it is.');
+    const over = putList(restingPage(YEAR), [0, restingPage(YEAR).length], all, YEAR)!;
+    expect(planOf(writtenOn(null, over.text, YEAR)!, YEAR).items.map((i) => [i.number, i.kind])).toEqual([['26#1', 'same'], ['26#2', 'same'], ['26#3', 'changed']]);
   });
 
   it('but not one lesson, nor a text in the middle of a lesson', () => {

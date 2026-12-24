@@ -80,7 +80,7 @@ All three are made as you type them, wherever a name can go. Two spellings of on
 
 **[How to use the Desk](docs/desk.md)** explains it step by step, with pictures. In short:
 
-**Write** (`a`) shows the whole year as one page of text. Change any lesson where it stands, and go on below the last one: the next number waits there, and after a lesson `Enter` twice gives the one after it. Or paste a list as you have it: numbers or bullets, one paragraph for each quote, cells from a spreadsheet. Below your lessons it gets the same form as they have, with the next numbers. A list that has your own lessons in it, corrected in a chat or a spreadsheet, changes those lessons. Beside the page stands what was understood, before anything is in the book:
+**Write** (`a`) shows the whole year as one page of text. Change any lesson where it stands, and go on below the last one: the next number waits there, and after a lesson `Enter` twice gives the one after it. Or paste a list as you have it: numbers or bullets, one paragraph for each quote, cells from a spreadsheet. Below your lessons, or on the empty line between two of them, it gets the same form as they have, with the next numbers. A list that has your own lessons in it, corrected in a chat or a spreadsheet, changes those lessons. Beside the page stands what was understood, before anything is in the book:
 
 - a lesson that is there already is found by its number and words, and only the difference is shown, word by word; in doubt it is a new one, with the lesson it is much like offered beside it;
 - what is added or changed starts ticked; taking something away never does: a missing line, a quote or a theme less, a shorter text;
@@ -93,7 +93,7 @@ All three are made as you type them, wherever a name can go. Two spellings of on
 
 "Edit as text", from a selection in the Table, puts only those lessons on a page of their own; so does emptying the page, for a list you want to look at by itself. "Bring in all lessons" makes it the whole year again.
 
-On a phone "Check" leads from the page to all this; nothing goes in before it was seen. "Discard changes", "Tidy the page", pasted lists and "Edit as text" can be undone like every other change; as long as the page is unfinished, `Ctrl+Z` speaks of the page alone. A line that begins with `//` is a note to yourself and never goes into the book.
+On a phone "Check" leads from the page to all this; nothing goes in before it was seen. "Discard changes", "Tidy the page", pasted lists and "Edit as text" can be undone like every other change; as long as the page is unfinished, `Ctrl+Z` speaks of the page, and of what has just gone from it into the book. A line that begins with `//` is a note to yourself and never goes into the book.
 
 An unfinished page is kept in the note until you add it or discard it, and so is what you left out, unticked or answered (one line, `@choices:`). After adding you are still on it: it shows the year with what came in, and what did not go in stays unfinished there, the lessons you left out, until you take them, and changes that still wait for a tick or an answer. The text the Desk writes itself, and reads best:
 

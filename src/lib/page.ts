@@ -155,7 +155,7 @@ const lastRead = new WeakMap<PageChoices, LastRead>();
 const decided = (choices: Choices) => new Set([...Object.keys(choices.as), ...Object.keys(choices.ticks).map(keyOfTick)]);
 
 /** The lines of a text that are not the same in another one. */
-function changedLines(text: string, other: string): [number, number] {
+export function changedLines(text: string, other: string): [number, number] {
   const [start, end] = sameEnds(text, other);
   const line = (at: number) => text.slice(0, at).split('\n').length - 1;
   return [line(start), line(text.length - end)];
@@ -408,8 +408,9 @@ export function leftAfterAdding(draft: Draft | null, plan: Plan, choices: Choice
 /** "3 lessons added. 1 is left on the page. 2 lines that belonged to no lesson are gone." */
 export function sayAdded(applied: Applied, plan: Plan, choices: Choices): string {
   const left = plan.items.filter((i) => stays(i, choices)).length;
-  // Notes to himself under a lesson go with it, unless the lesson stays.
-  const notes = plan.items.reduce((n, i) => n + (stays(i, choices) ? 0 : i.asides.length), 0);
+  // Notes to himself under a lesson go with it, unless the lesson stays. So does what found no place in one that
+  // stands in the book already: a second date, which its card has named.
+  const notes = plan.items.reduce((n, i) => n + (stays(i, choices) ? 0 : i.asides.length + (i.kind === 'same' ? lostWords(i.read).length : 0)), 0);
   const lost = plan.reading.leftOut.length + plan.items.filter((i) => i.kind === 'none' && !isLeftOut(i, choices)).length + notes;
   return [
     `${sayApplied(applied)}.`,

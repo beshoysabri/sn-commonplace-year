@@ -28,6 +28,24 @@ const lessons = (y: CommonplaceYear | null) => y?.lessons.map((l) => `${l.number
 const onPhone = () => {
   window.matchMedia = ((query: string) => ({ matches: query === NARROW || query.includes('coarse'), media: query, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
 };
+/** A window that he makes narrow, and wide again. */
+const onDesktop = () => {
+  let narrow = false;
+  const listening = new Set<() => void>();
+  window.matchMedia = ((query: string) => ({
+    get matches() {
+      return query === NARROW && narrow;
+    },
+    media: query,
+    addEventListener: (_: string, tell: () => void) => listening.add(tell),
+    removeEventListener: (_: string, tell: () => void) => listening.delete(tell),
+  })) as unknown as typeof window.matchMedia;
+  return () =>
+    act(() => {
+      narrow = !narrow;
+      for (const tell of [...listening]) tell();
+    });
+};
 afterEach(() => {
   delete (window as { matchMedia?: unknown }).matchMedia;
 });
@@ -139,6 +157,119 @@ describe('the page is the whole year', () => {
     expect(saved()!.lessons).toHaveLength(3);
     expect(saved()!.draft!.text).toContain('Bread is a slow teacher.');
   });
+});
+
+describe('Ctrl+Z and Ctrl+Shift+Z', () => {
+  const undo = '{Control>}z{/Control}';
+  const redo = '{Control>}{Shift>}z{/Shift}{/Control}';
+
+  it('a change that has gone into the book comes back out of it, though the page says the same', async () => {
+    const { user, saved } = await open();
+    await typeAt(user, 'simplicity!', ' I say.');
+    await user.click(await screen.findByRole('button', { name: 'Change 1 lesson' }));
+    await user.click(field());
+    await user.keyboard(undo);
+    expect(lessons(saved())![1]).toBe('26#2 Simplicity, simplicity, simplicity!');
+    expect(field().value).toContain('simplicity! I say.');
+    expect(within(message()).getByText('Undone: 1 changed')).toBeInTheDocument();
+    // What he typed is the field's own to take back now. And the other way round it goes in again.
+    await user.keyboard(redo);
+    expect(lessons(saved())![1]).toBe('26#2 Simplicity, simplicity, simplicity! I say.');
+  });
+
+  it('a deletion too, also when something else waits on the page', async () => {
+    const { user, saved } = await open();
+    fireEvent.change(field(), { target: { value: `${field().value.replace(/26#2[\s\S]*?\n\n/, '')}Not yet.` } });
+    await user.click(await screen.findByRole('button', { name: 'Delete it' }));
+    await user.click(button('Leave out'));
+    await user.click(button('Delete 1 lesson'));
+    expect(saved()!.lessons).toHaveLength(2);
+    await user.click(field());
+    await user.keyboard(undo);
+    expect(saved()!.lessons).toHaveLength(3);
+    expect(field().value).toContain('Not yet.');
+    expect(button('Delete 1 lesson')).toBeEnabled();
+  });
+
+  it('a list that he has written on below stays, and nothing of it is there twice', async () => {
+    const { user, saved } = await open();
+    paste({ 'text/plain': '1. Bread is a slow teacher.\n2. Festina lente.' });
+    await user.type(field(), '{Enter}{Enter}Salt remembers the sea.', { skipClick: true });
+    const page = field().value;
+    await user.click(await screen.findByRole('button', { name: 'Add 3 lessons' }));
+    await user.click(field());
+    await user.keyboard(undo + undo + undo);
+    expect(field().value).toBe(page);
+    expect(saved()!.lessons).toHaveLength(3);
+    await user.keyboard(redo + redo + redo);
+    expect(saved()!.lessons).toHaveLength(6);
+    expect(field().value).toBe(`${page}\n\n26#7\n`);
+  });
+
+  it('one too many after his own letters does not touch the book', async () => {
+    const { user, desk, saved } = await open();
+    await desk('Table');
+    await user.click(screen.getAllByRole('button', { name: 'Star' })[1]);
+    await desk('Write');
+    await user.type(field(), 'x{Backspace}', { skipClick: true });
+    await user.keyboard(undo);
+    expect(saved()!.lessons[1].important).toBe(true);
+  });
+});
+
+describe('the window gets narrow while he writes, and wide again', () => {
+  it('the field is the same one, and keeps the focus', async () => {
+    const turn = onDesktop();
+    const { user } = await open();
+    await user.type(field(), 'Rest is part of', { skipClick: true });
+    const el = field();
+    turn();
+    expect(button('Close the page')).toBeInTheDocument();
+    expect(field()).toBe(el);
+    expect(el).toHaveFocus();
+    await user.keyboard(' the work.');
+    turn();
+    expect(field()).toBe(el);
+    expect(el).toHaveFocus();
+    expect(el.value.endsWith('26#4\nRest is part of the work.')).toBe(true);
+    expect(await screen.findByRole('button', { name: 'Add 1 lesson' })).toBeEnabled();
+  });
+});
+
+describe('a list that a keyboard puts in without a word', () => {
+  const comesIn = (words: string, inputType: string) => {
+    const el = field();
+    el.focus();
+    const at = el.value.length;
+    fireEvent.input(el, { target: { value: el.value + words }, inputType });
+    expect(at).toBeLessThan(el.value.length);
+  };
+
+  it('is a list all the same, as if he had pasted it', async () => {
+    const { user } = await open();
+    comesIn('1. Bread is a slow teacher.\n2. Festina lente.', 'insertText');
+    expect(field().value).toBe(`${YEAR}\n\n26#4\nBread is a slow teacher.\n\n26#5\nFestina lente.`);
+    expect(within(message()).getByText('2 lessons put on the page.')).toBeInTheDocument();
+    await user.click(within(message()).getByRole('button', { name: 'Undo' }));
+    expect(field().value).toBe(`${YEAR}\n\n26#4\n`);
+  });
+
+  it('one lesson, and what was pasted, go in as they are', async () => {
+    await open();
+    comesIn('Bread is a slow teacher.\n— Somebody', 'insertText');
+    expect(field().value).toBe(`${YEAR}\n\n26#4\nBread is a slow teacher.\n— Somebody`);
+    comesIn('\n\n1. Salt.\n2. Water.', 'insertFromPaste');
+    expect(field().value.endsWith('— Somebody\n\n1. Salt.\n2. Water.')).toBe(true);
+  });
+});
+
+it('lessons that he has only moved are nothing unfinished, and he is told where they stand', async () => {
+  const { store } = await open();
+  const [a, b, c] = YEAR.split('\n\n');
+  fireEvent.change(field(), { target: { value: `${a}\n\n${c}\n\n${b}\n\n26#4\n` } });
+  expect(await screen.findByText(/In the book the lessons stand in the order of their numbers/)).toBeInTheDocument();
+  expect(button('No changes')).toBeDisabled();
+  expect(store.getSnapshot().draft).toBeNull();
 });
 
 describe('what is pasted at the end', () => {
@@ -321,6 +452,14 @@ describe('on a phone', () => {
     await user.click(field());
     await user.paste('1. One thing.\n2. Another thing.');
     expect(await screen.findByRole('button', { name: 'Add 2 lessons' })).toBeInTheDocument();
+  });
+
+  it('a card with a remark can be looked at, though nothing is to be added', async () => {
+    onPhone();
+    const { user } = await open(yearOf(`${YEAR}\nDate: 12 Mar`));
+    fireEvent.change(field(), { target: { value: field().value.replace('Date: 12 Mar', 'Date: 12 Mar\nDate: 13 Mar') } });
+    await user.click(await screen.findByRole('button', { name: 'Check the page' }));
+    expect(screen.getByText(/Not kept: Date: 13 Mar/)).toBeInTheDocument();
   });
 
   it('an emptied page has a way back to the lessons', async () => {

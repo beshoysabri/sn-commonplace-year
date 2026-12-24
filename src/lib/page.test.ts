@@ -376,6 +376,19 @@ describe('Edit as text', () => {
     expect(loadedOn(draft, now, new Map())).toMatchObject([{ movedOn: true }]);
     expect(makePlan(draft.text, now, loadedOn(draft, now, new Map())).items[0].changes).toMatchObject([{ on: false, why: 'Changed on another device since' }]);
   });
+
+  it('nor is that forgotten when more lessons are brought in, or the same one again', () => {
+    const { draft } = bringOnto(null, y, [lesson(y, '26#23')], new Map());
+    const later = new Date(Date.now() + 60_000).toISOString();
+    const now = { ...y, lessons: y.lessons.map((l) => (l.number === '26#23' ? { ...l, body: `${l.body} Kindly.`, updatedAt: later } : l)) };
+    for (const more of [[lesson(now, '26#23')], [lesson(now, '26#23'), lesson(now, '26#24')], now.lessons]) {
+      const then = new Map<string, string>();
+      const next = bringOnto(draft, now, more, then).draft;
+      const [item] = makePlan(next.text, now, loadedOn(next, now, then)).items;
+      expect(item).toMatchObject({ number: '26#23', changes: [{ field: 'body', on: false, why: 'Changed on another device since' }] });
+      expect(next.loaded!.filter((n) => n === '26#23')).toHaveLength(1);
+    }
+  });
 });
 
 describe('a page of lessons that were brought in, when the book has moved on and the note was opened again', () => {

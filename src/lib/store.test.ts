@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createNewLesson, createSampleYear } from './data';
 import { parseMarkdown, serializeMarkdown } from './markdown';
+import { changePage } from './page';
 import { previewOf, YearStore } from './store';
 import { FakeStandardNotes } from '../test/fakeStandardNotes';
 import type { CommonplaceYear, Draft, Lesson } from '../types/commonplace';
@@ -525,6 +526,55 @@ describe('YearStore inside Standard Notes', () => {
     expect(store.getSnapshot().draft).toEqual({ text: '24 quotes' });
     store.redo();
     expect(store.getSnapshot().draft).toBeNull();
+  });
+
+  describe('a step of the page', () => {
+    const list = () => changePage(store, 'list', { text: '1. One.\n2. Two.' });
+    const says = () => {
+      const { undo, redo, draft } = store.getSnapshot();
+      return [undo, redo, draft?.text ?? null];
+    };
+
+    it('is taken back while the page is as it has left it, and never out of the middle of what was typed since', () => {
+      open();
+      store.change('Star', star('23#1'));
+      store.setDraft({ text: 'Mine.' });
+      list();
+      expect(says()).toEqual(['A list on the page', null, '1. One.\n2. Two.']);
+      store.setDraft({ text: '1. One.\n2. Two.\n3. Three.' });
+      expect(says()[0]).toBe('Star');
+      store.setDraft({ text: '1. One.\n2. Two.' });
+      store.undo();
+      expect(says()).toEqual(['Star', 'A list on the page', 'Mine.']);
+      store.setDraft({ text: 'Mine, and more.' });
+      expect(says()[1]).toBeNull();
+      store.redo();
+      expect(says()[2]).toBe('Mine, and more.');
+      store.setDraft({ text: 'Mine.' });
+      store.redo();
+      expect(says()).toEqual(['A list on the page', null, '1. One.\n2. Two.']);
+    });
+
+    it('is passed over by who takes back what he did in the Table', () => {
+      open();
+      store.change('Star', star('23#1'));
+      list();
+      store.setDraft({ text: '1. One.\n2. Two.\n3. Three.' });
+      store.undo();
+      expect(store.getSnapshot().data.lessons[0].important).toBe(createSampleYear(2023).lessons[0].important);
+      expect(says()).toEqual([null, 'Star', '1. One.\n2. Two.\n3. Three.']);
+    });
+
+    it('a cleared page comes back beside the new one', () => {
+      open();
+      store.setDraft({ text: 'Mine.' });
+      changePage(store, 'clear', null);
+      store.setDraft({ text: 'Something new.' });
+      expect(says()[0]).toBe('Clear the page');
+      store.undo();
+      expect(says()[2]).toContain('Mine.');
+      expect(says()[2]).toContain('Something new.');
+    });
   });
 
   it('says so when a change could not be saved, and tries again', () => {

@@ -121,13 +121,15 @@ function Page({ store, onAgain }: { store: YearStore; onAgain: () => void }) {
           </ol>
           <p>Your own old lists work too: paste one on the Write page. It stays in this window.</p>
 
-          <h2>New in this copy (0.2.1)</h2>
+          <h2>New in this copy (0.2.2)</h2>
+          <p>Mistakes put right on the Write page:</p>
           <ul>
-            <li><b>Write opens on your whole year</b>, not on an empty page with an example. The next number waits at the end.</li>
-            <li><b>After adding you stay on the page</b> and can write on. “Show them in the Table” leads to what came in.</li>
-            <li><b>A list you pasted or corrected elsewhere</b> changes the lessons it has in another version, and adds the rest.</li>
-            <li><b>“Discard changes”</b> puts the page back to what the book says. Undo brings your changes back.</li>
-            <li><b>What you change in the Table or on another device</b> shows on the unfinished page too.</li>
+            <li><b>A thought without a number</b> no longer goes into a lesson far above it, and no lesson shows up twice.</li>
+            <li><b>“Bring in all lessons”</b> never takes back what you changed in the Table since.</li>
+            <li><b>A list or a quote pasted between two lessons</b> becomes new lessons there, with the next numbers.</li>
+            <li><b>Ctrl+Z after adding</b> takes back what went into the book, and never mixes up the page.</li>
+            <li><b>Turning the phone</b> or making the window narrow leaves you where you were writing.</li>
+            <li><b>Small things:</b> a star in front of the number, a day behind it (“26#14 24 Dec”), and a word when a list stands below one number.</li>
           </ul>
 
           <h2>Four choices that are yours</h2>
@@ -150,7 +152,7 @@ function Page({ store, onAgain }: { store: YearStore; onAgain: () => void }) {
               <b>a)</b> “Who” and “From” everywhere. <b>b)</b> “Sources” and “References”, as before.
             </dd>
           </dl>
-          <p>Your live plugin is version 0.2.0. This one goes out only when you say “deploy”.</p>
+          <p>Your live plugin is version 0.2.1. This one goes out only when you say “deploy”.</p>
           <button type="button" className="pv-again" onClick={onAgain}>
             Start over with the sample year
           </button>

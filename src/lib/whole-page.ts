@@ -13,7 +13,7 @@ import { createNewLesson } from './data';
 import { isAside, writeNumber } from './lesson-text';
 import { mergeList, mergePage, mergeText } from './merge-text';
 import { nextNumber, numberKey, readNumber } from './numbering';
-import { choicesOf, insertApart, lastChange, loadedOn, numberFor, renamed, signature, stays, withText, writeItem, writePage } from './page';
+import { changedLines, choicesOf, insertApart, lastChange, loadedOn, numberFor, renamed, signature, stays, withText, writeItem, writePage } from './page';
 import { isTicked, lessonsOnPage, makePlan, NO_CHOICES, writtenNumber, type Choices, type Loaded, type Plan, type PlanItem } from './plan';
 import { GAP, isLoneHash, readMark } from './reading/marks';
 import { ownNumbers, readNumberLine } from './reading/numbers';
@@ -171,38 +171,33 @@ export function writtenOn(draft: Draft | null, text: string, data: CommonplaceYe
   return keptApart(from, withText(from, text, data), data);
 }
 
-const counted: Array<{ text: string; data: CommonplaceYear; count: Map<string, number> }> = [];
-
-/** How often each number of this year begins a line of the page. */
-function countOn(text: string, data: CommonplaceYear): Map<string, number> {
-  const known = counted.find((c) => c.data === data && c.text === text);
-  if (known) return known.count;
-  const count = new Map<string, number>();
-  for (const n of numbersOn(text, data)) count.set(numberKey(n), (count.get(numberKey(n)) ?? 0) + 1);
-  counted.unshift({ text, data, count });
-  counted.length = Math.min(counted.length, 3);
-  return count;
-}
-
 /**
  * Two lessons stand on the page with one number: the Table, or another device,
  * has given the one he was writing under to a lesson of the book. Now he takes
- * that one off. His own must not be taken for it only because it has its
- * number: that would write the lesson over. It stays new, as its card said.
+ * that one off, or its words. His own must not be taken for it then, only
+ * because it has its number: that would write the lesson over. It stays new,
+ * as its card said.
  */
 function keptApart(was: Draft, now: Draft, data: CommonplaceYear): Draft {
-  if (!was.whole || !now.whole) return now;
-  const [before, after] = [was.text, now.text].map((t) => countOn(t, data));
-  const off = data.lessons.map((l) => numberKey(l.number)).filter((k) => (before.get(k) ?? 0) > 1 && after.has(k) && after.get(k)! < before.get(k)!);
-  if (off.length === 0) return now;
+  if (!was.whole || !now.whole || now.text.length >= was.text.length) return now;
+  const own = ownNumbers(data);
+  const keyAt = (line: string) => {
+    const n = readNumberLine(line, own);
+    return n && numberKey(n.key);
+  };
+  const lines = was.text.split('\n');
+  const [from, last] = changedLines(was.text, now.text);
+  let first = from;
+  while (first > 0 && !keyAt(lines[first])) first -= 1;
+  const touched = new Set(lines.slice(first, last + 1).flatMap((s) => keyAt(s) ?? []));
+  const known = new Set(data.lessons.map((l) => numberKey(l.number)).filter((k) => touched.has(k)));
+  if (known.size === 0 || lines.filter((s) => known.has(keyAt(s) ?? '')).length <= known.size) return now;
   const choices = choicesOf(now);
-  const [lines, own] = [was.text.split('\n'), ownNumbers(data)];
-  const here = new Set(lessonsOnPage(hisPart(now.text, data).text, data, choices).map((l) => l.key));
-  const his = itemsOn(was.text, data, loadedOnWhole(was, data), choicesOf(was)).filter(({ key, kind, source }) => {
-    const line = kind === 'new' && !choices.as[key] && here.has(key) ? readNumberLine(lines[source.lines[0]], own) : null;
-    return !!line && off.includes(numberKey(line.key));
-  });
-  return his.length === 0 ? now : { ...now, choices: { ...choices, as: { ...choices.as, ...Object.fromEntries(his.map((i) => [i.key, 'new' as const])) } } };
+  const loaded = loadedOnWhole(was, data);
+  const isHis = ({ key, kind, source }: PlanItem) => kind === 'new' && !choices.as[key] && known.has(keyAt(lines[source.lines[0]]) ?? '');
+  const his = new Set(itemsOn(was.text, data, loaded, choicesOf(was)).filter(isHis).map((i) => i.key));
+  const taken = his.size === 0 ? [] : itemsOn(now.text, data, loaded, choices).filter((i) => i.lesson && his.has(i.key));
+  return taken.length === 0 ? now : { ...now, choices: { ...choices, as: { ...choices.as, ...Object.fromEntries(taken.map((i) => [i.key, 'new' as const])) } } };
 }
 
 const lately = new WeakMap<Loaded[], { but: string; list: Loaded[] }>();
@@ -226,7 +221,21 @@ function loadedBut(loaded: Loaded[], alone: Standing[]): Loaded[] {
  */
 function readHis(text: string, data: CommonplaceYear, loaded: Loaded[], choices: Choices): { plan: Plan; alone: Standing[] } {
   const { text: his, alone } = hisPart(withoutWaiting(text, data), data);
-  return { plan: makePlan(his, data, loadedBut(loaded, alone), choices), alone };
+  return { plan: makePlan(withoutEmpty(his, data), data, loadedBut(loaded, alone), choices), alone };
+}
+
+/** Enter gave him a number, and he has written one of his own below it: the empty one says nothing. */
+function withoutEmpty(his: string, data: CommonplaceYear): string {
+  const own = ownNumbers(data);
+  const lines = his.split('\n');
+  let next: number | null = null;
+  for (let n = lines.length - 1; n >= 0; n--) {
+    if (!lines[n].trim()) continue;
+    const isNumber = !!readNumberLine(lines[n], own)?.full;
+    if (isNumber && next !== null && waitingIn(lines[n], data)) lines[n] = '';
+    else next = isNumber ? n : null;
+  }
+  return lines.join('\n');
 }
 
 /** Nothing shows that it is a lesson of its own: it may be meant for the one above it. */
