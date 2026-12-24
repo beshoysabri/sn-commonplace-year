@@ -2,10 +2,8 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 
 import { Modal } from './Modal';
-import { ConfirmDialog } from './ConfirmDialog';
 import { PriorityToggle } from './PriorityToggle';
 import { LessonNumberBadge } from './LessonNumberBadge';
-import { SourceChip } from './SourceChip';
 import { ThemeChip } from './ThemeChip';
 import { DatePill } from './DatePill';
 import { formatDatePillText } from '../../lib/dates';
@@ -18,7 +16,7 @@ import { ExportMenu } from './ExportMenu';
 import { ShortcutsHelp } from './ShortcutsHelp';
 import { Linkify } from './Linkify';
 
-import { createNewSource, createNewTheme } from '../../lib/data';
+import { createNewTheme } from '../../lib/data';
 import { colorFromString, hexToRgba, contrastColor } from '../../lib/colors';
 
 // -------------------------------------------------------------
@@ -81,30 +79,6 @@ describe('<Modal />', () => {
 });
 
 // -------------------------------------------------------------
-// ConfirmDialog
-// -------------------------------------------------------------
-
-describe('<ConfirmDialog />', () => {
-  it('wires confirm and cancel', () => {
-    const onConfirm = vi.fn();
-    const onCancel = vi.fn();
-    render(
-      <ConfirmDialog
-        title="Delete?"
-        message="This cannot be undone."
-        onConfirm={onConfirm}
-        onCancel={onCancel}
-        destructive
-      />,
-    );
-    fireEvent.click(screen.getByText('Cancel'));
-    expect(onCancel).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByText('Confirm'));
-    expect(onConfirm).toHaveBeenCalledOnce();
-  });
-});
-
-// -------------------------------------------------------------
 // PriorityToggle
 // -------------------------------------------------------------
 
@@ -134,26 +108,6 @@ describe('<LessonNumberBadge />', () => {
   it('displays the number', () => {
     render(<LessonNumberBadge number="23#7" />);
     expect(screen.getByText('23#7')).toBeInTheDocument();
-  });
-});
-
-// -------------------------------------------------------------
-// SourceChip
-// -------------------------------------------------------------
-
-describe('<SourceChip />', () => {
-  it('renders source name', () => {
-    const s = createNewSource('Carl Jung');
-    render(<SourceChip source={s} />);
-    expect(screen.getByText('Carl Jung')).toBeInTheDocument();
-  });
-
-  it('invokes onClick when clickable', () => {
-    const s = createNewSource('Carl Jung');
-    const fn = vi.fn();
-    render(<SourceChip source={s} onClick={fn} />);
-    fireEvent.click(screen.getByRole('button'));
-    expect(fn).toHaveBeenCalledWith(s);
   });
 });
 

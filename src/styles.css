@@ -311,20 +311,6 @@ body.sn-embedded {
 }
 
 /* =============================================================
- * Confirm dialog
- * ============================================================= */
-.cp-confirm-actions {
-  display: flex;
-  gap: 8px;
-}
-.cp-confirm-message {
-  font-family: var(--font-sans);
-  color: var(--cp-fg);
-  margin: 0;
-  line-height: 1.5;
-}
-
-/* =============================================================
  * Priority toggle
  * ============================================================= */
 .cp-priority-toggle {
@@ -383,32 +369,13 @@ body.sn-embedded {
 /* =============================================================
  * Chips (sources, themes)
  * ============================================================= */
-.cp-source-chip {
-  font-family: var(--font-sans);
-  font-size: 0.75rem;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 10px;
-  border: 1px solid var(--cp-border);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--cp-fg);
-  cursor: pointer;
-  transition: background var(--cp-transition), border-color var(--cp-transition);
-  line-height: 1.4;
-}
+
 .cp-source-chip-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
   flex-shrink: 0;
 }
-.cp-source-chip:not(span):hover {
-  background: var(--cp-surface-hover);
-}
-.cp-source-chip-tinted { border-width: 1px; }
-.cp-source-chip-name { white-space: nowrap; }
 
 .cp-theme-chip {
   font-family: var(--font-sans);

@@ -66,12 +66,6 @@ export function likeness(a: Fingerprint, b: Fingerprint): number {
   return (2 * shared(a, b)) / (a.size + b.size);
 }
 
-/** How much of the shorter text the longer one holds: 1 where words were only added, or only cut. */
-export function holding(a: Fingerprint, b: Fingerprint): number {
-  const least = Math.min(a.size, b.size);
-  return least === 0 ? 0 : shared(a, b) / least;
-}
-
 function shared(a: Fingerprint, b: Fingerprint): number {
   const [small, large] = a.counts.size <= b.counts.size ? [a, b] : [b, a];
   let n = 0;

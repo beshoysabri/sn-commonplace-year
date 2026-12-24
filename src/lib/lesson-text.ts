@@ -150,7 +150,4 @@ export function readOwn(text: string, year: number, own?: OwnNumber): ReadLesson
   );
 }
 
-/** How many quotes a text holds, and so how many names its name line can have. */
-export const countQuotes = (body: string) => splitSynthesis(body).length;
-
 export { readLessons };
