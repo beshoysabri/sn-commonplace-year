@@ -38,7 +38,7 @@ https://beshoysabri.github.io/sn-commonplace-year/ext.json
 | View | Description |
 |------|-------------|
 | **Book** | The literary default. Chapter opener, typographic lesson blocks, per-fragment attributions, hair-ruled synthesis, boxed reflections. |
-| **Desk** | Where the year is worked on. **Write** is a page of text; **Table** is a sheet on a wide screen and cards on a phone. |
+| **Desk** | Where the year is worked on. **Write** is a page of text; **Table** is a sheet on a wide screen and cards on a phone. See [How to use the Desk](docs/desk.md). |
 | **Quotes** | Pure quote stream, sorted by lesson / date / source / length. Strips away every other affordance so the voices carry. |
 | **Calendar** | 12-month mini-grid with heatmap intensity; a day opens its lessons right below its month; undated tray beneath. |
 | **People** | Left sidebar of every source. Right pane is the source's own page — biography, reverence, timeline of every citing lesson, co-citations. |
@@ -77,6 +77,8 @@ All three are made as you type them, wherever a name can go. Two spellings of on
 - The book's serif, Source Serif 4, ships with the plugin for phones and computers that lack Iowan Old Style and Palatino (Android, Linux)
 
 ### The Desk
+
+**[How to use the Desk](docs/desk.md)** explains it step by step, with pictures. In short:
 
 **Write** (`a`) shows the whole year as one page of text. Change any lesson where it stands, and go on below the last one: the next number waits there, and after a lesson `Enter` twice gives the one after it. Or paste a list as you have it: numbers or bullets, one paragraph for each quote, cells from a spreadsheet. Below your lessons it gets the same form as they have, with the next numbers. A list that has your own lessons in it, corrected in a chat or a spreadsheet, changes those lessons. Beside the page stands what was understood, before anything is in the book:
 
