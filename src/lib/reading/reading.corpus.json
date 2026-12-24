@@ -1924,5 +1924,1769 @@
       "theme": "CODE",
       "lessons": []
     }
+  },
+  {
+    "name": "mixed-numbers-then-three-pasted-quotes",
+    "text": "26#27\nMan errs as long as he strives.\n— Johann Wolfgang von Goethe\nFrom: Faust\n\n26#28\nLeave the last word on the table. Someone hungrier will take it.\n\n“Life is not a problem to be solved.” — Søren Kierkegaard\n\n“Hell is other people.” — Jean-Paul Sartre\n\nBring an umbrella for someone else.",
+    "expect": {
+      "lessons": [
+        {
+          "number": "26#27",
+          "body": "Man errs as long as he strives.",
+          "who": [
+            "Johann Wolfgang von Goethe"
+          ],
+          "from": [
+            "Faust"
+          ]
+        },
+        {
+          "number": "26#28",
+          "body": "Leave the last word on the table. Someone hungrier will take it."
+        },
+        {
+          "body": "“Life is not a problem to be solved.”",
+          "who": [
+            "Søren Kierkegaard"
+          ]
+        },
+        {
+          "body": "“Hell is other people.”",
+          "who": [
+            "Jean-Paul Sartre"
+          ]
+        },
+        {
+          "body": "Bring an umbrella for someone else."
+        }
+      ]
+    }
+  },
+  {
+    "name": "mixed-three-quotes-then-numbers",
+    "text": "“Life is not a problem to be solved.” — Søren Kierkegaard\n\n“Hell is other people.” — Jean-Paul Sartre\n\nBring an umbrella for someone else.\n\n26#04\nBegin the morning by saying to thyself, I shall meet with the busybody.\n— Marcus Aurelius\n\n26#06\nOur life is frittered away by detail.\n— Henry David Thoreau",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“Life is not a problem to be solved.”",
+          "who": [
+            "Søren Kierkegaard"
+          ]
+        },
+        {
+          "body": "“Hell is other people.”",
+          "who": [
+            "Jean-Paul Sartre"
+          ]
+        },
+        {
+          "body": "Bring an umbrella for someone else."
+        },
+        {
+          "number": "26#04",
+          "body": "Begin the morning by saying to thyself, I shall meet with the busybody.",
+          "who": [
+            "Marcus Aurelius"
+          ]
+        },
+        {
+          "number": "26#06",
+          "body": "Our life is frittered away by detail.",
+          "who": [
+            "Henry David Thoreau"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "mixed-bullets-then-paragraphs",
+    "text": "- “Festina lente.” — Augustus\n- “Know thyself.” — Pausanias\n\n“Life is not a problem to be solved.” — Søren Kierkegaard\n\n“Hell is other people.” — Jean-Paul Sartre\n\nBring an umbrella for someone else.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“Festina lente.”",
+          "who": [
+            "Augustus"
+          ]
+        },
+        {
+          "body": "“Know thyself.”",
+          "who": [
+            "Pausanias"
+          ]
+        },
+        {
+          "body": "“Life is not a problem to be solved.”",
+          "who": [
+            "Søren Kierkegaard"
+          ]
+        },
+        {
+          "body": "“Hell is other people.”",
+          "who": [
+            "Jean-Paul Sartre"
+          ]
+        },
+        {
+          "body": "Bring an umbrella for someone else."
+        }
+      ]
+    }
+  },
+  {
+    "name": "mixed-numbered-list-then-paragraphs",
+    "text": "1. “Festina lente.” — Augustus\n2. “Know thyself.” — Pausanias\n\n“Life is not a problem to be solved.” — Søren Kierkegaard\n\nBring an umbrella for someone else.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“Festina lente.”",
+          "who": [
+            "Augustus"
+          ]
+        },
+        {
+          "body": "“Know thyself.”",
+          "who": [
+            "Pausanias"
+          ]
+        },
+        {
+          "body": "“Life is not a problem to be solved.”",
+          "who": [
+            "Søren Kierkegaard"
+          ]
+        },
+        {
+          "body": "Bring an umbrella for someone else."
+        }
+      ]
+    }
+  },
+  {
+    "name": "mixed-paragraphs-then-cells-on-the-page",
+    "text": "“Life is not a problem to be solved.” — Søren Kierkegaard\n\n“Hell is other people.” — Jean-Paul Sartre\n\nBring an umbrella for someone else.\n\n#\nFestina lente.\n— Augustus\n\n#\nKnow thyself.\n— Pausanias\nThemes: self",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“Life is not a problem to be solved.”",
+          "who": [
+            "Søren Kierkegaard"
+          ]
+        },
+        {
+          "body": "“Hell is other people.”",
+          "who": [
+            "Jean-Paul Sartre"
+          ]
+        },
+        {
+          "body": "Bring an umbrella for someone else."
+        },
+        {
+          "body": "Festina lente.",
+          "who": [
+            "Augustus"
+          ]
+        },
+        {
+          "body": "Know thyself.",
+          "who": [
+            "Pausanias"
+          ],
+          "themes": [
+            "self"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "mixed-one-correction-and-two-new-ones",
+    "text": "26#06\nOur life is frittered away by detail. Simplify!\n- Henry David Thoreau\n\nCourage is a small word for a long morning.\n- Mum\n\n“Fortune favours the prepared mind.” Louis Pasteur.",
+    "expect": {
+      "lessons": [
+        {
+          "number": "26#06",
+          "body": "Our life is frittered away by detail. Simplify!",
+          "who": [
+            "Henry David Thoreau"
+          ]
+        },
+        {
+          "body": "Courage is a small word for a long morning.",
+          "who": [
+            "Mum"
+          ]
+        },
+        {
+          "body": "“Fortune favours the prepared mind.”",
+          "who": [
+            "Louis Pasteur"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "mixed-short-numbers-below-full-ones",
+    "text": "26#06\nOur life is frittered away by detail.\n— Henry David Thoreau\nThemes: simplicity\nFrom: Walden\nDate: 2 Feb\n\n#29\nKeep the spare chair free.\n#30\nWash the cup while the tea is still warm.",
+    "expect": {
+      "lessons": [
+        {
+          "number": "26#06",
+          "body": "Our life is frittered away by detail.",
+          "who": [
+            "Henry David Thoreau"
+          ],
+          "from": [
+            "Walden"
+          ],
+          "themes": [
+            "simplicity"
+          ],
+          "date": "2024-02-02"
+        },
+        {
+          "number": "29",
+          "body": "Keep the spare chair free."
+        },
+        {
+          "number": "30",
+          "body": "Wash the cup while the tea is still warm."
+        }
+      ]
+    }
+  },
+  {
+    "name": "mixed-text-with-a-table-inside",
+    "text": "My quotes of the winter\n\n“Life is not a problem to be solved.” — Søren Kierkegaard\n\n“Hell is other people.” — Jean-Paul Sartre\n\nQuote\tAuthor\nFestina lente.\tAugustus\nKnow thyself.\tPausanias\n\n“One must imagine Sisyphus happy.” — Albert Camus",
+    "expect": {
+      "lessons": [
+        {
+          "body": "My quotes of the winter"
+        },
+        {
+          "body": "“Life is not a problem to be solved.”",
+          "who": [
+            "Søren Kierkegaard"
+          ]
+        },
+        {
+          "body": "“Hell is other people.”",
+          "who": [
+            "Jean-Paul Sartre"
+          ]
+        },
+        {
+          "body": "Festina lente.",
+          "who": [
+            "Augustus"
+          ]
+        },
+        {
+          "body": "Know thyself.",
+          "who": [
+            "Pausanias"
+          ]
+        },
+        {
+          "body": "“One must imagine Sisyphus happy.”",
+          "who": [
+            "Albert Camus"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "mixed-two-tables",
+    "text": "Quote\tAuthor\nFestina lente.\tAugustus\n\nQuote\tAuthor\nKnow thyself.\tPausanias",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Festina lente.",
+          "who": [
+            "Augustus"
+          ]
+        },
+        {
+          "body": "Know thyself.",
+          "who": [
+            "Pausanias"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "mixed-article-with-a-table-of-facts",
+    "text": "“Nothing great was ever achieved without enthusiasm.”\n— Ralph Waldo Emerson\n\nBorn\t1803\nDied\t1882\n\n“Hitch your wagon to a star.”\n— Ralph Waldo Emerson\n\n“To be great is to be misunderstood.”\n— Ralph Waldo Emerson",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“Nothing great was ever achieved without enthusiasm.”",
+          "who": [
+            "Ralph Waldo Emerson"
+          ]
+        },
+        {
+          "body": "“Hitch your wagon to a star.”",
+          "who": [
+            "Ralph Waldo Emerson"
+          ]
+        },
+        {
+          "body": "“To be great is to be misunderstood.”",
+          "who": [
+            "Ralph Waldo Emerson"
+          ]
+        }
+      ],
+      "leftover": "Born\t1803\nDied\t1882"
+    }
+  },
+  {
+    "name": "mixed-bullets-messages-and-a-heading",
+    "text": "Marcus Aurelius\n- The universe is transformation: life is opinion.\n- The best way of avenging thyself is not to become like the wrong-doer.\n\n[14/03/2024, 22:14:05] Karim: “Eat before you argue.” — My mother\n[15/03/2024, 07:02:11] Karim: Reply before lunch.\n\n1. Nobody is late who is on the way.\n2. A stitch in time saves nine. — English proverb",
+    "expect": {
+      "lessons": [
+        {
+          "body": "The universe is transformation: life is opinion.",
+          "who": [
+            "Marcus Aurelius"
+          ]
+        },
+        {
+          "body": "The best way of avenging thyself is not to become like the wrong-doer.",
+          "who": [
+            "Marcus Aurelius"
+          ]
+        },
+        {
+          "body": "“Eat before you argue.”",
+          "who": [
+            "My mother"
+          ],
+          "date": "2024-03-14"
+        },
+        {
+          "body": "Reply before lunch.",
+          "date": "2024-03-15"
+        },
+        {
+          "body": "Nobody is late who is on the way."
+        },
+        {
+          "body": "A stitch in time saves nine.",
+          "who": [
+            "English proverb"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "labels-above-each-text-behind-a-blank-line",
+    "text": "Author: Seneca\nTags: time\n\nWhile we are postponing, life speeds by.\n\nAuthor: Epictetus\nTags: will\n\nSome things are in our control and others not.\n\nAuthor: Lao Tzu\nTags: path\n\nHe who knows other men is discerning.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "While we are postponing, life speeds by.",
+          "who": [
+            "Seneca"
+          ],
+          "themes": [
+            "time"
+          ]
+        },
+        {
+          "body": "Some things are in our control and others not.",
+          "who": [
+            "Epictetus"
+          ],
+          "themes": [
+            "will"
+          ]
+        },
+        {
+          "body": "He who knows other men is discerning.",
+          "who": [
+            "Lao Tzu"
+          ],
+          "themes": [
+            "path"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "labels-a-date-above-each-text",
+    "text": "Date: 12 Mar\n\nLeave before the party is over.\n\nDate: 13 Mar\n\nBring an umbrella for someone else.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Leave before the party is over.",
+          "date": "2024-03-12"
+        },
+        {
+          "body": "Bring an umbrella for someone else.",
+          "date": "2024-03-13"
+        }
+      ]
+    }
+  },
+  {
+    "name": "labels-right-above-each-text",
+    "text": "Theme: path\nWho: Lao Tzu\nDate: 12 Mar\nThe wise man begins where he stands.\n\nTheme: time\nWho: Augustus\nHurry, but slowly.\n\nBring an umbrella for someone else.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "The wise man begins where he stands.",
+          "who": [
+            "Lao Tzu"
+          ],
+          "themes": [
+            "path"
+          ],
+          "date": "2024-03-12"
+        },
+        {
+          "body": "Hurry, but slowly.",
+          "who": [
+            "Augustus"
+          ],
+          "themes": [
+            "time"
+          ]
+        },
+        {
+          "body": "Bring an umbrella for someone else."
+        }
+      ]
+    }
+  },
+  {
+    "name": "labels-reflection-on-the-first-line",
+    "text": "Reflection: I run for every bus.\nHurry, but slowly.\n— Augustus",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Hurry, but slowly.",
+          "who": [
+            "Augustus"
+          ],
+          "reflection": "I run for every bus."
+        }
+      ]
+    }
+  },
+  {
+    "name": "labels-title-and-reflection-on-top",
+    "text": "Title: On beginning\nReflection: Small first, then warm.\nThe journey of a thousand steps starts under the feet.\n— Lao Tzu",
+    "expect": {
+      "lessons": [
+        {
+          "title": "On beginning",
+          "body": "The journey of a thousand steps starts under the feet.",
+          "who": [
+            "Lao Tzu"
+          ],
+          "reflection": "Small first, then warm."
+        }
+      ]
+    }
+  },
+  {
+    "name": "labels-title-above-each",
+    "text": "Title: On beginning\nThe wise man begins where he stands.\n— Lao Tzu\n\nTitle: On haste\nHurry, but slowly.\n— Augustus",
+    "expect": {
+      "lessons": [
+        {
+          "title": "On beginning",
+          "body": "The wise man begins where he stands.",
+          "who": [
+            "Lao Tzu"
+          ]
+        },
+        {
+          "title": "On haste",
+          "body": "Hurry, but slowly.",
+          "who": [
+            "Augustus"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "labels-original-above-the-text",
+    "text": "Original (latin): Festina valde lente.\nHurry, but very slowly indeed.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Hurry, but very slowly indeed.",
+          "original": "Festina valde lente."
+        }
+      ]
+    }
+  },
+  {
+    "name": "labels-behind-bullets",
+    "text": "**26#03**\nMen are disturbed, not by things, but by the principles and notions which they form concerning things.\n— Epictetus\n- **Themes:** stillness, judgment\n\n**26#05**\nWhat does not kill me makes me stronger.\n— Friedrich Nietzsche\n• Themes: courage\n* Date: 3 Mar",
+    "expect": {
+      "lessons": [
+        {
+          "number": "26#03",
+          "body": "Men are disturbed, not by things, but by the principles and notions which they form concerning things.",
+          "who": [
+            "Epictetus"
+          ],
+          "themes": [
+            "stillness",
+            "judgment"
+          ]
+        },
+        {
+          "number": "26#05",
+          "body": "What does not kill me makes me stronger.",
+          "who": [
+            "Friedrich Nietzsche"
+          ],
+          "themes": [
+            "courage"
+          ],
+          "date": "2024-03-03"
+        }
+      ]
+    }
+  },
+  {
+    "name": "labels-text-quote-and-number",
+    "text": "Text: The wise man begins where he stands.\nWho: Lao Tzu\nThemes: path\n\nQuote: Hurry, but slowly.\nWho: Augustus\n\nNumber: 26#40\nText: Bring an umbrella.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "The wise man begins where he stands.",
+          "who": [
+            "Lao Tzu"
+          ],
+          "themes": [
+            "path"
+          ]
+        },
+        {
+          "body": "Hurry, but slowly.",
+          "who": [
+            "Augustus"
+          ]
+        },
+        {
+          "number": "26#40",
+          "body": "Bring an umbrella."
+        }
+      ]
+    }
+  },
+  {
+    "name": "labels-in-arabic",
+    "text": "النص: الصبر مفتاح الفرج\nالقائل: مثل شعبي\nالمواضيع: الصبر، الطريق\n\nالنص: من جد وجد\nالقائل: مثل قديم",
+    "expect": {
+      "lessons": [
+        {
+          "body": "الصبر مفتاح الفرج",
+          "who": [
+            "مثل شعبي"
+          ],
+          "themes": [
+            "الصبر",
+            "الطريق"
+          ]
+        },
+        {
+          "body": "من جد وجد",
+          "who": [
+            "مثل قديم"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "labels-two-of-one-kind",
+    "text": "#29\nAsk the second question.\nNote: Father said this at the table.\nReflection: I never do it.\n\n#30\nLeave the lamp on for the others.\nWho: Kabir\nWho: Rumi\n\n#31\nHitch your wagon to a star.\n— Ralph Waldo Emerson\nWho: My father",
+    "expect": {
+      "lessons": [
+        {
+          "number": "29",
+          "body": "Ask the second question.",
+          "reflection": "Father said this at the table.\nI never do it."
+        },
+        {
+          "number": "30",
+          "body": "Leave the lamp on for the others.",
+          "who": [
+            "Kabir",
+            "Rumi"
+          ]
+        },
+        {
+          "number": "31",
+          "body": "Hitch your wagon to a star.",
+          "who": [
+            "Ralph Waldo Emerson",
+            "My father"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "labels-author-and-source",
+    "text": "#29\nOur life is frittered away by detail.\nAuthor: Henry David Thoreau\nSource: Walden",
+    "expect": {
+      "lessons": [
+        {
+          "number": "29",
+          "body": "Our life is frittered away by detail.",
+          "who": [
+            "Henry David Thoreau"
+          ],
+          "from": [
+            "Walden"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "labels-that-begin-a-sentence",
+    "text": "- 26#29\n\t- Note: buy less, choose well, make it last.\n\t  — Vivienne Westwood\n- 26#30\n\t- Work: love made visible.\n\t  — Kahlil Gibran\n- 26#31\n\t- Knowledge is a treasure.\n\t  — Ibn Khaldun\n- 26#32\n\t- Date: never.",
+    "expect": {
+      "lessons": [
+        {
+          "number": "26#29",
+          "body": "Note: buy less, choose well, make it last.",
+          "who": [
+            "Vivienne Westwood"
+          ]
+        },
+        {
+          "number": "26#30",
+          "body": "Work: love made visible.",
+          "who": [
+            "Kahlil Gibran"
+          ]
+        },
+        {
+          "number": "26#31",
+          "body": "Knowledge is a treasure.",
+          "who": [
+            "Ibn Khaldun"
+          ]
+        },
+        {
+          "number": "26#32",
+          "body": "Date: never."
+        }
+      ]
+    }
+  },
+  {
+    "name": "numbers-with-only-something-to-change",
+    "text": "26#04\nThemes: morning\n\n26#10\nThemes: reason, love\n\n26#17\n— my father\nDate: 6 May",
+    "expect": {
+      "lessons": [
+        {
+          "number": "26#04",
+          "body": "",
+          "themes": [
+            "morning"
+          ]
+        },
+        {
+          "number": "26#10",
+          "body": "",
+          "themes": [
+            "reason",
+            "love"
+          ]
+        },
+        {
+          "number": "26#17",
+          "body": "",
+          "who": [
+            "my father"
+          ],
+          "date": "2024-05-06"
+        }
+      ]
+    }
+  },
+  {
+    "name": "numbers-and-themes-in-a-table-with-bars",
+    "text": "Here are themes for the lessons without one:\n\n| Number | Themes |\n| --- | --- |\n| 26#04 | morning |\n| 26#10 | reason, love |\n| 26#12 | fate |",
+    "expect": {
+      "lessons": [
+        {
+          "number": "26#04",
+          "body": "",
+          "themes": [
+            "morning"
+          ]
+        },
+        {
+          "number": "26#10",
+          "body": "",
+          "themes": [
+            "reason",
+            "love"
+          ]
+        },
+        {
+          "number": "26#12",
+          "body": "",
+          "themes": [
+            "fate"
+          ]
+        }
+      ],
+      "leftover": "Here are themes for the lessons without one:"
+    }
+  },
+  {
+    "name": "numbers-with-a-dash",
+    "text": "2024-1\nNo man is an island.\n— John Donne\n\n2024-2\nOur life is frittered away by detail.\n— Henry David Thoreau",
+    "expect": {
+      "lessons": [
+        {
+          "number": "2024-1",
+          "body": "No man is an island.",
+          "who": [
+            "John Donne"
+          ]
+        },
+        {
+          "number": "2024-2",
+          "body": "Our life is frittered away by detail.",
+          "who": [
+            "Henry David Thoreau"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "numbers-of-this-year-with-a-dash",
+    "text": "24-06\nOur life is frittered away by detail.\n— Henry David Thoreau",
+    "expect": {
+      "lessons": [
+        {
+          "number": "24-06",
+          "body": "Our life is frittered away by detail.",
+          "who": [
+            "Henry David Thoreau"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "numbers-in-arabic-digits",
+    "text": "٢٦#٤٠\nما نيل المطالب بالتمني.\n— أحمد شوقي\n٢٦#٤١\nلا تؤجل اتصالا بأمك.\n#٤٢\nمن جد وجد",
+    "expect": {
+      "lessons": [
+        {
+          "number": "26#40",
+          "body": "ما نيل المطالب بالتمني.",
+          "who": [
+            "أحمد شوقي"
+          ]
+        },
+        {
+          "number": "26#41",
+          "body": "لا تؤجل اتصالا بأمك."
+        },
+        {
+          "number": "42",
+          "body": "من جد وجد"
+        }
+      ]
+    }
+  },
+  {
+    "name": "numbers-with-quote-and-name-on-one-line",
+    "text": "26#30 “While we are postponing, life speeds by.” — Seneca\nI read this in the queue & left the queue.\n\n26#31 على قدر أهل العزم تأتي العزائم — المتنبي\nقلتها مرتين هذا الأسبوع.",
+    "expect": {
+      "lessons": [
+        {
+          "number": "26#30",
+          "body": "“While we are postponing, life speeds by.”",
+          "who": [
+            "Seneca"
+          ],
+          "reflection": "I read this in the queue & left the queue."
+        },
+        {
+          "number": "26#31",
+          "body": "على قدر أهل العزم تأتي العزائم",
+          "who": [
+            "المتنبي"
+          ],
+          "reflection": "قلتها مرتين هذا الأسبوع."
+        }
+      ]
+    }
+  },
+  {
+    "name": "names-behind-a-hyphen-in-arabic",
+    "text": "ما نيل المطالب بالتمني ولكن تؤخذ الدنيا غلابا\n- أحمد شوقي\n\nالناس نيام فإذا ماتوا انتبهوا\n- علي بن أبي طالب\n\nحاسبوا أنفسكم قبل أن تحاسبوا\n- عمر بن الخطاب",
+    "expect": {
+      "lessons": [
+        {
+          "body": "ما نيل المطالب بالتمني ولكن تؤخذ الدنيا غلابا",
+          "who": [
+            "أحمد شوقي"
+          ]
+        },
+        {
+          "body": "الناس نيام فإذا ماتوا انتبهوا",
+          "who": [
+            "علي بن أبي طالب"
+          ]
+        },
+        {
+          "body": "حاسبوا أنفسكم قبل أن تحاسبوا",
+          "who": [
+            "عمر بن الخطاب"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "names-behind-a-hyphen-without-full-stops",
+    "text": "Happiness depends upon ourselves\n- Aristotle\n\nTurn your wounds into wisdom\n- Oprah Winfrey\n\nThe way out is through\n- Robert Frost",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Happiness depends upon ourselves",
+          "who": [
+            "Aristotle"
+          ]
+        },
+        {
+          "body": "Turn your wounds into wisdom",
+          "who": [
+            "Oprah Winfrey"
+          ]
+        },
+        {
+          "body": "The way out is through",
+          "who": [
+            "Robert Frost"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "names-behind-a-hyphen-without-blank-lines",
+    "text": "Happiness depends upon ourselves\n- Aristotle\nTurn your wounds into wisdom\n- Oprah Winfrey\nThe Way Out Is Through\n- Robert Frost",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Happiness depends upon ourselves",
+          "who": [
+            "Aristotle"
+          ]
+        },
+        {
+          "body": "Turn your wounds into wisdom",
+          "who": [
+            "Oprah Winfrey"
+          ]
+        },
+        {
+          "body": "The Way Out Is Through",
+          "who": [
+            "Robert Frost"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "names-below-each-without-quotation-marks",
+    "text": "Omnia vincit Amor.\n— Virgil\nWe suffer more in imagination than in reality.\n— Seneca\nSimplify, simplify.\n— Henry David Thoreau",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Omnia vincit Amor.",
+          "who": [
+            "Virgil"
+          ]
+        },
+        {
+          "body": "We suffer more in imagination than in reality.",
+          "who": [
+            "Seneca"
+          ]
+        },
+        {
+          "body": "Simplify, simplify.",
+          "who": [
+            "Henry David Thoreau"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "names-two-quotes-in-one-lesson-without-marks",
+    "text": "- 26#46\n\t- Those who seek knowledge, collect something every day.\n\t  — Lao Tzu\n\t- We suffer more in imagination than in reality.\n\t  — Seneca",
+    "expect": {
+      "lessons": [
+        {
+          "number": "26#46",
+          "body": "Those who seek knowledge, collect something every day. /\nWe suffer more in imagination than in reality.",
+          "whoByQuote": [
+            [
+              "Lao Tzu"
+            ],
+            [
+              "Seneca"
+            ]
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "names-nobody-needs-to-know",
+    "text": "- 26#29\n\t- Eat before you argue.\n\t  — My mother\n- 26#30\n\t- Nobody is late who is on the way.\n\t  — A friend at work\n- 26#31\n\t- The obstacle is the way.\n\t  — I keep forgetting this.",
+    "expect": {
+      "lessons": [
+        {
+          "number": "26#29",
+          "body": "Eat before you argue.",
+          "who": [
+            "My mother"
+          ]
+        },
+        {
+          "number": "26#30",
+          "body": "Nobody is late who is on the way.",
+          "who": [
+            "A friend at work"
+          ]
+        },
+        {
+          "number": "26#31",
+          "body": "The obstacle is the way.\n— I keep forgetting this."
+        }
+      ]
+    }
+  },
+  {
+    "name": "names-on-the-next-line-without-a-dash",
+    "text": "“The unexamined life is not worth living.”\nSocrates\n\n“Work is love made visible.”\nKahlil Gibran",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“The unexamined life is not worth living.”",
+          "who": [
+            "Socrates"
+          ]
+        },
+        {
+          "body": "“Work is love made visible.”",
+          "who": [
+            "Kahlil Gibran"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "names-behind-other-marks-and-in-front",
+    "text": "‘Simplify, simplify.’ — Henry David Thoreau\n\n„Werde, der du bist.“ — Friedrich Nietzsche\n\nHappiness depends upon ourselves – Aristotle\n\nSeneca — “While we are postponing, life speeds by.”\n\nMy mother: “Eat before you argue.”",
+    "expect": {
+      "lessons": [
+        {
+          "body": "‘Simplify, simplify.’",
+          "who": [
+            "Henry David Thoreau"
+          ]
+        },
+        {
+          "body": "„Werde, der du bist.“",
+          "who": [
+            "Friedrich Nietzsche"
+          ]
+        },
+        {
+          "body": "Happiness depends upon ourselves",
+          "who": [
+            "Aristotle"
+          ]
+        },
+        {
+          "body": "“While we are postponing, life speeds by.”",
+          "who": [
+            "Seneca"
+          ]
+        },
+        {
+          "body": "“Eat before you argue.”",
+          "who": [
+            "My mother"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "names-in-front-of-a-quotation-over-two-lines",
+    "text": "المتنبي: «ما كل ما يتمنى المرء يدركه\nتجري الرياح بما لا تشتهي السفن»\n\nLao Tzu: “He who knows other men is discerning;\nhe who knows himself is intelligent.”",
+    "expect": {
+      "lessons": [
+        {
+          "body": "«ما كل ما يتمنى المرء يدركه\nتجري الرياح بما لا تشتهي السفن»",
+          "who": [
+            "المتنبي"
+          ]
+        },
+        {
+          "body": "“He who knows other men is discerning;\nhe who knows himself is intelligent.”",
+          "who": [
+            "Lao Tzu"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "names-what-stands-behind-the-comma",
+    "text": "“He who has a why to live can bear almost any how.” — Friedrich Nietzsche, philosopher\n\n“Injustice anywhere is a threat to justice everywhere.” — Martin Luther King, Letter from Birmingham Jail, 16 April 1963\n\n“Man is condemned to be free.” — Jean-Paul Sartre, 1946\n\n“An unexamined day is a lost one.” — Socrates, c. 399 BC\n\nThose who have a why can bear any how. — Viktor Frankl (Man's Search for Meaning)",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“He who has a why to live can bear almost any how.”",
+          "who": [
+            "Friedrich Nietzsche"
+          ]
+        },
+        {
+          "body": "“Injustice anywhere is a threat to justice everywhere.”",
+          "who": [
+            "Martin Luther King"
+          ],
+          "from": [
+            "Letter from Birmingham Jail"
+          ]
+        },
+        {
+          "body": "“Man is condemned to be free.”",
+          "who": [
+            "Jean-Paul Sartre"
+          ]
+        },
+        {
+          "body": "“An unexamined day is a lost one.”",
+          "who": [
+            "Socrates"
+          ]
+        },
+        {
+          "body": "Those who have a why can bear any how.",
+          "who": [
+            "Viktor Frankl"
+          ],
+          "from": [
+            "Man's Search for Meaning"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "names-four-long-ones-in-one-line",
+    "text": "“Whatever you can do, begin it.” /\n“That which is an obstacle helps us.” /\n“Hitch your wagon to a star.” /\n“Simplify, simplify.”\n— Johann Wolfgang von Goethe / Friedrich Wilhelm Nietzsche / Ralph Waldo Emerson / Henry David Thoreau",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“Whatever you can do, begin it.” /\n“That which is an obstacle helps us.” /\n“Hitch your wagon to a star.” /\n“Simplify, simplify.”",
+          "whoByQuote": [
+            [
+              "Johann Wolfgang von Goethe"
+            ],
+            [
+              "Friedrich Wilhelm Nietzsche"
+            ],
+            [
+              "Ralph Waldo Emerson"
+            ],
+            [
+              "Henry David Thoreau"
+            ]
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "names-one-of-them-unknown",
+    "text": "24#1\nThe first quote stands here. /\nThe second one has nobody.\n— Augustine / ?",
+    "expect": {
+      "lessons": [
+        {
+          "number": "24#1",
+          "body": "The first quote stands here. /\nThe second one has nobody.",
+          "whoByQuote": [
+            [
+              "Augustine"
+            ],
+            []
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "headings-a-month-and-a-word",
+    "text": "January\n- Adopt the pace of nature.\n- Rome was not built in a day.\n\nPatience\n- Say the hard thing early.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Adopt the pace of nature."
+        },
+        {
+          "body": "Rome was not built in a day."
+        },
+        {
+          "body": "Say the hard thing early.",
+          "themes": [
+            "Patience"
+          ]
+        }
+      ],
+      "leftover": "January"
+    }
+  },
+  {
+    "name": "headings-days-as-paragraphs",
+    "text": "12 March 2026\n\nLeave before the party is over.\n\n13 March 2026\n\nBring an umbrella for someone else.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Leave before the party is over.",
+          "date": "2026-03-12"
+        },
+        {
+          "body": "Bring an umbrella for someone else.",
+          "date": "2026-03-13"
+        }
+      ]
+    }
+  },
+  {
+    "name": "headings-a-day-in-digits-on-the-first-line",
+    "text": "2026-03-12\nLeave before the party is over.\n\n2026-03-13\nBring an umbrella for someone else.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Leave before the party is over.",
+          "date": "2026-03-12"
+        },
+        {
+          "body": "Bring an umbrella for someone else.",
+          "date": "2026-03-13"
+        }
+      ]
+    }
+  },
+  {
+    "name": "stars-with-a-title-and-without",
+    "text": "★ On beginning\nThe journey of a thousand li commenced with a single step. /\nNothing great was ever achieved without enthusiasm.\n— Lao Tzu / Ralph Waldo Emerson\nThemes: path\nReflection: Small first, then warm.\n\n★ Festina lente.\n\nReply before lunch.",
+    "expect": {
+      "lessons": [
+        {
+          "title": "On beginning",
+          "important": true,
+          "body": "The journey of a thousand li commenced with a single step. /\nNothing great was ever achieved without enthusiasm.",
+          "whoByQuote": [
+            [
+              "Lao Tzu"
+            ],
+            [
+              "Ralph Waldo Emerson"
+            ]
+          ],
+          "themes": [
+            "path"
+          ],
+          "reflection": "Small first, then warm."
+        },
+        {
+          "important": true,
+          "body": "Festina lente."
+        },
+        {
+          "body": "Reply before lunch."
+        }
+      ]
+    }
+  },
+  {
+    "name": "hashtags-behind-lines-and-names",
+    "text": "“While we are postponing, life speeds by.” — Seneca #time\n\nWhile we are postponing, life speeds by, again.\n— Seneca #time #haste\n\nLeave early #path\n\nBuy the ticket first.\nTags: #path #courage\n\nKeep the change.\nThemes: path; courage\n\nهل جربت الصبر؟ #الصبر",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“While we are postponing, life speeds by.”",
+          "who": [
+            "Seneca"
+          ],
+          "themes": [
+            "time"
+          ]
+        },
+        {
+          "body": "While we are postponing, life speeds by, again.",
+          "who": [
+            "Seneca"
+          ],
+          "themes": [
+            "time",
+            "haste"
+          ]
+        },
+        {
+          "body": "Leave early",
+          "themes": [
+            "path"
+          ]
+        },
+        {
+          "body": "Buy the ticket first.",
+          "themes": [
+            "path",
+            "courage"
+          ]
+        },
+        {
+          "body": "Keep the change.",
+          "themes": [
+            "path",
+            "courage"
+          ]
+        },
+        {
+          "body": "هل جربت الصبر؟",
+          "themes": [
+            "الصبر"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "marks-nested-stars",
+    "text": "* “Simplify, simplify.”\n    * — Henry David Thoreau\n    * I wrote it on the fridge.\n* “The unexamined life is not worth much.”\n    * — Socrates",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“Simplify, simplify.”",
+          "who": [
+            "Henry David Thoreau"
+          ],
+          "reflection": "I wrote it on the fridge."
+        },
+        {
+          "body": "“The unexamined life is not worth much.”",
+          "who": [
+            "Socrates"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "marks-numbers-in-brackets",
+    "text": "(1) Say the hard thing early\n(2) Bring an umbrella for someone else\n(3) The only way out is through",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Say the hard thing early"
+        },
+        {
+          "body": "Bring an umbrella for someone else"
+        },
+        {
+          "body": "The only way out is through"
+        }
+      ]
+    }
+  },
+  {
+    "name": "marks-a-space-before-the-hyphen",
+    "text": "1 - Say the hard thing early\n2 - Bring an umbrella for someone else\n3 - The only way out is through",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Say the hard thing early"
+        },
+        {
+          "body": "Bring an umbrella for someone else"
+        },
+        {
+          "body": "The only way out is through"
+        }
+      ]
+    }
+  },
+  {
+    "name": "marks-arabic-digits-with-a-slash",
+    "text": "١/ ما نيل المطالب بالتمني\n٢/ لا تؤجل اتصالا بأمك\n٣/ الصبر مفتاح الفرج",
+    "expect": {
+      "lessons": [
+        {
+          "body": "ما نيل المطالب بالتمني"
+        },
+        {
+          "body": "لا تؤجل اتصالا بأمك"
+        },
+        {
+          "body": "الصبر مفتاح الفرج"
+        }
+      ]
+    }
+  },
+  {
+    "name": "marks-round-bullets-one-inside",
+    "text": "● Say the hard thing early\n○ I learned it late\n● Bring an umbrella for someone else\n● The only way out is through",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Say the hard thing early\nI learned it late"
+        },
+        {
+          "body": "Bring an umbrella for someone else"
+        },
+        {
+          "body": "The only way out is through"
+        }
+      ]
+    }
+  },
+  {
+    "name": "marks-of-word-behind-a-tab",
+    "text": "•\tOne thing at a time.\n•\tMost important thing first.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "One thing at a time."
+        },
+        {
+          "body": "Most important thing first."
+        }
+      ]
+    }
+  },
+  {
+    "name": "marks-numbers-of-word-behind-a-tab",
+    "text": "1.\tBe kind to the unkind people.\n2.\tThey need it the most.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Be kind to the unkind people."
+        },
+        {
+          "body": "They need it the most."
+        }
+      ]
+    }
+  },
+  {
+    "name": "marks-the-same-picture",
+    "text": "🌱 Do the hard thing first\n🌱 Grow slowly\n🌱 Say it while they can hear it",
+    "expect": {
+      "lessons": [
+        {
+          "body": "🌱 Do the hard thing first"
+        },
+        {
+          "body": "🌱 Grow slowly"
+        },
+        {
+          "body": "🌱 Say it while they can hear it"
+        }
+      ]
+    }
+  },
+  {
+    "name": "trap-verse-with-tabs",
+    "text": "Traveller, the path\n\tis made\n\tby walking.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Traveller, the path\nis made\nby walking."
+        }
+      ]
+    }
+  },
+  {
+    "name": "trap-pictures-under-numbers",
+    "text": "#1\n🌱 Do the hard thing first.\n#2\n🌱 Grow slowly.",
+    "expect": {
+      "lessons": [
+        {
+          "number": "1",
+          "body": "🌱 Do the hard thing first."
+        },
+        {
+          "number": "2",
+          "body": "🌱 Grow slowly."
+        }
+      ]
+    }
+  },
+  {
+    "name": "trap-list-below-two-lines-of-talk",
+    "text": "What Father used to say\n  (written down in the hospital, in March)\n- Ask the second question.\n- Leave the lamp on for the others.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "What Father used to say\n(written down in the hospital, in March)\n- Ask the second question.\n- Leave the lamp on for the others."
+        }
+      ]
+    }
+  },
+  {
+    "name": "trap-question-as-the-last-paragraph",
+    "text": "“Festina lente.” — Augustus\n\nCan you sit still for an hour?",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“Festina lente.”",
+          "who": [
+            "Augustus"
+          ]
+        },
+        {
+          "body": "Can you sit still for an hour?"
+        }
+      ]
+    }
+  },
+  {
+    "name": "callouts-of-obsidian",
+    "text": "> [!quote] On patience\n> Adopt the pace of nature: her secret is patience.\n> — Ralph Waldo Emerson\n\n> [!quote]\n> The only way out is through.\n> — Robert Frost",
+    "expect": {
+      "lessons": [
+        {
+          "title": "On patience",
+          "body": "Adopt the pace of nature: her secret is patience.",
+          "who": [
+            "Ralph Waldo Emerson"
+          ]
+        },
+        {
+          "body": "The only way out is through.",
+          "who": [
+            "Robert Frost"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "kindle-a-note-under-its-highlight",
+    "text": "Meditations (Marcus Aurelius)\n- Your Highlight on page 47 | Location 712-714 | Added on Thursday, March 14, 2024 10:41:10 PM\n\nSuch as are thy habitual thoughts, such also will be the character of thy mind.\n==========\nMeditations (Marcus Aurelius)\n- Your Note on page 47 | Location 714 | Added on Thursday, March 14, 2024 10:42:10 PM\n\nThis is why I stopped reading the news in bed.\n==========",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Such as are thy habitual thoughts, such also will be the character of thy mind.",
+          "who": [
+            "Marcus Aurelius"
+          ],
+          "from": [
+            "Meditations"
+          ],
+          "date": "2024-03-14",
+          "reflection": "This is why I stopped reading the news in bed."
+        }
+      ]
+    }
+  },
+  {
+    "name": "whatsapp-copied-on-android",
+    "text": "[14/03, 22:14] Karim: “Let there be spaces in your togetherness.” — Kahlil Gibran\n[15/03, 07:02] Karim: Bring an umbrella for someone else\n[15/03, 07:03] Me: \"The only way out is through.\" - Robert Frost",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“Let there be spaces in your togetherness.”",
+          "who": [
+            "Kahlil Gibran"
+          ],
+          "date": "2024-03-14"
+        },
+        {
+          "body": "Bring an umbrella for someone else",
+          "date": "2024-03-15"
+        },
+        {
+          "body": "\"The only way out is through.\"",
+          "who": [
+            "Robert Frost"
+          ],
+          "date": "2024-03-15"
+        }
+      ]
+    }
+  },
+  {
+    "name": "whatsapp-in-a-browser",
+    "text": "[10:14 PM, 3/14/2024] Karim: “Let there be spaces in your togetherness.” — Kahlil Gibran\n[7:02 AM, 3/5/2024] Karim: Bring an umbrella for someone else",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“Let there be spaces in your togetherness.”",
+          "who": [
+            "Kahlil Gibran"
+          ],
+          "date": "2024-03-14"
+        },
+        {
+          "body": "Bring an umbrella for someone else",
+          "date": "2024-03-05"
+        }
+      ]
+    }
+  },
+  {
+    "name": "whatsapp-exported",
+    "text": "14/03/2024, 10:14 PM - Messages and calls are end-to-end encrypted.\n14/03/2024, 10:14 PM - Karim: “Let there be spaces in your togetherness.” — Kahlil Gibran\n15/03/2024, 7:02 AM - Karim: Bring an umbrella for someone else\n15/03/2024, 7:03 AM - Me: <Media omitted>",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“Let there be spaces in your togetherness.”",
+          "who": [
+            "Kahlil Gibran"
+          ],
+          "date": "2024-03-14"
+        },
+        {
+          "body": "Bring an umbrella for someone else",
+          "date": "2024-03-15"
+        }
+      ],
+      "leftover": "14/03/2024, 10:14 PM - Messages and calls are end-to-end encrypted.\n15/03/2024, 7:03 AM - Me: <Media omitted>"
+    }
+  },
+  {
+    "name": "whatsapp-in-arabic",
+    "text": "[١٤/٣/٢٠٢٤، ١٠:١٤ م] كريم: «الصبر مفتاح الفرج» — مثل شعبي\n[١٥/٣/٢٠٢٤، ٧:٠٢ ص] كريم: لا تؤجل اتصالا بأمك",
+    "expect": {
+      "lessons": [
+        {
+          "body": "«الصبر مفتاح الفرج»",
+          "who": [
+            "مثل شعبي"
+          ],
+          "date": "2024-03-14"
+        },
+        {
+          "body": "لا تؤجل اتصالا بأمك",
+          "date": "2024-03-15"
+        }
+      ]
+    }
+  },
+  {
+    "name": "arabic-signs-everywhere",
+    "text": "26#40\nما نيل المطالب بالتمني.\n— أحمد شوقي\nThemes: الصبر، العزم\nFrom: الشوقيات؛ ديوان شوقي\nDate: 3 إبريل\n\n26#41\nلا تدينوا لكي لا تدانوا.\n— متى ٧: ١",
+    "expect": {
+      "lessons": [
+        {
+          "number": "26#40",
+          "body": "ما نيل المطالب بالتمني.",
+          "who": [
+            "أحمد شوقي"
+          ],
+          "from": [
+            "الشوقيات",
+            "ديوان شوقي"
+          ],
+          "themes": [
+            "الصبر",
+            "العزم"
+          ],
+          "date": "2024-04-03"
+        },
+        {
+          "number": "26#41",
+          "body": "لا تدينوا لكي لا تدانوا.",
+          "who": [
+            "متى ٧: ١"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "cells-other-names-of-columns",
+    "text": "Quote\tArabic\tAuthor\tDate\tMy thoughts\nPatience opens doors.\tالصبر مفتاح الفرج\tProverb\t14-Mar-2024\tMy grandmother said it at every bus stop.\nKnow thyself, says the wall.\tاعرف نفسك\tPausanias\t15-Mar-2024\tEasier on paper.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Patience opens doors.",
+          "who": [
+            "Proverb"
+          ],
+          "date": "2024-03-14",
+          "reflection": "My grandmother said it at every bus stop.",
+          "original": "الصبر مفتاح الفرج"
+        },
+        {
+          "body": "Know thyself, says the wall.",
+          "who": [
+            "Pausanias"
+          ],
+          "date": "2024-03-15",
+          "reflection": "Easier on paper.",
+          "original": "اعرف نفسك"
+        }
+      ]
+    }
+  },
+  {
+    "name": "cells-names-of-columns-in-the-plural",
+    "text": "Quotes\tAuthors\tBooks\nThe way up and the way down are one and the same.\tHeraclitus\tFragments\nKnow thyself, says the wall.\tPausanias\tDescription of Greece",
+    "expect": {
+      "lessons": [
+        {
+          "body": "The way up and the way down are one and the same.",
+          "who": [
+            "Heraclitus"
+          ],
+          "from": [
+            "Fragments"
+          ]
+        },
+        {
+          "body": "Know thyself, says the wall.",
+          "who": [
+            "Pausanias"
+          ],
+          "from": [
+            "Description of Greece"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "cells-dates-as-a-sheet-writes-them",
+    "text": "Date\tQuote\tAuthor\n14-Mar-2024\tFestina lente.\tAugustus\n14-Mar-24\tSimplify, simplify.\tHenry David Thoreau\nThursday, March 14, 2024\tKnow thyself.\tPausanias\n3/14/2024\tNothing in excess.\tSolon\n2024/03/14\tThe way up is the way down.\tHeraclitus\n12-Mar\tAnswer slowly.\tMy father",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Festina lente.",
+          "who": [
+            "Augustus"
+          ],
+          "date": "2024-03-14"
+        },
+        {
+          "body": "Simplify, simplify.",
+          "who": [
+            "Henry David Thoreau"
+          ],
+          "date": "2024-03-14"
+        },
+        {
+          "body": "Know thyself.",
+          "who": [
+            "Pausanias"
+          ],
+          "date": "2024-03-14"
+        },
+        {
+          "body": "Nothing in excess.",
+          "who": [
+            "Solon"
+          ],
+          "date": "2024-03-14"
+        },
+        {
+          "body": "The way up is the way down.",
+          "who": [
+            "Heraclitus"
+          ],
+          "date": "2024-03-14"
+        },
+        {
+          "body": "Answer slowly.",
+          "who": [
+            "My father"
+          ],
+          "date": "2024-03-12"
+        }
+      ]
+    }
+  },
+  {
+    "name": "cells-numbers-and-themes",
+    "text": "Number\tThemes\n26#04\tmorning\n26#10\treason, love\n26#12\tfate",
+    "expect": {
+      "lessons": [
+        {
+          "number": "26#04",
+          "body": "",
+          "themes": [
+            "morning"
+          ]
+        },
+        {
+          "number": "26#10",
+          "body": "",
+          "themes": [
+            "reason",
+            "love"
+          ]
+        },
+        {
+          "number": "26#12",
+          "body": "",
+          "themes": [
+            "fate"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "chat-talk-around-the-list",
+    "text": "Sure! Here is your list with the names filled in:\n\n1. “Festina lente.” — **Augustus**\n2. “Know thyself.” — **Pausanias**\n\nWould you like me to add themes as well?",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“Festina lente.”",
+          "who": [
+            "Augustus"
+          ]
+        },
+        {
+          "body": "“Know thyself.”",
+          "who": [
+            "Pausanias"
+          ]
+        }
+      ],
+      "leftover": "Sure! Here is your list with the names filled in:\nWould you like me to add themes as well?"
+    }
   }
 ]

@@ -269,7 +269,11 @@ export function columnNamed(name: string): Column | null {
 }
 
 export const LESSON_NUMBER = /^(?:(?:\d{4}|\d{2})\s*#|20\d\d\s*\.)\s*\d{1,4}(?:[a-z]|-\d+)?$/i;
-const isLessonNumber = (s: string) => LESSON_NUMBER.test(western(s));
+/** A cell with nothing but the number of a lesson, in the common ways or as this year writes its own. */
+export function isLessonNumber(cell: string, { ownNumber }: ReadOptions): boolean {
+  const s = cell.trim();
+  return LESSON_NUMBER.test(western(s)) || ownNumber?.(s)?.head === '';
+}
 
 export interface Columns {
   columns: Array<Column | null>;
@@ -295,7 +299,8 @@ export function findColumns(rows: string[][], options: ReadOptions): Columns {
   const values = Array.from({ length: width }, (_, c) => rows.map((r) => (r[c] ?? '').trim()).filter(Boolean));
   const mostly = (c: number, test: (v: string) => boolean) => values[c].length > 0 && values[c].filter(test).length >= values[c].length * 0.6;
   const columns: Array<Column | null> = values.map((v, c) => {
-    if (mostly(c, isLessonNumber) || isYearNumber(v, options.year)) return 'number';
+    // Digits alone may be anything; only in front do they number the rows.
+    if (mostly(c, (x) => isLessonNumber(x, options) && (c === 0 || /\D/.test(x))) || isYearNumber(v, options.year)) return 'number';
     if (mostly(c, (x) => readDate(x, options.year, false) !== null)) return 'date';
     return c === 0 && counts(v) ? 'number' : null;
   });
@@ -310,9 +315,9 @@ export function findColumns(rows: string[][], options: ReadOptions): Columns {
   return { columns, header: false, guessed };
 }
 
-/** "26.01, 26.02, 26.03" in the year 2026 are numbers; "12.03, 14.04" are days. */
+/** "26.01, 26.02, 26.03" and "26-1, 26-2" in the year 2026 are numbers; "12.03, 14.04" are days. */
 function isYearNumber(values: string[], year: number): boolean {
-  const own = new RegExp(`^${String(year % 100).padStart(2, '0')}\\.\\d{1,3}$`);
+  const own = new RegExp(`^${String(year % 100).padStart(2, '0')}[.-]\\d{1,3}$`);
   return values.length > 1 && values.every((v) => own.test(western(v)));
 }
 
@@ -474,7 +479,7 @@ function lessonFromCells(cells: string[], table: TableOf, options: ReadOptions):
   };
   out.body = (value('body') ?? '').split('\n').map((l) => l.trim()).join('\n').trim();
   const number = value('number');
-  if (number) out.number = western(number).replace(/[.)]$/, '');
+  if (number) out.number = options.ownNumber?.(number)?.number ?? western(number).replace(/[.)]$/, '');
   take('title', (t) => (out.title = t));
   take('important', (t) => (out.important = isYes(t)));
   take('who', (t) => takeWho(out, t, columns, options));

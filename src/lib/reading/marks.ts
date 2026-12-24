@@ -5,11 +5,13 @@ import { DIGIT, westernDigits } from './text';
 const RULE = /^\s*(?:[—–―\-_=*~•·.]\s*){3,}$/;
 const DECORATION = /^\s*[-–—]+\s*\d+\s*[-–—]+\s*$/;
 const FENCE = /^\s*```/;
-const LONE_HASH = /^\s*#+\s*$/;
+/** "#" and "# ★": a lesson that has no number yet. */
+const LONE_HASH = /^\s*#+\s*([★⭐☆🌟]\u{fe0f}?)?\s*$/u;
 
 export const isRule = (s: string) => RULE.test(s) || DECORATION.test(s);
 export const isFence = (s: string) => FENCE.test(s);
 export const isLoneHash = (s: string) => LONE_HASH.test(s);
+export const isStarred = (s: string) => !!LONE_HASH.exec(s)?.[1];
 export const isDivider = (s: string) => isRule(s) || isFence(s) || isLoneHash(s);
 
 // ---------------------------------------------------------------

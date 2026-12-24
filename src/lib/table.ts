@@ -9,7 +9,7 @@ import { ensureNamed, insertByNumber, tidyNames, updateLessons, withBody, withFi
 import { createNewLesson } from './data';
 import { numberDispenser } from './numbering';
 import { knownIn, lessonOf } from './reading';
-import { findColumns, lessonsFromRows, LESSON_NUMBER, rowsFromText, looksLikeCells, type Row } from './reading/cells';
+import { findColumns, isLessonNumber, lessonsFromRows, rowsFromText, looksLikeCells, type Row } from './reading/cells';
 import { readWorks } from './reading/lesson';
 import { readWho } from './reading/names';
 import { isYes, normalizeBreaks, readDate, splitItems, western } from './reading/text';
@@ -224,10 +224,11 @@ export function readClipboard(text: string, table: string[][] | null, column: Co
 /** Rows that carry lesson numbers are matched by them, never by where they are dropped. */
 export function hasNumbers(rows: string[][], data: CommonplaceYear): boolean {
   if (rows.length === 0 || Math.max(...rows.map((r) => r.length)) < 2) return false;
-  const { columns, header } = findColumns(rows, knownIn(data));
+  const known = knownIn(data);
+  const { columns, header } = findColumns(rows, known);
   if (header) return columns.includes('number');
   const at = columns.indexOf('number');
-  return at >= 0 && rows.every((r) => LESSON_NUMBER.test((r[at] ?? '').trim()));
+  return at >= 0 && rows.every((r) => isLessonNumber(r[at] ?? '', known));
 }
 
 export interface Pasted {

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { randomYear } from '../../test/randomYear';
 import { seeded } from '../../test/random';
-import { lessonsToText, writeLesson, writeWho } from '../lesson-text';
+import { lessonsToText, lessonToText, readOwn, writeLesson, writeWho } from '../lesson-text';
+import { numberWriter } from '../numbering';
 import { knownIn, lessonOf, readLessons, type ReadLesson } from './index';
 import { isPlainName, markLines } from './own';
 
@@ -30,6 +31,35 @@ describe('our own text, read like any other list', () => {
       const read = readLessons(text, what === 'nothing' ? { year: y.year } : knownIn(y));
       expect(read.lessons.map(said), `seed ${seed}\n${text}`).toEqual(y.lessons.map((l) => said(lessonOf(y, l.id))));
       expect(read.leftOut, `seed ${seed}`).toEqual([]);
+    }
+  });
+
+  it.each(['YY#NNN', 'YYYY#N', 'YYYY.N', 'YY.N', 'YYYY-N', 'YY-N', 'YY/N', 'YYYY/NN', 'N', 'NN', '#N', 'N/YY', 'L-YY-N', 'Lesson N', 'درس N', 'YY N', 'YYYY·N', 'YY:N', 'YYN'])(
+    'and its numbers, when the year writes them as %s',
+    (numberFormat) => {
+      for (let seed = 1; seed <= 30; seed++) {
+        const random = randomYear(seeded(seed));
+        const settings = { ...random.settings, numberFormat };
+        const write = numberWriter({ ...random, settings, lessons: [] });
+        const y = { ...random, settings, lessons: random.lessons.map((l, i) => ({ ...l, number: write(i + 1), linkedElsewhere: undefined, linkedLessonIds: [] })) };
+        const known = knownIn(y);
+        const there = y.lessons.map((l) => said(lessonOf(y, l.id)));
+        const read = readLessons(lessonsToText(y), known);
+        // "3" of "Lesson 3" is written as this year writes it.
+        const number = (n?: string) => (n && /^\d{1,2}$/.test(n) ? write(Number(n)) : n);
+        expect(read.lessons.map((l) => ({ ...said(l), number: number(l.number) }))).toEqual(there);
+        expect(read.leftOut).toEqual([]);
+        expect(y.lessons.map((l) => said(readOwn(lessonToText(y, l), y.year, known.ownNumber)!))).toEqual(there);
+      }
+    },
+  );
+
+  it('and lessons that have no number yet', () => {
+    for (let seed = 1; seed <= 150; seed++) {
+      const y = randomYear(seeded(seed));
+      const there = y.lessons.map((l) => ({ ...lessonOf(y, l.id), number: undefined })).filter((l) => l.body.trim());
+      const read = readLessons(there.map((l) => writeLesson(l, y.year)).join('\n\n'), { year: y.year });
+      expect(read.lessons.map(said), `seed ${seed}`).toEqual(there.map(said));
     }
   });
 

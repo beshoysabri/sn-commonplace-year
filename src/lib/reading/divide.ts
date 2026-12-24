@@ -19,9 +19,9 @@ import { endOf } from './ends';
 import type { Above, Block } from './lesson';
 import { partsOf } from './lines';
 import { hasList } from './lists';
-import { isFence, isLoneHash, isRule, readMark } from './marks';
+import { isFence, isLoneHash, isRule, isStarred, readMark } from './marks';
 import { readDashed, type NumberLine } from './numbers';
-import { add, blank, groupsOf, habitsOf, headingOf, isEmpty, kindOf, leave, numberOf, pictureBullets, text, type Around, type Group, type Page } from './page';
+import { add, blank, groupsOf, habitsOf, headingOf, isEmpty, kindOf, leave, numberOf, pictureBullets, text, type Around, type Page } from './page';
 import { soft } from './soft';
 import type { ISODate } from '../../types/commonplace';
 import type { Line, ReadOptions, Split } from './types';
@@ -166,8 +166,12 @@ function mixed(page: Page, raw: Line[], around: Around) {
       withRest(page, 'numbers', block, piece.lines, next?.kind === 'number' ? { ...here, check: `It stood below ${number.number} without a number` } : here);
     } else if (start?.kind === 'message') {
       message(page, start.message, dayOf(start.message), start.line, piece.lines, here, next?.kind === 'message');
-    } else if (start?.kind === 'hash' || (start?.kind === 'rule' && divided) || (!start && next?.kind === 'rule' && divided && !numbered)) {
-      section(page, piece.lines, here, numbered, start?.kind !== 'hash' && (!start || next?.kind !== 'rule'));
+    } else if (start?.kind === 'hash') {
+      // A lesson of ours that has no number yet.
+      const star = isStarred(start.line.s) ? { start: start.line, head: { s: '★', n: start.line.n } } : {};
+      withRest(page, numbered ? 'numbers' : 'rules', { ...star, lines: [], own: true, keepBreaks: true, context }, piece.lines, here);
+    } else if ( (start?.kind === 'rule' && divided) || (!start && next?.kind === 'rule' && divided && !numbered)) {
+      section(page, piece.lines, here, numbered, !start || next?.kind !== 'rule');
     } else soft(page, piece.lines, here);
   });
 }
@@ -241,11 +245,12 @@ function withRest(page: Page, split: Split, block: Block, lines: Line[], around:
 
 /** Paragraphs that nothing shows to be of this lesson, in a list where no other lesson has any. */
 function hasMore(page: Page, block: Block, lines: Line[]): boolean {
-  const texts = (groups: Group[]) => groups.filter((g) => kindOf(page, g) === 'text').length;
+  const begun = [...(block.head ? [block.head] : []), ...block.lines].some((l) => !blank(l));
+  const groups = groupsOf(lines).slice(begun && blank(lines[0]) ? 0 : 1);
+  const more = groups.filter((g) => kindOf(page, g) === 'text').length;
   const { there } = block;
-  const known = there ? there.body.split(/\n\s*\n/).length + (there.reflection ?? '').split(/\n\s*\n/).length : 1;
-  const begun = [...(block.head?.s ? [block.head] : []), ...block.lines].some((l) => !blank(l));
-  return texts(groupsOf(lines)) + (begun ? 1 : 0) > known && groupsOf(lines).length > (begun ? 0 : 1);
+  const known = there ? [there.body, there.reflection ?? ''].flatMap((s) => s.split(/\n\s*\n/)).filter((s) => s.trim()).length - 1 : 0;
+  return more > known;
 }
 
 function cut(page: Page, all: Line[]): Piece[] {
