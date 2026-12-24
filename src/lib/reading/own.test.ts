@@ -139,8 +139,7 @@ describe('our own text, read like any other list', () => {
       const { data } = applyPlan(empty, makePlan(randomList(seeded(seed), ['ours'], 1).text, empty));
       const y = { ...data, theme: 'PATH', summary: 'A year of walking.\n\nسنة من المشي.' };
       const read = readLessons(markdownText(y, { scope: 'all', variant: 'readable' }), { year: 2024 });
-      // A star is not written in it.
-      expect(read.lessons.map(said), `seed ${seed}`).toEqual(y.lessons.map((l) => said({ ...lessonOf(y, l.id), important: false })));
+      expect(read.lessons.map(said), `seed ${seed}`).toEqual(y.lessons.map((l) => said(lessonOf(y, l.id))));
       expect(read.leftOut.map((l) => l.s)).toEqual(['A year of walking.', 'سنة من المشي.']);
     }
   });

@@ -130,7 +130,9 @@ export function setCell(data: CommonplaceYear, id: UUID, column: ColumnId, raw: 
     }
     case 'who': {
       const quotes = splitSynthesis(lesson.body).length;
-      const known = keepWhole(data.sources.map((s) => s.name), text, /[;؛/\\]/, '[;؛]\\s*|\\s/\\s+');
+      // A name written behind the question mark of a quote without one takes its place.
+      const said = text.replace(/(^|\/\s*)[?؟]\s+(?=[^\s/])/g, '$1');
+      const known = keepWhole(data.sources.map((s) => s.name), said, /[;؛/\\]/, '[;؛]\\s*|\\s/\\s+');
       const read = readWho(known, quotes, () => true);
       let year = data;
       const link = (names: string[]) => {

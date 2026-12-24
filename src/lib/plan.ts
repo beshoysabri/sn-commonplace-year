@@ -359,7 +359,7 @@ function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: 
     }
     const nothing = !keyText(r) && !r.reflection;
     // A thought about a lesson that isn't there: a lesson of its own, unless its number is a slip.
-    const alone = !keyText(r) && !!r.reflection && !!r.number && data.lessons.length > 0;
+    const alone = !keyText(r) && !!r.reflection && !!r.number && data.lessons.length > 0 && !!writtenNumber(r.number, data, !!choices.keepNumbers);
     const then = r.number ? had.get(numberKey(r.number)) : undefined;
     // Where only its number is remembered, one much like it may be it, under another number.
     const isGone = !!then && !then.id && !nothing && (then.text !== then.number || !like);

@@ -25,74 +25,48 @@ export function exportMarkdown(
 }
 
 /** Two spaces keep the end of a line, which verse needs. */
-const LINE_END = '  \n> ';
+const LINE_END = '  \n';
 
+/** A line of a text that would end it, or begin something else in the file, gets a backslash, which Markdown doesn't show. */
+const long = (text: string) => text.trim().split('\n').map((l) => (/^\\*(?:-{3,}\s*$|#{1,6}\s|\*\*Reflection:|Original\b)/.test(l) ? `\\${l}` : l)).join(LINE_END);
+
+/**
+ * For a blog, or anybody who reads Markdown. `reading/readable.ts` reads it back
+ * line by line: what is changed here has to be changed there.
+ */
 function toReadableMarkdown(data: CommonplaceYear): string {
-  const out: string[] = [];
-  out.push(`# The Commonplace Book of ${data.year}${data.theme ? ` — ${data.theme}` : ''}`);
-  out.push('');
-  if (data.summary) {
-    out.push(data.summary.trim());
-    out.push('');
-  }
-  const sourceById = new Map(data.sources.map((s) => [s.id, s]));
-  const themeById = new Map(data.themes.map((t) => [t.id, t]));
-  const refById = new Map(data.references.map((r) => [r.id, r]));
+  const out: string[] = [`# The Commonplace Book of ${data.year}${data.theme ? ` — ${data.theme}` : ''}`, ''];
+  if (data.summary?.trim()) out.push(...data.summary.trim().split('\n').map((l) => (/^\\*#{1,6}\s/.test(l) ? `\\${l}` : l)), '');
+  const nameIn = <T extends { id: string }>(list: T[], name: (x: T) => string) => {
+    const names = new Map(list.map((x) => [x.id, name(x)]));
+    return (ids: readonly string[]) => ids.flatMap((id) => names.get(id) ?? []);
+  };
+  const people = nameIn(data.sources, (s) => s.name);
+  const themes = nameIn(data.themes, (t) => t.name);
+  const works = nameIn(data.references, (r) => `_${r.title}_${r.author ? `, ${r.author}` : ''}`);
+  // Names may hold commas; one with a semicolon stands in quotation marks.
+  const credit = (names: string[]) => `*${names.map((n) => (/;|^"/.test(n) ? `"${n.replace(/"/g, '""')}"` : n)).join('; ')}*`;
 
   for (const l of data.lessons) {
-    out.push(`## ${l.number}${l.title ? ' · ' + l.title : ''}`);
+    out.push(`## ${l.number}${l.important ? ' ★' : ''}${l.title ? ` · ${l.title}` : ''}`);
     if (l.date) out.push(`_${l.date}_`);
     out.push('');
-    const fragments = splitSynthesis(l.body);
-    for (let i = 0; i < fragments.length; i++) {
-      const frag = fragments[i].split('\n').join(LINE_END);
-      const fragIds = l.bodyAttributions?.[i] ?? [];
-      const fragNames = fragIds
-        .map((id) => sourceById.get(id)?.name)
-        .filter((n): n is string => !!n);
-      if (fragNames.length > 0) {
-        out.push(`> ${frag} — *${fragNames.join(', ')}*`);
-      } else {
-        out.push(`> ${frag}`);
-      }
-      if (i < fragments.length - 1) out.push('>');
-    }
-    const names = sourcesOfTheWhole(l)
-      .map((id) => sourceById.get(id)?.name)
-      .filter((n): n is string => !!n);
-    if (names.length > 0) {
-      out.push('');
-      out.push(`${hasPerFragmentAttribution(l) ? 'Also' : '—'} *${names.join(' / ')}*`);
-    }
-    const themeNames = l.themeIds
-      .map((id) => themeById.get(id)?.name)
-      .filter((n): n is string => !!n);
-    if (themeNames.length > 0) {
-      out.push('');
-      out.push(`Themes: ${themeNames.map((n) => `_${n}_`).join(', ')}`);
-    }
-    if (l.referenceIds.length > 0) {
-      const citations = l.referenceIds
-        .map((id) => refById.get(id))
-        .filter((r): r is NonNullable<typeof r> => !!r)
-        .map((r) => `_${r.title}_${r.author ? `, ${r.author}` : ''}`);
-      if (citations.length > 0) {
-        if (themeNames.length === 0) out.push('');
-        else out[out.length - 1] += '  ';
-        out.push(`From: ${citations.join(' · ')}`);
-      }
-    }
-    if (l.originalText) {
-      // As the Write page writes it, so that the file can be pasted back.
-      out.push('', `Original${l.originalLanguage ? ` (${l.originalLanguage})` : ''}: ${l.originalText.trim().split('\n').join('  \n')}`);
-    }
-    if (l.reflection) {
-      out.push('');
-      out.push(`**Reflection:** ${l.reflection.split('\n').join('  \n')}`);
-    }
-    out.push('');
-    out.push('---');
-    out.push('');
+    // A quotation for each quote. An empty line inside one is a paragraph of the same.
+    splitSynthesis(l.body).forEach((quote, i) => {
+      const names = people(l.bodyAttributions?.[i] ?? []);
+      const lines = quote.split('\n').map((x) => (x.trim() ? `> ${x}` : '>'));
+      out.push(`${lines.map((x, k) => (k < lines.length - 1 && x !== '>' && lines[k + 1] !== '>' ? `${x}  ` : x)).join('\n')}${names.length > 0 ? ` — ${credit(names)}` : ''}`, '');
+    });
+    const whole = people(sourcesOfTheWhole(l));
+    if (whole.length > 0) out.push(`${hasPerFragmentAttribution(l) ? 'Also' : '—'} ${credit(whole)}`, '');
+    const small = [
+      l.themeIds.length > 0 ? `Themes: ${themes(l.themeIds).map((n) => `_${n}_`).join(', ')}` : '',
+      l.referenceIds.length > 0 ? `From: ${works(l.referenceIds).join(' · ')}` : '',
+    ].filter(Boolean);
+    if (small.length > 0) out.push(small.join(LINE_END), '');
+    if (l.originalText?.trim()) out.push(`Original${l.originalLanguage ? ` (${l.originalLanguage})` : ''}: ${long(l.originalText)}`, '');
+    if (l.reflection?.trim()) out.push(`**Reflection:** ${long(l.reflection)}`, '');
+    out.push('---', '');
   }
   return out.join('\n');
 }

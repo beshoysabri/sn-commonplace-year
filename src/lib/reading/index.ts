@@ -10,6 +10,7 @@ import { divide } from './divide';
 import { readBlock } from './lesson';
 import { isDivider, withoutPictureMarks } from './marks';
 import { ownNumbers } from './numbers';
+import { readReadable } from './readable';
 import { findSaved, readSaved, withoutOthers } from './saved';
 import { cleanLines, normalizeBreaks } from './text';
 import type { Line, ReadOptions, Reading, Split } from './types';
@@ -56,6 +57,8 @@ export function knownIn(data: CommonplaceYear, year = data.year): ReadOptions {
 export function readLessons(raw: string, options: ReadOptions): Reading {
   const lines = cleanLines(raw);
   const written = normalizeBreaks(raw).split('\n');
+  const readable = options.split ? null : readReadable(lines);
+  if (readable) return readable;
   const saved = findSaved(lines);
   if (saved.length === 0) return readPage(lines, written, options);
 
