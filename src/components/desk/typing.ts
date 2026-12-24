@@ -10,11 +10,11 @@
  */
 import { mergeYears, settleNumbers } from '../../lib/identity';
 import { nextNumber } from '../../lib/numbering';
-import { tidyNames } from '../../lib/ops';
+import { entityName, tidyNames } from '../../lib/ops';
 import type { YearStore } from '../../lib/store';
 import { cellText, COLUMNS, setCell, type CellResult, type ColumnId } from '../../lib/table';
 import type { CommonplaceYear, Lesson, UUID } from '../../types/commonplace';
-import { newNames } from './kinds';
+import { meantBy, newNames } from './kinds';
 
 const SAVE_DELAY = 400;
 
@@ -177,10 +177,19 @@ export class Typing {
     return problem;
   }
 
+  /** Nothing was written of what he typed, because it can't be. */
+  get refused(): boolean {
+    return this.saved === null;
+  }
+
   /** The words in their place; the very same year when there is nothing to write, or it can't be. */
   private write(year: CommonplaceYear): CellResult {
+    const meant = (name: string) => {
+      const entity = meantBy(year.sources, 'sources', name);
+      return entity ? entityName(entity) : name;
+    };
     if (year.lessons.some((l) => l.id === this.id)) {
-      const result = setCell(year, this.id, this.column, this.text);
+      const result = setCell(year, this.id, this.column, this.text, meant);
       return { ...result, data: result.data === year ? year : tidyNames(year, result.data) };
     }
     if (this.fresh) {

@@ -32,7 +32,20 @@ if (typeof window !== 'undefined') {
 export function whenLeft(e: React.FocusEvent<HTMLElement>, left: () => void) {
   const field = e.currentTarget;
   if (e.relatedTarget) left();
-  else setTimeout(() => !away && document.activeElement !== field && left());
+  // By then the field may be gone, and another one open in its place.
+  else setTimeout(() => !away && field.isConnected && document.activeElement !== field && left());
+}
+
+/**
+ * When the keyboard comes up, Standard Notes makes the editor that much lower:
+ * what he types in, and what belongs to it, stays above the edge.
+ */
+export function useInSight(what: string) {
+  useEffect(() => {
+    const show = () => document.activeElement?.closest(what)?.scrollIntoView({ block: 'nearest' });
+    window.addEventListener('resize', show);
+    return () => window.removeEventListener('resize', show);
+  }, [what]);
 }
 
 /** Follows a media query; false where there are none (tests). */

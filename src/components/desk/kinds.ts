@@ -2,6 +2,7 @@ import { ensureNamed, entityName, linkedIds, setLink, tidyNames, type Entity, ty
 import { splitMarked } from '../../lib/reading/text';
 import { fold, textKey } from '../../lib/similar';
 import type { YearStore } from '../../lib/store';
+import { COLUMNS, type Pasted } from '../../lib/table';
 import type { CommonplaceYear, UUID } from '../../types/commonplace';
 
 export const KIND_WORDS: Record<LinkKind, { title: string; one: string; many: string; add: string }> = {
@@ -52,6 +53,7 @@ export function meantBy(list: Entity[], kind: LinkKind, typed: string): Entity |
 /** All the names in a field: commas between themes, `;` or ` / ` between people and between books. */
 export function namesTyped(data: CommonplaceYear, kind: LinkKind, typed: string): Array<Entity | string> {
   const list = data[kind] as Entity[];
+  if (!typed.trim()) return [];
   const whole = same(list, typed);
   if (whole) return [whole];
   const items = splitMarked(typed.replace(/،/g, ',').replace(/؛/g, ';'), kind === 'themes' ? ',' : ';');
@@ -59,7 +61,8 @@ export function namesTyped(data: CommonplaceYear, kind: LinkKind, typed: string)
     quoted ? [same(list, text) ?? text] : (kind === 'themes' ? [text] : apart(list, text)).map((name) => meantBy(list, kind, name) ?? name),
   );
   const key = (n: Entity | string) => (typeof n === 'string' ? flat(n) : n.id);
-  return names.filter((n, i) => names.findIndex((m) => key(m) === key(n)) === i);
+  // `?` is how an unknown person is written, not somebody's name.
+  return names.filter((n, i) => names.findIndex((m) => key(m) === key(n)) === i && !(n === '?' && kind === 'sources'));
 }
 
 /** "Latin/English proverb" and "Martin Luther King, Jr." are one name; "Seneca, Epictetus" are two if both are here. */
@@ -70,6 +73,39 @@ function apart(list: Entity[], text: string): string[] {
   const close = text.split(/\s*[/,]\s*/).filter(Boolean);
   return close.length > 1 && close.every((x) => same(list, x)) ? close : [text];
 }
+
+/** One thing that can be taken: a name that is there, a new one, or all that he typed. */
+export interface Offer {
+  key: string;
+  label: string;
+  names: Array<Entity | string>;
+  /** Taking it makes a name. */
+  fresh?: boolean;
+}
+
+/**
+ * What to offer while he types; the first is what Enter takes. `names` are the
+ * ones to choose from, in their order: a string is one that is gone since.
+ */
+export function offers(data: CommonplaceYear, kind: LinkKind, text: string, names: Array<Entity | string>): Offer[] {
+  const known = (n: Entity | string): Offer => (typeof n === 'string' ? { key: `gone ${n}`, label: n, names: [n] } : { key: n.id, label: entityName(n), names: [n] });
+  const typed = namesTyped(data, kind, text);
+  if (typed.length === 0) return names.map(known);
+  if (typed.length > 1) return [{ key: 'all', label: `Add ${sayNames(typed.map(nameOf))}`, names: typed }];
+  const [meant] = typed;
+  const q = flat(text);
+  const begins = (o: Offer) => (flat(o.label).split(' ').some((w) => w.startsWith(q)) ? 0 : 1);
+  const like = names
+    .map(known)
+    .filter((o) => flat(o.label).includes(q) && o.names[0] !== meant)
+    .sort((a, b) => begins(a) - begins(b));
+  const name = typeof meant === 'string' ? meant : text.trim();
+  const made: Offer = { key: 'new', label: `New ${KIND_WORDS[kind].one}: ${name}`, names: [name], fresh: true };
+  if (typeof meant === 'string') return [made, ...like];
+  return [known(meant), ...like, ...(same([meant], text) ? [] : [made])];
+}
+
+const nameOf = (n: Entity | string) => (typeof n === 'string' ? n : entityName(n));
 
 /** `“a”, “b” and “c”` */
 export function sayNames(names: string[]): string {
@@ -113,7 +149,7 @@ export function link(
     year = setLink(made.data, ids, kind, made.ids[0], on);
   }
   const next = year === ready ? data : tidyNames(data, year);
-  const said = sayNames(names.map((n) => (typeof n === 'string' ? n : entityName(n))));
+  const said = sayNames(names.map(nameOf));
   const many = ids.length > 1;
   const where = many ? lessonsWord(ids.length) : (ready.lessons.find((l) => l.id === ids[0])?.number ?? '');
   const made = newNames(data, next);
@@ -122,4 +158,27 @@ export function link(
       ? `${said}, a new ${KIND_WORDS[kind].one}, on ${where}.`
       : [many ? `${said} ${on ? 'on' : 'taken off'} ${where}.` : '', made].filter(Boolean).join(' ');
   store.change(`${said} ${on ? 'on' : 'off'} ${where}`, next, toast ? { toast } : {});
+}
+
+const times = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+/** What a paste did, and what it could not do: "10 cells pasted, 2 lessons added, 4 cells had no place." */
+export function sayPasted(p: Pasted, before: CommonplaceYear): string {
+  const news = (['sources', 'references', 'themes'] as const).flatMap((kind) => {
+    const n = p.data[kind].length - before[kind].length;
+    return n > 0 ? [`${n} new ${n === 1 ? KIND_WORDS[kind].one : KIND_WORDS[kind].many}`] : [];
+  });
+  const [problem] = p.problems;
+  const alone = p.cells + p.refused === 1 && p.added.length + p.noPlace + p.homeless === 0;
+  if (alone) return problem ? `${problem}.` : newNames(before, p.data);
+  const said = [
+    p.cells > 0 ? `${times(p.cells, 'cell')} pasted` : '',
+    p.added.length > 0 ? `${lessonsWord(p.added.length)} added` : '',
+    ...news,
+    p.homeless > 0 ? `${times(p.homeless, 'row')} had no lesson` : '',
+    p.noPlace > 0 ? `${times(p.noPlace, 'cell')} had no place` : '',
+    p.refused > 0 ? `${p.cells > 0 ? `${p.refused} not` : `${times(p.refused, 'cell')} not pasted`}: ${problem}` : (problem ?? ''),
+  ].filter(Boolean);
+  const unseen = p.unseen.map((c) => COLUMNS.find((x) => x.id === c)!.label);
+  return `${said.join(', ')}.${unseen.length > 0 ? ` ${unseen.join(' and ')} ${unseen.length === 1 ? 'is' : 'are'} filled too, and not shown here.` : ''}`;
 }

@@ -121,6 +121,7 @@
   color: var(--cp-muted);
 }
 .cp-desk-line strong { color: var(--cp-fg); font-weight: 500; }
+.cp-desk-hint { font-style: italic; }
 .cp-desk-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .cp-desk-none { padding: 24px; }
 .cp-desk-blank {
@@ -136,9 +137,10 @@
 
 /* -------- Menus -------- */
 .cp-menu-place { position: relative; }
+/* What he has opened lies above the message at the bottom (200): a press on its last line is meant for it. */
 .cp-menu {
   position: absolute;
-  z-index: 40;
+  z-index: 210;
   top: calc(100% + 6px);
   left: 0;
   min-width: 210px;
@@ -168,8 +170,9 @@
   text-align: start;
   cursor: pointer;
 }
-.cp-menu > button:hover { background: var(--cp-surface-hover); }
+.cp-menu > button:hover, .cp-menu > button:focus-visible { background: var(--cp-surface-hover); }
 .cp-menu > button[aria-checked='true']::after { content: '✓'; color: var(--cp-accent); }
+.cp-menu > button:disabled { opacity: 0.6; cursor: default; background: none; }
 .cp-menu > button.danger { color: var(--cp-danger); }
 .cp-menu-title { padding: 8px 10px 3px; font-size: 0.75rem; color: var(--cp-muted); }
 .cp-menu-date { display: flex; gap: 6px; padding: 4px; }
@@ -283,6 +286,8 @@
 .cp-tr.selected, .cp-tr.selected > .cp-td, .cp-tr > .cp-td.in { background: color-mix(in srgb, var(--cp-accent) 13%, var(--cp-page)); }
 .cp-td.at { box-shadow: inset 0 0 0 1.5px var(--cp-accent); z-index: 4; }
 .cp-tr.starred > .cp-td.cp-td-number.at { box-shadow: inset 0 0 0 1.5px var(--cp-accent); }
+/* The keys are somewhere else, in the search field or in a menu: the place is kept, and quiet. */
+.cp-table:not(:focus-within, .cp-table-picking) .cp-tr > .cp-td.at { box-shadow: inset 0 0 0 1.5px var(--cp-border); }
 /* The field of the marked cell. Until it opens it lies unseen over the cell, for the keys. */
 .cp-cell-box { position: absolute; inset: 0; overflow: hidden; opacity: 0; pointer-events: none; }
 .cp-table-catcher { display: block; width: 100%; height: 100%; margin: 0; padding: 10px; border: 0; font: inherit; resize: none; outline: none; overflow: hidden; }
@@ -306,10 +311,12 @@
   border-radius: 4px;
   box-shadow: var(--cp-shadow-md);
 }
+/* Its words stand exactly where the cell's stood: the border is taken from the padding, and the
+ * two pixels a field is measured too high from its end. */
 .cp-cell-editor {
   display: block;
   width: 100%;
-  margin: 0;
+  margin: 0 0 -2px;
   padding: 8.5px;
   font: inherit;
   color: var(--cp-fg);
@@ -348,7 +355,6 @@
   place-items: center;
   width: 20px;
   height: 20px;
-  margin-left: 10px;
   border: 1.5px solid var(--cp-muted);
   border-radius: 6px;
 }
@@ -368,7 +374,7 @@
 }
 .cp-card-meta { margin-top: 4px; font-size: 0.8125rem; color: var(--cp-muted); text-align: start; }
 .cp-fill { padding: 0 0 14px; display: flex; flex-direction: column; gap: 10px; }
-.cp-fill-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.cp-fill-chips { display: flex; flex-wrap: wrap; align-items: flex-start; align-content: flex-start; gap: 8px; }
 .cp-chip {
   min-height: 34px;
   padding: 5px 13px;
@@ -381,7 +387,10 @@
   cursor: pointer;
 }
 .cp-chip.on { background: var(--cp-accent); border-color: var(--cp-accent); color: var(--sn-stylekit-info-contrast-color, #fff); }
+/* What the keyboard's Next takes. */
+.cp-chip.next:not(.on) { border-color: var(--cp-accent); }
 .cp-chip-quiet { border-style: dashed; color: var(--cp-muted); }
+.cp-chip:disabled { opacity: 0.45; cursor: default; }
 
 /* -------- Selection bar -------- */
 .cp-selbar {
@@ -401,6 +410,8 @@
   font-size: 0.8125rem;
   white-space: nowrap;
 }
+/* Its menu can only be as high as the bar itself. */
+.cp-selbar:has(> .cp-menu) { z-index: 210; }
 .cp-selbar-count { font-weight: 600; margin-right: 6px; font-variant-numeric: tabular-nums; }
 .cp-selbar > button {
   display: inline-flex;
@@ -421,7 +432,7 @@
 /* -------- Name picker -------- */
 .cp-picker {
   position: fixed;
-  z-index: 120;
+  z-index: 210;
   width: 270px;
   display: flex;
   flex-direction: column;
@@ -464,7 +475,7 @@
 .cp-picker-count, .cp-picker-empty { color: var(--cp-muted); font-size: 0.75rem; }
 .cp-picker-new .cp-picker-name { color: var(--cp-accent); }
 .cp-picker-empty { margin: 8px; }
-.cp-picker-shade { position: fixed; inset: 0; z-index: 120; background: rgba(0, 0, 0, 0.4); }
+.cp-picker-shade { position: fixed; inset: 0; z-index: 210; background: rgba(0, 0, 0, 0.4); }
 /* From the top, so the keyboard covers the end of the list and not the field. */
 .cp-picker-sheet { inset: 0 0 auto; width: 100%; max-height: 100%; padding: 8px 14px 14px; border-radius: 0 0 16px 16px; border-width: 0 0 1px; font-size: 0.9375rem; }
 .cp-picker-sheet .cp-picker-option { min-height: 44px; }
@@ -653,6 +664,21 @@
   .cp-window-head { padding: 8px 12px 8px 16px; }
   .cp-window-head .cp-icon-btn { width: 40px; height: 40px; }
   .cp-window .cp-modal-body { padding: 14px 16px 60px; }
+}
+
+/* -------- For a finger: 40 pixels high, at any width -------- */
+@media (pointer: coarse) {
+  .cp-desk-head { padding-block: 4px 0; }
+  .cp-desk-line { padding-block: 0 4px; row-gap: 0; align-items: center; }
+  .cp-desk-switch button, .cp-desk-head > .cp-link, .cp-menu-place > .cp-link, .cp-desk-line .cp-link { min-height: 40px; }
+  .cp-desk-line strong { padding-block: 10px; }
+  .cp-desk-head .cp-icon-btn { height: 40px; }
+  .cp-menu > button, .cp-picker-option { min-height: 44px; align-items: center; }
+  .cp-menu-date .cp-input, .cp-fill .cp-input, .cp-picker-input { min-height: 40px; }
+  .cp-chip { min-height: 40px; }
+  .cp-card > .cp-star { padding: 13px; }
+  .cp-selbar > button { min-height: 40px; }
+  .cp-replace-options .cp-tick-line, .cp-replace-hits .cp-tick-line { min-height: 40px; align-items: center; }
 }
 
 /* The keyboard is up: Standard Notes makes the pane that much lower. Only the

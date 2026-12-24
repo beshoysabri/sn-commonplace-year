@@ -1,14 +1,16 @@
 import { memo, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { createNewLesson } from '../../lib/data';
 import { splitSynthesis } from '../../lib/fragments';
-import { useEvent, useLongPress, useMedia } from '../../lib/hooks';
+import { insertText, useEvent, useInSight, useLongPress, useMedia } from '../../lib/hooks';
 import { StarFilledIcon, StarOutlineIcon } from '../../lib/icons';
 import { writeDate } from '../../lib/lesson-text';
 import { nextNumber } from '../../lib/numbering';
 import { setImportant, type LinkKind } from '../../lib/ops';
-import { rowsFromHtml } from '../../lib/reading/cells';
+import { applyPlan, makePlan } from '../../lib/plan';
+import { readLessons } from '../../lib/reading';
 import type { YearStore } from '../../lib/store';
 import {
+  bareCell,
   cellsToText,
   cellText,
   clearBlock,
@@ -19,7 +21,8 @@ import {
   namesIn,
   numberHolder,
   pasteBlock,
-  readClipboard,
+  readPaste,
+  setCell,
   showLinks,
   swapNumbers,
   type Block,
@@ -28,7 +31,7 @@ import {
 } from '../../lib/table';
 import type { CommonplaceYear, Lesson, UUID } from '../../types/commonplace';
 import { Field, type FieldActions, type To } from './Field';
-import { lessonsWord, link } from './kinds';
+import { lessonsWord, link, newNames, sayPasted } from './kinds';
 import { away, holding, isRange, oneCell, samePlace, stretch, type Mark, type Place, type Sheet } from './mark';
 import { Picker } from './Picker';
 import { Typing } from './typing';
@@ -43,6 +46,8 @@ export interface TableHandle {
   /** The keys come back to the marked cell, or to the table. False when they are not wanted here. */
   focus: () => boolean;
   unmark: () => void;
+  /** Brings the marked cell into sight: its lesson may stand somewhere else now. */
+  show: () => void;
 }
 
 interface TableProps {
@@ -62,8 +67,8 @@ interface TableProps {
   /** The lessons a range of cells covers, for the selection bar. */
   onBlock: (ids: UUID[]) => void;
   onOpen: (id: UUID) => void;
-  /** Cells that carry lesson numbers go to the page, where they are matched. */
-  onNumbered: (text: string) => void;
+  /** What is to be looked at first goes to the page: several lessons, or cells that carry lesson numbers. */
+  onPage: (text: string, why: string) => void;
   /** F6: the keys go to the selection bar. */
   onBar: () => void;
   /** A column to start in, when a filter asks for one. */
@@ -80,12 +85,12 @@ interface TableProps {
  * Everything that is remembered here, the mark, the open cell, the names being
  * picked, is remembered by lesson and column. Rows are only for drawing.
  */
-export function Table({ ref, store, data, rows, columns, full, locked, selecting, selected, onSelect, onBlock, onOpen, onNumbered, onBar, startIn, canAdd }: TableProps) {
+export function Table({ ref, store, data, rows, columns, full, locked, selecting, selected, onSelect, onBlock, onOpen, onPage, onBar, startIn, canAdd }: TableProps) {
   const [marked, setMarked] = useState<Mark | null>(null);
   /** The marked cell is open; `typed` is null as long as he only looks at it. */
   const [writing, setWriting] = useState<{ typed: string | null } | null>(null);
-  /** Names are being picked for these lessons. */
-  const [picking, setPicking] = useState<{ ids: UUID[]; query: string } | null>(null);
+  /** Names are being picked for these lessons. After a tap they are picked by tapping, without a keyboard. */
+  const [picking, setPicking] = useState<{ ids: UUID[]; query: string; tapped?: boolean } | null>(null);
   /** The door to the table for the keyboard is left closed after Escape, until he goes away from it. */
   const [resting, setResting] = useState(false);
   /**
@@ -102,6 +107,7 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
   const used = useRef('');
   const lastTicked = useRef<UUID | null>(null);
   const touch = useMedia('(pointer: coarse)');
+  useInSight('.cp-cell-box');
 
   const lessons = useMemo(() => new Map(data.lessons.map((l) => [l.id, l])), [data.lessons]);
   const unused = blanks.filter((b) => !lessons.has(b.id));
@@ -173,6 +179,7 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
       open: !!writing,
       typed: writing?.typed ?? null,
       picks: picks(at),
+      silent: !!picking?.tapped,
       locked,
     };
   };
@@ -207,6 +214,7 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
   const focus = () => field()?.focus({ preventScroll: true });
   /** A finger that wants to type taps: on a tablet the keyboard would come up unasked. */
   const finger = () => used.current === 'touch' || used.current === 'pen';
+  const show = () => box.current?.querySelector('.cp-td.at')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   const unmark = () => {
     leave();
     setMarked(null);
@@ -220,6 +228,7 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
       return true;
     },
     unmark,
+    show,
   }));
 
   /** Something else is open and has the keys: a window, a menu, a list of names. */
@@ -271,7 +280,7 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
   const go = (to: Place, extend = false) => {
     leave();
     setMarked(extend && mark ? stretch(mark, to, sheet) : oneCell(to));
-    requestAnimationFrame(() => box.current?.querySelector('.cp-td.at')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+    requestAnimationFrame(show);
   };
   /** The row under a lesson, as they stand now: behind the empty last row comes the next empty one. */
   const under = (row: UUID): UUID => {
@@ -333,10 +342,10 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
     go(next);
   };
   /** The lesson that is begun in the empty last row. */
-  const begin = (y: CommonplaceYear): CommonplaceYear => {
-    if (!picking?.ids.includes(blank.id) || y.lessons.some((l) => l.id === blank.id)) return y;
+  const begin = (y: CommonplaceYear, like: Partial<Lesson> = {}): CommonplaceYear => {
+    if (y.lessons.some((l) => l.id === blank.id)) return y;
     const at = new Date().toISOString();
-    return { ...y, lessons: [...y.lessons, { ...blank, number: nextNumber(y), createdAt: at, updatedAt: at }] };
+    return { ...y, lessons: [...y.lessons, { ...blank, ...like, id: blank.id, number: nextNumber(y), createdAt: at, updatedAt: at }] };
   };
 
   // ---------------------------------------------------------------
@@ -346,36 +355,67 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
   const copy = (e: React.ClipboardEvent) => {
     if (!block || block.rows.length === 0) return;
     e.preventDefault();
-    const whole = block.rows.length === rows.length && block.columns.length === columns.length;
-    const copied = copyBlock(data, block, whole);
+    // With its numbers a block may come back from a spreadsheet: the headings say what is what.
+    const copied = copyBlock(data, block, block.columns.length > 1 && block.columns.includes('number'));
     e.clipboardData.setData('text/plain', copied.text);
     e.clipboardData.setData('text/html', copied.html);
     if (e.type === 'cut') store.change(`Cut ${block.rows.length * block.columns.length} cells`, (y) => clearBlock(y, block));
     else if (block.rows.length > 1) store.toast(`${lessonsWord(block.rows.length)} copied.`);
   };
 
-  const paste = (e: React.ClipboardEvent) => {
-    if (writing) return;
-    e.preventDefault();
-    if (!mark || !block) return;
-    const { column } = mark.at;
-    const values = readClipboard(e.clipboardData.getData('text/plain'), rowsFromHtml(e.clipboardData.getData('text/html')), column);
-    if (values.length === 0) return;
-    if (hasNumbers(values, data)) {
-      const text = cellsToText(values, data);
-      if (text) onNumbered(text);
+  const paste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const plain = e.clipboardData.getData('text/plain');
+    const html = e.clipboardData.getData('text/html');
+    if (writing) {
+      // Into the open cell it goes like into any field, only without the marks a sheet puts around it.
+      const bare = bareCell(plain, html);
+      if (bare === plain) return;
+      e.preventDefault();
+      insertText(e.currentTarget, bare);
       return;
     }
-    const result = pasteBlock(data, values, block, { rows: rows.map((l) => l.id), columns });
-    const people = result.data.sources.length - data.sources.length;
-    const said = [
-      result.cells === 1 ? '' : `${result.cells} cells pasted`,
-      result.added.length ? `${lessonsWord(result.added.length)} added` : '',
-      people > 0 ? `${people} new ${people === 1 ? 'person' : 'people'}` : '',
-      result.homeless ? `${result.homeless} rows had no lesson` : '',
-      ...result.problems.slice(0, 1),
-    ].filter(Boolean);
-    store.change(`Paste ${result.cells} cells`, result.data, said.length > 0 ? { toast: `${said.join(', ')}.` } : {});
+    e.preventDefault();
+    if (!mark || !block) return;
+    if (locked) return sayLocked();
+    const { text, cells, heading, columns: named } = readPaste(plain, html, mark.at.column, data);
+    if (text !== undefined && block.rows.length === 0) return begun(text);
+    const values = cells ?? (text === undefined ? [] : [[text]]);
+    if (values.length === 0) return;
+    if (named ? named.includes('number') : hasNumbers(values, data)) {
+      const page = cellsToText(heading ? [heading, ...values] : values, data);
+      if (page) onPage(page, 'These cells carry lesson numbers, so they are matched by them. Look before they go in.');
+      return;
+    }
+    const result = pasteBlock(data, values, block.rows.length > 0 ? block : { rows: [], columns: [mark.at.column] }, { rows: rows.map((l) => l.id), columns }, named ?? null);
+    const said = sayPasted(result, data);
+    const label = result.cells === 1 ? `Paste ${labelOf(mark.at.column).toLowerCase()}` : `Paste ${result.cells} cells`;
+    if (!store.change(label, result.data, said ? { toast: said } : {}) && said) store.toast(said);
+  };
+  /** A text pasted into the empty last row is a new lesson; when it reads as several, he looks first. */
+  const begun = (text: string) => {
+    const { column } = mark!.at;
+    if (column !== 'text') {
+      const result = setCell(begin(data), blank.id, column, text);
+      if (result.problem) store.toast(`${result.problem}.`);
+      else add(result.data);
+      return;
+    }
+    const people = new Set(data.sources.map((s) => s.name));
+    const { lessons: read } = readLessons(text, { year: data.year, isKnown: (n) => people.has(n) });
+    if (read.length > 1) return onPage(text, `This looks like ${read.length} lessons. Look before they go in.`);
+    const [one] = read;
+    if (one?.number) return onPage(text, 'This lesson has a number, so it is matched by it. Look before it goes in.');
+    // “Quote” — Name: the name goes where names go, if it is sure to be one.
+    const sure = one && one.guessed.length === 0 && (one.who || one.whoByQuote || one.reflection || one.themes);
+    const alone = { ...data, lessons: [] };
+    const applied = sure ? applyPlan(alone, makePlan(text, alone)) : null;
+    const made = applied?.data.lessons.find((l) => l.id === applied.added[0]);
+    if (applied && made) add(begin({ ...applied.data, lessons: data.lessons }, made));
+    else add(setCell(begin(data), blank.id, 'text', text).data);
+  };
+  const add = (next: CommonplaceYear) => {
+    const number = next.lessons.find((l) => l.id === blank.id)?.number;
+    store.change(`Add ${number}`, next, { toast: [`${number} added.`, newNames(data, next)].filter(Boolean).join(' ') });
   };
 
   // ---------------------------------------------------------------
@@ -530,7 +570,7 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
     }
     const to = at.column === 'number' ? { ...at, column: 'text' as const } : at;
     setMarked(oneCell(to));
-    if (picks(to)) setPicking({ ids: [to.row], query: '' });
+    if (picks(to)) setPicking({ ids: [to.row], query: '', tapped: true });
     else setWriting({ typed: null });
   };
 
@@ -572,6 +612,11 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
       aria-rowcount={rows.length + 1}
       // The app's one-letter shortcuts keep quiet as long as a cell is marked.
       data-takes-keys={mark ? '' : undefined}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || mark || selected.size === 0) return;
+        e.stopPropagation();
+        onSelect(new Set());
+      }}
       style={{ '--cp-columns': widths.join(' '), '--cp-table-width': `${least}px` } as React.CSSProperties}
     >
       {!mark && (
@@ -622,11 +667,12 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
           lessons={picking.ids.flatMap((id) => lessons.get(id) ?? [])}
           anchor={() => box.current?.querySelector('.cp-td.at')?.getBoundingClientRect() ?? null}
           query={picking.query}
-          onPick={(names, on) => link(store, PICKED[mark.at.column]!, picking.ids, names, on, begin)}
+          onPick={(names, on) => link(store, PICKED[mark.at.column]!, picking.ids, names, on, (y) => (picking.ids.includes(blank.id) ? begin(y) : y))}
           onClose={(next) => {
             setPicking(null);
             if (next === 'down') go(afterEnter(mark.at));
             else if (next === 'right') go(afterTab(mark.at, 1));
+            else if (finger()) setMarked(null);
             else focus();
           }}
         />

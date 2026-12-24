@@ -3,8 +3,8 @@ import { createPortal } from 'react-dom';
 import { CheckIcon, PlusIcon } from '../../lib/icons';
 import { useDismiss, useEvent, useMedia, NARROW } from '../../lib/hooks';
 import { entityName, linkedIds, type Entity, type LinkKind } from '../../lib/ops';
-import { byUse, KIND_WORDS, namesTyped, sayNames } from './kinds';
-import { fold, textKey } from '../../lib/similar';
+import { textKey } from '../../lib/similar';
+import { byUse, KIND_WORDS, namesTyped, offers } from './kinds';
 import type { CommonplaceYear, Lesson, UUID } from '../../types/commonplace';
 
 interface PickerProps {
@@ -19,15 +19,6 @@ interface PickerProps {
   onPick: (names: Array<Entity | string>, on: boolean) => void;
   /** `next` is where the keyboard wants to go on. */
   onClose: (next?: 'down' | 'right') => void;
-}
-
-/** One line of the list, and the names it stands for. */
-interface Option {
-  key: string;
-  label: string;
-  names: Array<Entity | string>;
-  /** On how many of the lessons it is; none for a name that is still to be made. */
-  on?: number;
 }
 
 const MOST = 320;
@@ -69,34 +60,21 @@ export function Picker({ kind, data, lessons, anchor, query = '', onPick, onClos
     return [...made.filter((e) => !first.some((f) => textKey(entityName(f)) === textKey(entityName(e)))), ...first.map((e) => now.get(e.id) ?? byName.get(textKey(entityName(e))) ?? entityName(e))];
   }, [data, kind, first]);
 
-  const typed = useMemo(() => (text.trim() ? namesTyped(data, kind, text) : []), [data, kind, text]);
-  const options = useMemo<Option[]>(() => {
-    const line = (n: Entity | string): Option => {
-      const label = typeof n === 'string' ? n : entityName(n);
-      return { key: typeof n === 'string' ? `gone ${n}` : n.id, label, names: [n], on: typeof n === 'string' ? 0 : (have.get(n.id) ?? 0) };
-    };
-    if (typed.length === 0) return names.map(line);
-    if (typed.length > 1) {
-      return [{ key: 'all', label: `Add ${sayNames(typed.map((n) => (typeof n === 'string' ? n : entityName(n))))}`, names: typed }];
-    }
-    const [meant] = typed;
-    const q = fold(text.trim());
-    const like = names.map(line).filter((o) => fold(o.label).includes(q) && o.names[0] !== meant);
-    const begins = (o: Option) => (fold(o.label).split(/\s+/).some((w) => w.startsWith(q)) ? 0 : 1);
-    like.sort((a, b) => begins(a) - begins(b));
-    const asNew: Option = { key: 'new', label: `New ${words.one}: ${typeof meant === 'string' ? meant : text.trim()}`, names: [typeof meant === 'string' ? meant : text.trim()] };
-    if (typeof meant === 'string') return [asNew, ...like];
-    return textKey(entityName(meant)) === textKey(text) ? [line(meant), ...like] : [line(meant), ...like, asNew];
-  }, [names, typed, have, text, words.one]);
+  const typed = useMemo(() => namesTyped(data, kind, text), [data, kind, text]);
+  const options = useMemo(() => offers(data, kind, text, names), [data, kind, text, names]);
   /** What Enter takes: the line he went to, or what he typed. */
   const current = at !== null ? Math.min(at, options.length - 1) : typed.length > 0 ? 0 : -1;
+
+  /** On how many of the lessons a name is. */
+  const onHow = ([n]: Array<Entity | string>) => (typeof n === 'string' ? 0 : (have.get(n.id) ?? 0));
 
   const type = (value: string) => {
     // One more: a comma takes the theme before it and waits for the next, `;` a person or a book.
     const m = (kind === 'themes' ? /^(.*\S)\s*[,،]\s*$/ : /^(.*\S)\s*[;؛]\s*$/).exec(value);
     const closed = (value.match(/"/g) ?? []).length % 2 === 0;
     if (m && closed) onPick(namesTyped(data, kind, m[1]), true);
-    setText(m && closed ? '' : value);
+    // The space behind a comma begins no name.
+    setText(m && closed ? '' : value.trimStart());
     setAt(null);
   };
   const take = () => {
@@ -171,7 +149,7 @@ export function Picker({ kind, data, lessons, anchor, query = '', onPick, onClos
     } else if (e.key === ' ' && !text && at !== null) {
       // Ticks the line he went to, and takes the tick away again.
       e.preventDefault();
-      onPick(options[current].names, options[current].on !== lessons.length);
+      onPick(options[current].names, onHow(options[current].names) !== lessons.length);
     }
   };
 
@@ -207,7 +185,9 @@ export function Picker({ kind, data, lessons, anchor, query = '', onPick, onClos
       />
       <div ref={list} id={id} className="cp-picker-list" role="listbox" aria-multiselectable="true" aria-label={words.title}>
         {options.map((o, i) => {
-          const all = lessons.length > 0 && o.on === lessons.length;
+          const several = o.names.length > 1;
+          const n = several ? 0 : onHow(o.names);
+          const all = lessons.length > 0 && n === lessons.length;
           const marked = i === current && (!touch || typed.length > 0) ? 'at' : '';
           return (
             <button
@@ -216,21 +196,21 @@ export function Picker({ kind, data, lessons, anchor, query = '', onPick, onClos
               type="button"
               role="option"
               tabIndex={-1}
-              aria-selected={!!o.on}
-              className={`cp-picker-option ${o.on === undefined ? 'cp-picker-new' : ''} ${marked}`}
+              aria-selected={n > 0}
+              className={`cp-picker-option ${o.fresh || several ? 'cp-picker-new' : ''} ${marked}`}
               onPointerDown={(ev) => ev.preventDefault()}
               onClick={() => {
                 onPick(o.names, !all);
-                if (o.on === undefined) setText('');
+                if (o.fresh || several) setText('');
               }}
             >
-              <span className="cp-picker-tick">{o.on === undefined ? <PlusIcon size={12} /> : all ? <CheckIcon size={12} /> : o.on > 0 ? '–' : ''}</span>
+              <span className="cp-picker-tick">{o.fresh || several ? <PlusIcon size={12} /> : all ? <CheckIcon size={12} /> : n > 0 ? '–' : ''}</span>
               <span className="cp-picker-name" dir="auto">
                 {o.label}
               </span>
-              {lessons.length > 1 && !!o.on && (
+              {lessons.length > 1 && n > 0 && (
                 <span className="cp-picker-count">
-                  on {o.on} of {lessons.length}
+                  on {n} of {lessons.length}
                 </span>
               )}
             </button>
