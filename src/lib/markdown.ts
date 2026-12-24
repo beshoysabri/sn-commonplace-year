@@ -2,6 +2,7 @@ import { v4 as uuid } from 'uuid';
 import type {
   CommonplaceYear,
   CommonplaceSettings,
+  Draft,
   Lesson,
   Reference,
   Source,
@@ -204,6 +205,14 @@ interface MetadataResult {
   settings: CommonplaceSettings;
   createdAt?: string;
   updatedAt?: string;
+  draft?: Draft;
+}
+
+/** The indented lines after a block's opening line, up to the next `@key:` in the first column. */
+function takeBlock(lines: string[], start: number): { block: string[]; next: number } {
+  let next = start;
+  while (next < lines.length && !/^@[a-zA-Z]/.test(lines[next])) next += 1;
+  return { block: lines.slice(start, next), next };
 }
 
 function parseMetadataSection(lines: string[]): MetadataResult {
@@ -213,6 +222,7 @@ function parseMetadataSection(lines: string[]): MetadataResult {
   let summary: string | undefined;
   let createdAt: string | undefined;
   let updatedAt: string | undefined;
+  let draft: Draft | undefined;
 
   let i = 0;
   while (i < lines.length) {
@@ -222,20 +232,20 @@ function parseMetadataSection(lines: string[]): MetadataResult {
       i += 1;
       continue;
     }
-    // Multi-line @summary block
     if (line.trimStart() === '@summary:') {
-      const collected: string[] = [];
-      i += 1;
-      while (i < lines.length) {
-        const next = lines[i];
-        // Stop when we hit a top-level @key: line (not indented)
-        if (/^@[a-zA-Z]/.test(next.trimStart()) && !next.startsWith(' ')) {
-          break;
-        }
-        collected.push(next);
-        i += 1;
-      }
-      summary = readBlock(collected, FIELD_INDENT) || undefined;
+      const { block, next } = takeBlock(lines, i + 1);
+      summary = readBlock(block, FIELD_INDENT) || undefined;
+      i = next;
+      continue;
+    }
+    // `@draft: add` or `@draft: text 24#1, 24#2`, then the unfinished text.
+    const draftLine = /^@draft: (add|text)(?: (.*))?$/.exec(line);
+    if (draftLine) {
+      const { block, next } = takeBlock(lines, i + 1);
+      const mode = draftLine[1] as Draft['mode'];
+      const text = readBlock(block, FIELD_INDENT);
+      if (text) draft = mode === 'text' ? { mode, text, scope: parseList(draftLine[2]) } : { mode, text };
+      i = next;
       continue;
     }
 
@@ -287,7 +297,7 @@ function parseMetadataSection(lines: string[]): MetadataResult {
     i += 1;
   }
 
-  return { year, theme, summary, settings, createdAt, updatedAt };
+  return { year, theme, summary, settings, createdAt, updatedAt, draft };
 }
 
 // ---------------------------------------------------------------
@@ -823,6 +833,7 @@ export function parseMarkdown(raw: string): CommonplaceYear {
   };
   if (meta.theme) year.theme = meta.theme;
   if (meta.summary) year.summary = meta.summary;
+  if (meta.draft) year.draft = meta.draft;
 
   return year;
 }
@@ -875,6 +886,13 @@ export function serializeMarkdown(data: CommonplaceYear): string {
     out.push('');
     out.push('@summary:');
     out.push(indentBlock(data.summary, FIELD_INDENT));
+  }
+
+  if (data.draft?.text.trim()) {
+    const scope = data.draft.scope?.length ? ` ${formatList(data.draft.scope)}` : '';
+    out.push('');
+    out.push(`@draft: ${data.draft.mode}${scope}`);
+    out.push(indentBlock(data.draft.text, FIELD_INDENT));
   }
 
   out.push('');

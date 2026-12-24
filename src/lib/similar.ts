@@ -1,0 +1,90 @@
+/**
+ * How alike two texts are, for recognising a lesson that comes back edited
+ * and a name that is written in two ways. Works on words in any script;
+ * Chinese and Japanese, which have no spaces, are compared by character.
+ */
+
+const WORD =
+  /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}|(?:(?!\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana})[\p{L}\p{N}])+/gu;
+
+const LETTERS: Record<string, string> = { ø: 'o', æ: 'ae', œ: 'oe', ß: 'ss', đ: 'd', ł: 'l', ı: 'i' };
+
+/** Lower-case words without accents, vowel marks, quotes or punctuation. */
+export function words(text: string): string[] {
+  const plain = text
+    .normalize('NFKD')
+    .replace(/\p{M}+/gu, '')
+    .toLowerCase()
+    .replace(/[øæœßđłı]/g, (c) => LETTERS[c])
+    .replace(/['’‘ʼ`]/g, '');
+  return plain.match(WORD) ?? [];
+}
+
+/** Two texts with the same key say the same thing. */
+export function textKey(text: string): string {
+  return words(text).join(' ');
+}
+
+export interface Fingerprint {
+  key: string;
+  size: number;
+  counts: Map<string, number>;
+}
+
+export function fingerprint(text: string): Fingerprint {
+  const list = words(text);
+  const counts = new Map<string, number>();
+  for (const w of list) counts.set(w, (counts.get(w) ?? 0) + 1);
+  return { key: list.join(' '), size: list.length, counts };
+}
+
+/** 0 (nothing in common) to 1 (the same words). */
+export function likeness(a: Fingerprint, b: Fingerprint): number {
+  if (a.size === 0 || b.size === 0) return a.size === b.size ? 1 : 0;
+  if (a.key === b.key) return 1;
+  const [small, large] = a.counts.size <= b.counts.size ? [a, b] : [b, a];
+  let shared = 0;
+  for (const [w, n] of small.counts) shared += Math.min(n, large.counts.get(w) ?? 0);
+  return (2 * shared) / (a.size + b.size);
+}
+
+/** Letters to change to get from one word to the other, up to `max` + 1. */
+export function editDistance(a: string, b: string, max = 3): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) {
+      row[j] = Math.min(
+        prev[j] + 1,
+        row[j - 1] + 1,
+        prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
+    }
+    prev = row;
+  }
+  return Math.min(prev[b.length], max + 1);
+}
+
+/**
+ * Whether two names are probably one: "Jung" and "Carl Jung", "C. G. Jung" and
+ * "Carl Jung", "Epictitus" and "Epictetus". A guess to ask about, never to act on.
+ */
+export function probablySameName(a: string, b: string): boolean {
+  const x = words(a);
+  const y = words(b);
+  if (x.length === 0 || y.length === 0) return false;
+  if (x.join(' ') === y.join(' ')) return true;
+  const joinedX = x.join('');
+  const joinedY = y.join('');
+  const longest = Math.max(joinedX.length, joinedY.length);
+  if (longest >= 6 && editDistance(joinedX, joinedY, 2) <= (longest >= 12 ? 2 : 1)) return true;
+  if (x[x.length - 1] !== y[y.length - 1] || x[x.length - 1].length < 3) return false;
+  // Same last name: the first names must not contradict each other.
+  const firstX = x.slice(0, -1);
+  const firstY = y.slice(0, -1);
+  if (firstX.length === 0 || firstY.length === 0) return true;
+  const p = firstX[0];
+  const q = firstY[0];
+  return p === q || ((p.length === 1 || q.length === 1) && p[0] === q[0]);
+}

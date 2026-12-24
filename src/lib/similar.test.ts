@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { editDistance, fingerprint, likeness, probablySameName, textKey } from './similar';
+
+const like = (a: string, b: string) => likeness(fingerprint(a), fingerprint(b));
+
+describe('textKey', () => {
+  it('ignores quotes, case, punctuation, accents and vowel marks', () => {
+    expect(textKey('“Don’t hurry.”')).toBe(textKey('"don\'t  hurry"'));
+    expect(textKey('Søren Kierkegaard')).toBe(textKey('Soren Kierkegaard'));
+    expect(textKey('الصَّبْرُ مِفْتَاحُ الفَرَج')).toBe(textKey('الصبر مفتاح الفرج'));
+    expect(textKey('أحمد')).toBe(textKey('احمد'));
+  });
+});
+
+describe('likeness', () => {
+  it('is 1 for the same words, high for a small edit, low for another quote', () => {
+    const a = 'The unexamined life is not worth living.';
+    expect(like(a, '“The unexamined life is not worth living”')).toBe(1);
+    expect(like(a, 'The unexamined life is hardly worth living.')).toBeGreaterThan(0.8);
+    expect(like(a, 'The heart has its reasons, which reason does not know.')).toBeLessThan(0.35);
+  });
+
+  it('compares Chinese by character', () => {
+    expect(like('千里之行，始於足下', '千里之行始于足下')).toBeGreaterThan(0.8);
+    expect(like('千里之行，始於足下', '上善若水')).toBeLessThan(0.35);
+  });
+
+  it('treats two empty texts as the same and an empty one as unlike any other', () => {
+    expect(like('', '')).toBe(1);
+    expect(like('', 'Something')).toBe(0);
+  });
+});
+
+describe('editDistance', () => {
+  it('counts changes and stops at the limit', () => {
+    expect(editDistance('epictitus', 'epictetus')).toBe(1);
+    expect(editDistance('abc', 'abcdefghij', 2)).toBe(3);
+  });
+});
+
+describe('probablySameName', () => {
+  it.each([
+    ['Jung', 'Carl Jung'],
+    ['C. G. Jung', 'Carl Jung'],
+    ['Epictitus', 'Epictetus'],
+    ['Soren Kierkegaard', 'Søren Kierkegaard'],
+    ['marcus aurelius', 'Marcus Aurelius'],
+    ['Mathew 7:1-5', 'Matthew 7:1-5'],
+  ])('%s and %s', (a, b) => {
+    expect(probablySameName(a, b)).toBe(true);
+    expect(probablySameName(b, a)).toBe(true);
+  });
+
+  it.each([
+    ['Carl Jung', 'Emma Jung'],
+    ['Lao Tzu', 'Sun Tzu'],
+    ['Rumi', 'Hafiz'],
+    ['Kabir', 'Kafka'],
+    ['Thomas Merton', 'Thomas Mann'],
+    ['', 'Rumi'],
+  ])('not %s and %s', (a, b) => {
+    expect(probablySameName(a, b)).toBe(false);
+  });
+});

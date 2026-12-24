@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest';
+import { compareNumbers, nextNumber, numberDispenser, numberKey, readNumber } from './numbering';
+import { DEFAULT_SETTINGS } from '../types/commonplace';
+
+const year = (numbers: string[], numberFormat = 'YY#N') => ({
+  year: 2024,
+  settings: { ...DEFAULT_SETTINGS, numberFormat },
+  lessons: numbers.map((number) => ({ number })),
+});
+
+describe('lesson numbers', () => {
+  it('reads the styles in use', () => {
+    expect(readNumber('24#07')).toMatchObject({ prefix: '24#', yy: 24, index: 7, width: 2, suffix: '' });
+    expect(readNumber('2024.7')).toMatchObject({ prefix: '2024.', yy: 24, index: 7 });
+    expect(readNumber('L-24-001')).toMatchObject({ prefix: 'L-24-', yy: 24, index: 1, width: 3 });
+    expect(readNumber('24#07-2')).toMatchObject({ yy: 24, index: 7, suffix: '-2' });
+    expect(readNumber('24#7a')).toMatchObject({ index: 7, suffix: 'a' });
+    expect(readNumber('12')).toMatchObject({ prefix: '', yy: null, index: 12 });
+    expect(readNumber('')).toBeNull();
+    expect(readNumber('first')).toBeNull();
+  });
+
+  it('knows that 24#7, 24#07 and 2024.7 are one number, and 24#7-2 another', () => {
+    expect(new Set(['24#7', '24#07', ' 2024.7 '].map(numberKey)).size).toBe(1);
+    expect(numberKey('24#7-2')).not.toBe(numberKey('24#7'));
+    expect(numberKey('23#7')).not.toBe(numberKey('24#7'));
+  });
+
+  it('sorts by year, index and suffix, anything else last', () => {
+    expect(['24#10', 'odd', '24#9', '24#9-2', '23#40', ''].sort(compareNumbers)).toEqual(['23#40', '24#9', '24#9-2', '24#10', '', 'odd']);
+  });
+
+  it('continues in the style the year already has', () => {
+    expect(nextNumber(year([]))).toBe('24#1');
+    expect(nextNumber(year(['24#1', '24#2']))).toBe('24#3');
+    expect(nextNumber(year(['24#01', '24#02']))).toBe('24#03');
+    expect(nextNumber(year(['24#09', '24#10', '24#11']))).toBe('24#12');
+    expect(nextNumber(year(['2024.1']))).toBe('2024.2');
+    expect(nextNumber(year(['23#90']))).toBe('24#1');
+  });
+
+  it('follows the number format in an empty year', () => {
+    expect(nextNumber(year([], 'YYYY.N'))).toBe('2024.1');
+    expect(nextNumber(year([], 'L-YY-NNN'))).toBe('L-24-001');
+    expect(nextNumber(year([], 'nonsense'))).toBe('24#1');
+  });
+
+  it('hands out free numbers only', () => {
+    const d = numberDispenser(year(['24#1', '24#4']));
+    d.take('24#5');
+    expect([d.next(), d.next()]).toEqual(['24#6', '24#7']);
+    expect(d.isTaken('24#06')).toBe(true);
+    expect(d.isTaken('24#2')).toBe(false);
+  });
+});

@@ -132,8 +132,18 @@ export interface CommonplaceYear {
   themes: Theme[];
   createdAt: ISODateTime;
   updatedAt: ISODateTime;
+  /** Unfinished text of the Desk, kept in the note until it is added or cleared. */
+  draft?: Draft;
   /** Present only when parsing failed; preserves original note body so data isn't destroyed. */
   rawFallback?: string;
+}
+
+/** 'add' is text to turn into new lessons; 'text' is existing lessons being edited as text. */
+export interface Draft {
+  mode: 'add' | 'text';
+  text: string;
+  /** For 'text': the numbers of the lessons the text started from. */
+  scope?: string[];
 }
 
 export const DEFAULT_SETTINGS: CommonplaceSettings = {
