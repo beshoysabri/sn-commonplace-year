@@ -9,7 +9,7 @@ import type { ISODate } from '../../types/commonplace';
 import { splitSynthesis } from '../fragments';
 import { isMonth, readDate } from './dates';
 import { readMark } from './marks';
-import { inlineName, isHomely, isOfTheCalendar, isOnlyName, isSomebody, nameInFront, nameLine, readCredit, readWho, type Inline } from './names';
+import { inlineName, isArabicName, isHomely, isOfTheCalendar, isOnlyName, isSomebody, nameInFront, nameLine, readCredit, readWho, type Inline } from './names';
 import {
   isArabic,
   isBookSource,
@@ -769,11 +769,11 @@ function nameAlone(quote: Quote, pieces: Piece[], at: number, block: Block, { is
   const after = pieces[at + 1];
   if (isMonth(line)) return null;
   if (!quote.text.some(Boolean)) {
+    if (!after?.s || !opensQuote(after.s) || quote.above) return null;
     const colon = /[:：]$/.test(line);
     const name = readCredit(line.replace(/\s*[:：]$/, ''), isKnown).who[0] ?? '';
-    const quotation = !!after?.s && opensQuote(after.s) && !quote.above;
-    if (quotation && (isKnown?.(name) || (colon && isOnlyName(name)))) return 'above';
-    return quotation && isOnlyName(name) && !pieces.some((p) => p.name) ? 'perhaps' : null;
+    if (isKnown?.(name) || (colon && isOnlyName(name))) return 'above';
+    return isOnlyName(name) && !pieces.some((p) => p.name) ? 'perhaps' : null;
   }
   if (SENTENCE_END.test(line) || (after?.s && !opensQuote(after.s) && !after.item)) return null;
   const name = readCredit(line, isKnown).who[0] ?? '';
@@ -782,7 +782,9 @@ function nameAlone(quote: Quote, pieces: Piece[], at: number, block: Block, { is
   if (/[,،]\s*\p{Ll}/u.test(line) || isOfTheCalendar(name)) return null;
   const text = quote.text.join('\n').trim();
   const quotation = isQuotation(text);
-  if (!quotation && !SENTENCE_END.test(text)) return block.habits?.below && isOnlyName(name) ? 'below' : null;
+  const lastLine = text.slice(text.lastIndexOf('\n') + 1);
+  const arabic = isArabic(name) && isArabicName(name) && words(name).length < words(lastLine).length;
+  if (!quotation && !SENTENCE_END.test(text)) return block.habits?.below && (isOnlyName(name) || arabic) ? 'below' : null;
   if (isOnlyName(name) && words(name).length <= 5) return quotation || block.habits?.below ? 'below' : 'perhaps';
   return quotation && words(line).length <= 4 && (isArabic(line) || isHomely(line)) ? 'perhaps' : null;
 }
