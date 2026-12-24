@@ -9,7 +9,7 @@
  */
 import { createEmptyYear } from './data';
 import { adoptIdentity, mergeYears, sameContent, settleNumbers } from './identity';
-import { parseMarkdown, serializeMarkdown } from './markdown';
+import { isFromOldCopy, parseMarkdown, serializeMarkdown } from './markdown';
 import type { BridgeState, StandardNotesBridge } from './sn-bridge';
 import type { CommonplaceYear, Draft } from '../types/commonplace';
 
@@ -188,7 +188,9 @@ export class YearStore {
     const data = this.dirty
       ? settleNumbers(mergeYears(this.saved.year, this.state.data, theirs), theirs)
       : theirs;
-    const draft = mergeDrafts(this.saved.draft, this.state.draft, read.draft);
+    // Version 0.1 on another device can't clear the page. If it is missing there, or older, that copy lost it.
+    const page = isFromOldCopy(text) ? (this.saved.draft ?? read.draft) : read.draft;
+    const draft = mergeDrafts(this.saved.draft, this.state.draft, page);
     this.saved = { text, year: theirs, draft: read.draft };
     // Undo stays: it is applied to what is there now (see `revert`).
     this.set({ data, draft });

@@ -4,6 +4,7 @@ import { parseMarkdown, serializeMarkdown } from './markdown';
 import { previewOf, YearStore } from './store';
 import { FakeStandardNotes } from '../test/fakeStandardNotes';
 import type { CommonplaceYear } from '../types/commonplace';
+import * as old from '../test/markdown-0.1.11';
 
 const NOTE = serializeMarkdown(createSampleYear(2023));
 const star = (number: string) => (y: CommonplaceYear) => ({
@@ -189,6 +190,56 @@ describe('YearStore inside Standard Notes', () => {
       store.setDraft({ text: 'Typed here.' });
       elsewhere(withDraft('Typed there.'));
       expect(store.getSnapshot().draft?.text).toBe('Typed here.\n\nTyped there.');
+    });
+
+    describe('and a copy of version 0.1 saves it there', () => {
+      /** A star tapped on a device with the old copy, which had this text of the note. */
+      const starredThere = (text: string) => old.serializeMarkdown(star('23#1')(old.parseMarkdown(text)));
+      const page = { text: '23#6\n“Written on the train.”\n\n---\n— Kabir', loaded: ['23#2'], since: '2023-05-01T08:00:00.000Z' };
+
+      beforeEach(() => {
+        open();
+        store.setDraft(page);
+        vi.advanceTimersByTime(300);
+      });
+      const saved = () => sn.saves().at(-1)!.text;
+
+      it('the unfinished page stays, and the star is there', () => {
+        sn.openNote(starredThere(saved()));
+        expect(store.getSnapshot().draft).toEqual(page);
+        expect(lesson(store.getSnapshot().data, '23#1').important).toBe(true);
+      });
+
+      it('it stays also when that copy had never seen it, and goes into the note again', () => {
+        const before = sn.saves().length;
+        sn.openNote(starredThere(NOTE));
+        expect(store.getSnapshot().draft).toEqual(page);
+        vi.advanceTimersByTime(300);
+        expect(sn.saves().length).toBe(before + 1);
+        expect(parseMarkdown(saved())).toMatchObject({ draft: page });
+        expect(lesson(parseMarkdown(saved()), '23#1').important).toBe(true);
+      });
+
+      it('what was typed since stays too', () => {
+        const there = starredThere(saved());
+        store.setDraft({ ...page, text: `${page.text}\nAnd one more line.` });
+        sn.openNote(there);
+        expect(store.getSnapshot().draft?.text).toBe(`${page.text}\nAnd one more line.`);
+      });
+
+      it('a device where the note was closed finds the page as well', () => {
+        const there = starredThere(saved());
+        sn.openNote(NOTE, { uuid: 'another' });
+        sn.openNote(there);
+        expect(store.getSnapshot().draft).toEqual(page);
+      });
+
+      it('a page that was added or cleared here does not come back', () => {
+        store.setDraft(null);
+        vi.advanceTimersByTime(300);
+        sn.openNote(starredThere(saved()));
+        expect(store.getSnapshot().draft).toBeNull();
+      });
     });
 
     it('ignores the echo of a sync', () => {

@@ -261,7 +261,7 @@ The note body is a small, handwritten-style markdown grammar. Section separator 
 
 ```markdown
 @commonplace: year
-@version: 1
+@version: 2
 @year: 2023
 @theme: CODE
 @defaultView: book
@@ -306,7 +306,18 @@ The note body is a small, handwritten-style markdown grammar. Section separator 
     Four voices, one argument. The path is a verb, not a noun.
 ```
 
-Names with commas, semicolons or quotes in them are written in `"quotes"`. An unfinished Write page is kept at the end as `@draft:`, each of its lines behind `| `. Text above `@commonplace:` is never thrown away: it goes onto the Write page.
+By hand, put a name with a comma in it in `"quotes"`. An unfinished Write page is kept below the summary as `@draft:`, each of its lines behind `| `. Text above `@commonplace:` is never thrown away: it goes onto the Write page.
+
+A copy of version 0.1 may still be open on another device, and it writes the whole note anew when a star is tapped there. What it would break or drop is therefore written so that it passes through:
+
+| In the note | Stands for |
+|---|---|
+| `\---`, `\@lesson:` | a line of a text that is only dashes, or begins like one of the note's own |
+| `@original: one line\nand the next` | a line break in an original; a real backslash is `\\` |
+| `Martin Luther King‚ Jr.` | a comma in a name (written `‚`, U+201A), because lists are divided at commas |
+| `&#91;` and `&#93;` | a bracket in a name or a detail that would be taken for the start or end of `[key:value]` |
+| `[also:22#11]` behind a lesson's `@createdAt` | links to lessons in other notes |
+| `[draft:…]` behind the year's `@createdAt` | the unfinished page again, on one line. It is read only when 0.1 saved the note last, which shows in `@version: 1` |
 
 `parseMarkdown(serializeMarkdown(x))` is structurally equal to `x` (modulo regenerated UUIDs, which the markdown intentionally doesn't encode for readability).
 

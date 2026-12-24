@@ -32,6 +32,9 @@ import {
 // on save).
 // =============================================================
 
+/** What the note says in its second line. 0.1 wrote 1, and writes 1 whatever it has read. */
+const NOTE_VERSION = 2;
+
 const DEFAULT_SOURCE_COLOR = '#4C6B8A';
 const DEFAULT_THEME_COLOR = '#6B8E23';
 
@@ -39,10 +42,7 @@ const SECTION_SEPARATOR = '---';
 
 const BODY_INDENT = '    ';
 const FIELD_INDENT = '  ';
-/**
- * Unfinished text is anything at all, dashed lines included. The bar keeps
- * versions up to 0.1 from taking its lines for the file's own.
- */
+/** Unfinished text is anything at all, dashed lines included: the bar tells its lines from the file's own. */
 const DRAFT_INDENT = '  | ';
 
 function nowIso(): string {
@@ -50,22 +50,83 @@ function nowIso(): string {
 }
 
 // ---------------------------------------------------------------
-// Entity header: `@source: Carl Jung [kind:person] [years:1875–1961]`.
-// Brackets that belong to a name or a value are written `\[` and `\]`.
+// His words, and a copy of version 0.1 on another device.
+//
+// Such a copy writes the whole note anew when he only taps a star. It cuts
+// the note at every line that is just `---`, starts an entry at every line
+// that begins with `@lesson:` and the like, splits names at every comma, takes
+// `[word:…]` for a detail, keeps one line of an original and drops what it
+// does not know. So nothing of that may stand in his words as it is, and what
+// 0.1 does not know rides on the one thing it copies without looking: the
+// time of birth (`rider`). Every mark set here is taken off when reading.
 // ---------------------------------------------------------------
 
-/** Names, titles and attribute values are single-line fields. */
+/** A line that would be taken for one of the note's own. It gets a backslash in front. */
+const OWN_LINE = /^\\*\s*(?:---\s*$|@(?:lesson|theme|source|reference):)/;
+/** Stands, unseen, before a text that starts indented: 0.1 would pull it to the edge. */
+const EDGE = '\u{200B}';
+
+function writeText(text: string): string[] {
+  const lines = normalizeBreaks(text).replace(/\s+$/, '').split('\n').map((l) => (OWN_LINE.test(l) ? `\\${l}` : l));
+  const first = lines.findIndex((l) => l.trim());
+  if (first >= 0 && /^\s/.test(lines[first])) lines[first] = EDGE + lines[first];
+  return lines;
+}
+
+function readText(lines: string[]): string[] {
+  return lines.map((l) => {
+    if (l[0] === EDGE && /^\s/.test(l.slice(1))) return l.slice(1);
+    return l[0] === '\\' && OWN_LINE.test(l.slice(1)) ? l.slice(1) : l;
+  });
+}
+
+/** Several lines on one: a break is `\n`, a real backslash `\\`. */
+const toOneLine = (text: string) => normalizeBreaks(text).replace(/\\/g, '\\\\').replace(/\n/g, '\\n');
+const fromOneLine = (line: string) => line.replace(/\\([\\n])/g, (_, c: string) => (c === 'n' ? '\n' : '\\'));
+
+/** Names, titles and details are single-line fields. */
 function oneLine(value: string): string {
   return normalizeBreaks(value).replace(/\s*\n+\s*/g, ' ').trim();
 }
 
-function escapeBrackets(value: string): string {
-  return oneLine(value).replace(/\\(?=[[\]\\]|$)|[[\]]/g, (c) => `\\${c}`);
+/** A sign that would end a field early is written by its number, as web pages do. */
+const byNumber = (c: string) => `&#${c.charCodeAt(0)};`;
+const signs = (s: string) => s.replace(/&#(38|44|91|93|8218);/g, (_, n: string) => String.fromCharCode(Number(n)));
+
+const writeDetail = (s: string) => oneLine(s).replace(/&(?=#\d+;)|\]/g, byNumber);
+const writeTitle = (s: string) => oneLine(s).replace(/&(?=#\d+;)|\[(?=[a-zA-Z]+:)/g, byNumber);
+
+/** The mark that looks like a comma and divides no list. */
+const LOW_COMMA = '‚';
+const afterWord = (all: string, at: number) => /\S/.test(all[at - 1] ?? '');
+
+/** Names stand in lists too, so a comma in one is written as the mark that looks like it. */
+function writeName(s: string): string {
+  return writeTitle(s).replace(/[,‚]/g, (c, at: number, all: string) => {
+    if (c === ',') return afterWord(all, at) ? LOW_COMMA : byNumber(c);
+    return afterWord(all, at) ? byNumber(c) : c;
+  });
 }
+
+const readName = (s: string) =>
+  signs(s.replace(/‚/g, (c, at: number, all: string) => (afterWord(all, at) ? ',' : c)));
+
+/** `2026-03-01T10:00:00.000Z [also:25#11]`: what 0.1 does not know, behind a time of birth. */
+const rider = (key: string, value: string) => (value ? ` [${key}:${toOneLine(value)}]` : '');
+
+function readRider(value: string, key: string): { time: string; rider?: string } {
+  const at = value.indexOf(` [${key}:`);
+  if (at < 0 || !value.endsWith(']')) return { time: value };
+  return { time: value.slice(0, at).trim(), rider: fromOneLine(value.slice(at + key.length + 3, -1)) };
+}
+
+// ---------------------------------------------------------------
+// Entity header: `@source: Carl Jung [kind:person] [years:1875–1961]`.
+// ---------------------------------------------------------------
 
 function formatAttr(key: string, value: string | number | undefined | null): string {
   if (value === undefined || value === null || value === '') return '';
-  return `[${key}:${escapeBrackets(String(value))}]`;
+  return `[${key}:${writeDetail(String(value))}]`;
 }
 
 function joinAttrs(pairs: string[]): string {
@@ -73,33 +134,18 @@ function joinAttrs(pairs: string[]): string {
   return parts.length > 0 ? ' ' + parts.join(' ') : '';
 }
 
-const ATTR_RE = /^\[([a-zA-Z]+):((?:\\[[\]\\]|[^\]])*)\]/;
-
+/** The name as it is written, and the details behind it. */
 function parseEntityHeader(
   line: string,
   entityKey: string,
 ): { identifier: string; attrs: Record<string, string> } | null {
   const prefix = `@${entityKey}:`;
   if (!line.startsWith(prefix)) return null;
-  const rest = line.slice(prefix.length);
   const attrs: Record<string, string> = {};
-  let identifier = '';
-  let i = 0;
-  while (i < rest.length) {
-    if (rest[i] === '\\' && /[[\]\\]/.test(rest[i + 1] ?? '')) {
-      identifier += rest[i + 1];
-      i += 2;
-      continue;
-    }
-    const attr = rest[i] === '[' ? ATTR_RE.exec(rest.slice(i)) : null;
-    if (attr) {
-      attrs[attr[1]] = attr[2].replace(/\\([[\]\\])/g, '$1').trim();
-      i += attr[0].length;
-      continue;
-    }
-    identifier += rest[i];
-    i += 1;
-  }
+  const identifier = line.slice(prefix.length).replace(/\[([a-zA-Z]+):([^\]]*)\]/g, (_, key: string, value: string) => {
+    attrs[key] = signs(value.trim());
+    return '';
+  });
   return { identifier: identifier.trim(), attrs };
 }
 
@@ -128,29 +174,38 @@ function serializeBool(v: boolean): string {
   return v ? 'yes' : 'no';
 }
 
-/** Reads `Lao Tzu, "Martin Luther King, Jr."`: quotes keep a comma inside a name. */
-export function parseList(value: string | undefined): string[] {
+/**
+ * A list of names, divided at its commas. By hand, and in a note of version
+ * 0.1, a name can hold a comma or stand in quotation marks all the same. It is
+ * one name, as it stands, where the note declares it so; otherwise quotation
+ * marks around it only hold it together. Names that the note declares one by
+ * one are several, whatever they would make together.
+ */
+export function parseList(value: string | undefined, declared: ReadonlySet<string> = new Set()): string[] {
+  const parts = (value ?? '').split(',');
+  const known = (s: string) => declared.has(readName(s.trim()));
   const out: string[] = [];
-  let rest = (value ?? '').trim();
-  while (rest) {
-    const quoted = /^"((?:[^"]|"")*)"\s*(?:,|$)/.exec(rest);
-    if (quoted) {
-      out.push(quoted[1].replace(/""/g, '"').trim());
-      rest = rest.slice(quoted[0].length).trim();
-      continue;
+  for (let from = 0; from < parts.length; ) {
+    let to = parts.length;
+    let name = '';
+    for (; to > from; to--) {
+      const some = parts.slice(from, to);
+      const whole = some.join(',').trim();
+      name = readName(whole);
+      if (some.length > 1 && some.every(known)) continue;
+      if (known(whole)) break;
+      const quoted = /^"((?:[^"]|"")*)"$/.exec(whole);
+      if (quoted) name = readName(quoted[1].replace(/""/g, '"').trim());
+      if (quoted || some.length === 1) break;
     }
-    const comma = rest.indexOf(',');
-    out.push((comma < 0 ? rest : rest.slice(0, comma)).trim());
-    rest = comma < 0 ? '' : rest.slice(comma + 1).trim();
+    out.push(name);
+    from = to;
   }
   return out.filter((s) => s.length > 0);
 }
 
 export function formatList(names: string[]): string {
-  return names
-    .map(oneLine)
-    .map((n) => (n.includes(',') || n.startsWith('"') ? `"${n.replace(/"/g, '""')}"` : n))
-    .join(', ');
+  return names.map(writeName).filter(Boolean).join(', ');
 }
 
 function parseRating(value: string | undefined): Rating | undefined {
@@ -205,6 +260,7 @@ function splitSections(raw: string): string[][] {
 // ---------------------------------------------------------------
 
 interface MetadataResult {
+  version: number;
   year: number;
   theme?: string;
   summary?: string;
@@ -212,6 +268,30 @@ interface MetadataResult {
   createdAt?: string;
   updatedAt?: string;
   draft?: Draft;
+}
+
+/** An unfinished page: `24#1, 24#2 [since:…]`, then its text. */
+function readDraft(head: string, text: string): Draft | undefined {
+  if (!text.trim()) return undefined;
+  const { identifier, attrs } = parseEntityHeader(`@draft:${head}`, 'draft')!;
+  const loaded = parseList(identifier);
+  return {
+    text,
+    ...(loaded.length > 0 ? { loaded } : {}),
+    ...(attrs.since ? { since: attrs.since } : {}),
+  };
+}
+
+/** The same page as lines, its head first; none when there is no page. */
+function writeDraft(draft: Draft | undefined): string[] {
+  if (!draft?.text.trim()) return [];
+  const head = [formatList(draft.loaded ?? []), formatAttr('since', draft.since)].filter(Boolean).join(' ');
+  return [head, ...normalizeBreaks(draft.text).split('\n')];
+}
+
+/** Whether version 0.1 saved this note last: it writes 1 whatever it has read. */
+export function isFromOldCopy(raw: string): boolean {
+  return Number(/^[ \t]*@version:\s*(\d+)/m.exec(raw)?.[1] ?? 1) < NOTE_VERSION;
 }
 
 /** The indented lines after a block's opening line, up to the next `@key:` in the first column. */
@@ -223,12 +303,14 @@ function takeBlock(lines: string[], start: number): { block: string[]; next: num
 
 function parseMetadataSection(lines: string[]): MetadataResult {
   const settings: CommonplaceSettings = { ...DEFAULT_SETTINGS };
+  let version = 1;
   let year: number = new Date().getFullYear();
   let theme: string | undefined;
   let summary: string | undefined;
   let createdAt: string | undefined;
   let updatedAt: string | undefined;
   let draft: Draft | undefined;
+  let carried: Draft | undefined;
 
   let i = 0;
   while (i < lines.length) {
@@ -244,22 +326,14 @@ function parseMetadataSection(lines: string[]): MetadataResult {
       i = next;
       continue;
     }
-    // `@draft: 24#1, 24#2 [since:…]`, then the unfinished text of the Desk.
+    // The unfinished text of the Desk.
     if (line.startsWith('@draft:')) {
       const { block, next } = takeBlock(lines, i + 1);
-      const head = parseEntityHeader(line, 'draft');
-      const loaded = parseList(head?.identifier);
       const text = block
         .filter((l) => l.startsWith(DRAFT_INDENT.trimEnd()))
         .map((l) => l.slice(DRAFT_INDENT.length))
         .join('\n');
-      if (text.trim()) {
-        draft = {
-          text,
-          ...(loaded.length > 0 ? { loaded } : {}),
-          ...(head?.attrs.since ? { since: head.attrs.since } : {}),
-        };
-      }
+      draft = readDraft(line.slice('@draft:'.length), text);
       i = next;
       continue;
     }
@@ -274,7 +348,9 @@ function parseMetadataSection(lines: string[]): MetadataResult {
 
     switch (key) {
       case 'commonplace':
+        break;
       case 'version':
+        version = parseYear(value) ?? 1;
         break;
       case 'year': {
         const y = parseYear(value);
@@ -304,9 +380,15 @@ function parseMetadataSection(lines: string[]): MetadataResult {
       case 'autoNumber':
         settings.autoNumber = parseBool(value, settings.autoNumber);
         break;
-      case 'createdAt':
-        if (value) createdAt = value;
+      case 'createdAt': {
+        const { time, rider: page } = readRider(value, 'draft');
+        if (time) createdAt = time;
+        if (page) {
+          const [head, ...text] = page.split('\n');
+          carried = readDraft(head, text.join('\n'));
+        }
         break;
+      }
       case 'updatedAt':
         if (value) updatedAt = value;
         break;
@@ -314,7 +396,9 @@ function parseMetadataSection(lines: string[]): MetadataResult {
     i += 1;
   }
 
-  return { year, theme, summary, settings, createdAt, updatedAt, draft };
+  // 0.1 dropped the page's own block, and could neither change nor clear the page.
+  if (version < NOTE_VERSION) draft ??= carried;
+  return { version, year, theme, summary, settings, createdAt, updatedAt, draft };
 }
 
 // ---------------------------------------------------------------
@@ -332,17 +416,14 @@ function readBlock(lines: string[], indent: string): string {
   const cut = filled.every((l) => l.startsWith(indent))
     ? indent.length
     : Math.min(...filled.map((l) => l.match(/^\s*/)![0].length));
-  return lines
-    .map((l) => (l.trim().length > 0 ? l.slice(cut) : ''))
+  return readText(lines.map((l) => (l.trim().length > 0 ? l.slice(cut) : '')))
     .join('\n')
     .replace(/^\n+/, '')
     .replace(/\s+$/, '');
 }
 
 function indentBlock(text: string, indent: string): string {
-  return normalizeBreaks(text)
-    .replace(/\s+$/, '')
-    .split('\n')
+  return writeText(text)
     .map((l) => (l.trim().length > 0 ? indent + l : ''))
     .join('\n');
 }
@@ -374,7 +455,7 @@ function parseThemesSection(lines: string[]): Theme[] {
       const color = parsed.attrs.color || DEFAULT_THEME_COLOR;
       current = {
         id: uuid(),
-        name: parsed.identifier,
+        name: readName(parsed.identifier),
         color,
         createdAt: nowIso(),
         updatedAt: nowIso(),
@@ -416,7 +497,7 @@ function parseSourcesSection(lines: string[]): Source[] {
       const color = parsed.attrs.color || DEFAULT_SOURCE_COLOR;
       current = {
         id: uuid(),
-        name: parsed.identifier,
+        name: readName(parsed.identifier),
         kind,
         color,
         createdAt: nowIso(),
@@ -464,7 +545,7 @@ function parseReferencesSection(lines: string[]): Reference[] {
         kindRaw && isReferenceKind(kindRaw) ? kindRaw : 'book';
       current = {
         id: uuid(),
-        title: parsed.identifier,
+        title: signs(parsed.identifier),
         kind,
         createdAt: nowIso(),
         updatedAt: nowIso(),
@@ -541,7 +622,12 @@ type LessonField =
   | 'createdAt'
   | 'updatedAt';
 
-function parseLessonsSection(lines: string[]): LessonAcc[] {
+interface Declared {
+  sources: ReadonlySet<string>;
+  themes: ReadonlySet<string>;
+}
+
+function parseLessonsSection(lines: string[], declared: Declared): LessonAcc[] {
   const accs: LessonAcc[] = [];
   let current: LessonAcc | null = null;
   let multilineField: LessonField | null = null;
@@ -554,7 +640,7 @@ function parseLessonsSection(lines: string[]): LessonAcc[] {
       // Empty lines = no per-fragment attribution for that fragment.
       const lines = [...multilineBuffer];
       while (lines.length > 1 && !lines[lines.length - 1].trim()) lines.pop();
-      current.bodySourceNames = lines.map((l) => parseList(l));
+      current.bodySourceNames = lines.map((l) => parseList(l, declared.sources));
       multilineField = null;
       multilineBuffer = [];
       return;
@@ -573,7 +659,7 @@ function parseLessonsSection(lines: string[]): LessonAcc[] {
         .split('\n')
         .map((l) => l.trim())
         .filter((l) => l.length > 0);
-      for (const line of lines) current.referenceNames.push(line);
+      for (const line of lines) current.referenceNames.push(signs(line));
     }
     multilineField = null;
     multilineBuffer = [];
@@ -625,19 +711,19 @@ function parseLessonsSection(lines: string[]): LessonAcc[] {
         current.important = parseBool(rest, false);
         break;
       case 'sources':
-        current.sourceNames = parseList(rest);
+        current.sourceNames = parseList(rest, declared.sources);
         break;
       case 'themes':
-        current.themeNames = parseList(rest);
+        current.themeNames = parseList(rest, declared.themes);
         break;
       case 'reference':
         // Legacy single-value form (pre-v0.2). Still accepted on parse.
-        if (rest.trim()) current.referenceNames.push(rest.trim());
+        if (rest.trim()) current.referenceNames.push(signs(rest.trim()));
         break;
       case 'references':
         if (rest.trim()) {
           // Inline single title (keeps short lessons terse).
-          current.referenceNames.push(rest.trim());
+          current.referenceNames.push(signs(rest.trim()));
         } else {
           multilineField = 'references';
           multilineBuffer = [];
@@ -645,7 +731,7 @@ function parseLessonsSection(lines: string[]): LessonAcc[] {
         break;
       case 'original':
         if (rest.trim()) {
-          current.originalText = rest.trim();
+          current.originalText = fromOneLine(rest.trim());
         } else {
           multilineField = 'original';
           multilineBuffer = [];
@@ -658,16 +744,19 @@ function parseLessonsSection(lines: string[]): LessonAcc[] {
         current.date = rest.trim() || undefined;
         break;
       case 'linkedLessons':
-        current.linkedLessonNumbers = parseList(rest);
+        current.linkedLessonNumbers.push(...parseList(rest));
         break;
       case 'visibility': {
         const v = rest.trim();
         if (v === 'private' || v === 'shareable') current.visibility = v;
         break;
       }
-      case 'createdAt':
-        if (rest.trim()) current.createdAt = rest.trim();
+      case 'createdAt': {
+        const { time, rider: also } = readRider(rest.trim(), 'also');
+        if (time) current.createdAt = time;
+        current.linkedLessonNumbers.push(...parseList(also));
         break;
+      }
       case 'updatedAt':
         if (rest.trim()) current.updatedAt = rest.trim();
         break;
@@ -687,7 +776,7 @@ function parseLessonsSection(lines: string[]): LessonAcc[] {
       case 'bodySources': {
         if (rest.trim()) {
           // Inline form: single fragment, comma-separated names.
-          current.bodySourceNames = [parseList(rest)];
+          current.bodySourceNames = [parseList(rest, declared.sources)];
           break;
         }
         multilineField = key;
@@ -782,10 +871,11 @@ function resolveLessonRefs(
       return newRef.id;
     });
 
-    const linkedLessonIds = a.linkedLessonNumbers
+    const linked = [...new Set(a.linkedLessonNumbers)];
+    const linkedLessonIds = linked
       .map((n) => numberToId.get(n))
       .filter((id): id is string => !!id);
-    const linkedElsewhere = a.linkedLessonNumbers.filter((n) => !numberToId.has(n));
+    const linkedElsewhere = linked.filter((n) => !numberToId.has(n));
 
     const createdAt = a.createdAt ?? nowIso();
     const updatedAt = a.updatedAt ?? createdAt;
@@ -831,7 +921,10 @@ export function parseMarkdown(raw: string): CommonplaceYear {
   const sources = parseSourcesSection(sections[2] ?? []);
   const references = parseReferencesSection(sections[3] ?? []);
   const lessonSection = (sections.slice(4) ?? []).flat();
-  const lessonAccs = parseLessonsSection(lessonSection);
+  const lessonAccs = parseLessonsSection(lessonSection, {
+    sources: new Set(sources.map((s) => s.name)),
+    themes: new Set(themes.map((t) => t.name)),
+  });
   const lessons = resolveLessonRefs(lessonAccs, sources, themes, references);
 
   const createdAt = meta.createdAt ?? nowIso();
@@ -885,19 +978,22 @@ export function legacyFallback(raw: string): CommonplaceYear {
 export function serializeMarkdown(data: CommonplaceYear): string {
   const out: string[] = [];
 
+  const page = writeDraft(data.draft);
+
   // Metadata block
   out.push('@commonplace: year');
-  out.push(`@version: ${data.version}`);
+  out.push(`@version: ${NOTE_VERSION}`);
   out.push(`@year: ${data.year}`);
   if (data.theme) out.push(`@theme: ${oneLine(data.theme)}`);
   out.push(`@numberFormat: ${data.settings.numberFormat}`);
-  out.push(`@defaultView: ${data.settings.defaultView}`);
+  // The Desk goes by its old name: 0.1 would not know the new one, and forget it.
+  out.push(`@defaultView: ${data.settings.defaultView === 'desk' ? 'list' : data.settings.defaultView}`);
   out.push(`@paperMode: ${serializeBool(data.settings.paperMode)}`);
   out.push(
     `@showNumbersInBookView: ${serializeBool(data.settings.showNumbersInBookView)}`,
   );
   out.push(`@autoNumber: ${serializeBool(data.settings.autoNumber)}`);
-  out.push(`@createdAt: ${data.createdAt}`);
+  out.push(`@createdAt: ${data.createdAt}${rider('draft', page.join('\n'))}`);
   out.push(`@updatedAt: ${data.updatedAt}`);
 
   if (data.summary) {
@@ -906,12 +1002,11 @@ export function serializeMarkdown(data: CommonplaceYear): string {
     out.push(indentBlock(data.summary, FIELD_INDENT));
   }
 
-  if (data.draft?.text.trim()) {
-    const { text, loaded = [], since } = data.draft;
-    const head = [formatList(loaded), formatAttr('since', since)].filter(Boolean).join(' ');
+  if (page.length > 0) {
+    const [head, ...text] = page;
     out.push('');
     out.push(`@draft:${head ? ` ${head}` : ''}`);
-    for (const l of normalizeBreaks(text).split('\n')) out.push(`${DRAFT_INDENT}${l}`);
+    for (const l of text) out.push(`${DRAFT_INDENT}${l}`);
   }
 
   out.push('');
@@ -921,7 +1016,7 @@ export function serializeMarkdown(data: CommonplaceYear): string {
   // Themes
   for (const t of data.themes) {
     const attrs = joinAttrs([formatAttr('color', t.color)]);
-    out.push(`@theme: ${escapeBrackets(t.name)}${attrs}`);
+    out.push(`@theme: ${writeName(t.name)}${attrs}`);
     if (t.description) {
       out.push(indentBlock(t.description, FIELD_INDENT));
     }
@@ -941,7 +1036,7 @@ export function serializeMarkdown(data: CommonplaceYear): string {
       formatAttr('reverence', s.reverence),
       formatAttr('color', s.color),
     ]);
-    out.push(`@source: ${escapeBrackets(s.name)}${attrs}`);
+    out.push(`@source: ${writeName(s.name)}${attrs}`);
     if (s.notes) {
       out.push(indentBlock(s.notes, FIELD_INDENT));
     }
@@ -962,7 +1057,7 @@ export function serializeMarkdown(data: CommonplaceYear): string {
       formatAttr('status', r.status),
       formatAttr('rating', r.rating),
     ]);
-    out.push(`@reference: ${escapeBrackets(r.title)}${attrs}`);
+    out.push(`@reference: ${writeTitle(r.title)}${attrs}`);
     if (r.notes) {
       out.push(indentBlock(r.notes, FIELD_INDENT));
     }
@@ -995,7 +1090,7 @@ export function serializeMarkdown(data: CommonplaceYear): string {
       const titles = l.referenceIds
         .map((id) => refById.get(id)?.title)
         .filter((t): t is string => !!t)
-        .map(oneLine);
+        .map(writeTitle);
       if (titles.length === 1) {
         out.push(`${FIELD_INDENT}@references: ${titles[0]}`);
       } else if (titles.length > 1) {
@@ -1004,12 +1099,7 @@ export function serializeMarkdown(data: CommonplaceYear): string {
       }
     }
     if (l.originalText?.trim()) {
-      if (normalizeBreaks(l.originalText.trim()).includes('\n')) {
-        out.push(`${FIELD_INDENT}@original:`);
-        out.push(indentBlock(l.originalText, BODY_INDENT));
-      } else {
-        out.push(`${FIELD_INDENT}@original: ${l.originalText.trim()}`);
-      }
+      out.push(`${FIELD_INDENT}@original: ${toOneLine(l.originalText.trim())}`);
     }
     if (l.originalLanguage) {
       out.push(`${FIELD_INDENT}@originalLanguage: ${oneLine(l.originalLanguage)}`);
@@ -1024,7 +1114,7 @@ export function serializeMarkdown(data: CommonplaceYear): string {
       out.push(`${FIELD_INDENT}@linkedLessons: ${formatList(linkedNumbers)}`);
     }
     out.push(`${FIELD_INDENT}@visibility: ${l.visibility}`);
-    out.push(`${FIELD_INDENT}@createdAt: ${l.createdAt}`);
+    out.push(`${FIELD_INDENT}@createdAt: ${l.createdAt}${rider('also', formatList(l.linkedElsewhere ?? []))}`);
     out.push(`${FIELD_INDENT}@updatedAt: ${l.updatedAt}`);
 
     // Body (always present, multi-line)
