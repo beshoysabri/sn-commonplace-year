@@ -401,10 +401,10 @@ export function Table({ store, data, rows, columns, full, selected, onSelect, on
   );
 
   const widths = columns.map((c) => {
-    const w = COLUMNS.find((x) => x.id === c)!.width;
-    return c === 'text' ? `minmax(${w}px, 1fr)` : c === 'reflection' || c === 'title' || c === 'original' ? `minmax(${w}px, 0.7fr)` : `${w}px`;
+    const { width, least } = COLUMNS.find((x) => x.id === c)!;
+    return `minmax(${least}px, ${c === 'text' ? '1fr' : c === 'reflection' || c === 'title' || c === 'original' ? '0.7fr' : `${width}px`})`;
   });
-  const least = columns.reduce((sum, c) => sum + COLUMNS.find((x) => x.id === c)!.width, 0);
+  const least = columns.reduce((sum, c) => sum + COLUMNS.find((x) => x.id === c)!.least, 0);
 
   return (
     <div

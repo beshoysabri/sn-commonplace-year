@@ -21,19 +21,21 @@ export interface Column {
   id: ColumnId;
   label: string;
   width: number;
+  /** What it can do with on a tablet held upright. */
+  least: number;
 }
 
 /** In the order they stand; the first six fit a pane of 800 pixels. */
 export const COLUMNS: Column[] = [
-  { id: 'number', label: 'Number', width: 84 },
-  { id: 'text', label: 'Text', width: 280 },
-  { id: 'who', label: 'Who', width: 150 },
-  { id: 'themes', label: 'Themes', width: 130 },
-  { id: 'from', label: 'From', width: 140 },
-  { id: 'date', label: 'Date', width: 72 },
-  { id: 'title', label: 'Title', width: 200 },
-  { id: 'reflection', label: 'Reflection', width: 260 },
-  { id: 'original', label: 'Original', width: 220 },
+  { id: 'number', label: 'Number', width: 84, least: 78 },
+  { id: 'text', label: 'Text', width: 280, least: 226 },
+  { id: 'who', label: 'Who', width: 150, least: 108 },
+  { id: 'themes', label: 'Themes', width: 130, least: 96 },
+  { id: 'from', label: 'From', width: 140, least: 104 },
+  { id: 'date', label: 'Date', width: 72, least: 64 },
+  { id: 'title', label: 'Title', width: 200, least: 140 },
+  { id: 'reflection', label: 'Reflection', width: 260, least: 190 },
+  { id: 'original', label: 'Original', width: 220, least: 150 },
 ];
 export const DEFAULT_COLUMNS: ColumnId[] = ['number', 'text', 'who', 'themes', 'from', 'date'];
 

@@ -644,6 +644,13 @@
   .app:has(.cp-desk :is(input, textarea):focus) :is(.cp-header, .cp-line-banner, .cp-desk-head) { display: none; }
   .cp-window-head { padding-block: 4px; }
 }
+/* The narrowest phones: both arrows still fit beside the words. */
+@media (max-width: 389px) {
+  .cp-desk-head { gap: 9px; padding-inline: 14px 8px; }
+  .cp-desk-switch { gap: 14px; }
+  .cp-desk-switch button { font-size: 1.0625rem; }
+  .cp-desk-head .cp-icon-btn { width: 30px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .cp-desk *, .cp-window * { transition: none !important; scroll-behavior: auto !important; }
 }
