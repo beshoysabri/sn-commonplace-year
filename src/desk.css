@@ -659,7 +659,10 @@
   .cp-write-foot .cp-btn { min-height: 40px; }
   .cp-write-bar > .cp-link, .cp-item-head > .cp-link { padding-inline: 6px; }
   .cp-item { padding-bottom: 8px; }
-  .cp-item-head { align-items: center; margin-block: -8px -4px; }
+  .cp-item-head { align-items: center; margin-top: -8px; }
+  /* What stands under the head begins where the finger's room for it ends. */
+  .cp-item-head + .cp-book-entry.cp-book-entry-compact { padding-top: 0; }
+  .cp-item-head + :is(.cp-item-changes, .cp-item-text) { margin-top: 2px; }
   .cp-item-head > .cp-link:last-child { margin-inline-end: -6px; }
   .cp-item-go { min-width: 40px; min-height: 40px; text-align: start; }
   .cp-item-note { margin-top: 2px; }
