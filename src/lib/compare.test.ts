@@ -168,6 +168,12 @@ describe('a lesson as the first Import wrote it: the name and his own words insi
     expect(listed(makePlan(`${list}\n\t- Themes: haste`, book))).toEqual([['themes', '', 'haste', true]]);
   });
 
+  it('one of two names still stands in the text: nothing is said twice', () => {
+    const two = update(book, '26#05', { body: 'Those who seek knowledge collect something every day.\n— Lao Tzu\nWe suffer more in imagination than in reality.', sourceIds: [book.sources[0].id] });
+    expect(says(two, '26#05').who).toEqual(['Augustus']);
+    expect(button(makePlan('26#05\nThose who seek knowledge collect something every day. /\nWe suffer more in imagination than in reality.\n— Lao Tzu / Augustus', two))).toBe('Nothing to add');
+  });
+
   it('another text above it is another lesson, whatever stands below', () => {
     // The readable export once wrote the original like a quote, and the text under it.
     const p = makePlan('26#10\n“Le cœur a ses raisons que la raison ne connaît point.”\n— french\n\nThe heart has its reasons, which reason does not know.\n\n— Blaise Pascal', y);

@@ -397,11 +397,10 @@ function hasSameNames(field: Part, page: ReadLesson, book: ReadLesson, brought: 
 
 const SHARED: Part[] = ['body', 'who', 'also', 'reflection'];
 
-/** The same words in all, but on one side the name, or his own words, still stand in the text: nothing was changed. */
+/** The same words in all, but on one side a name, or his own words, still stand in the text: nothing was changed. */
 function isDividedOtherwise(page: ReadLesson, book: ReadLesson): boolean {
-  const fields = (r: ReadLesson) => `${everyone(r).length > 0} ${!!r.reflection}`;
   const all = (r: ReadLesson) => words([r.body, ...everyone(r), r.reflection ?? ''].join(' ')).sort().join(' ');
-  return !!page.body && fields(page) !== fields(book) && all(page) === all(book);
+  return !!page.body && (!sameNames(page, book) || !page.reflection !== !book.reflection) && all(page) === all(book);
 }
 
 /** Adding and changing start ticked, taking away doesn't. */
