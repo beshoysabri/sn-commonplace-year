@@ -375,7 +375,7 @@ export function tidyPage(text: string, data: CommonplaceYear, loaded: Loaded[], 
   return same ? { text: tidy, choices: next } : null;
 }
 
-/** What stays on the page after adding: the lessons he left out, with what they had from the lines above them. */
+/** What stays on the page after adding: the lessons he left out, with what they had from the lines above them. They are left out until he takes them. */
 export function leftAfterAdding(draft: Draft | null, plan: Plan, choices: Choices, data: CommonplaceYear): Draft | null {
   const left = plan.items.filter((i) => choices.as[i.key] === 'skip');
   if (left.length === 0) return null;
@@ -383,7 +383,8 @@ export function leftAfterAdding(draft: Draft | null, plan: Plan, choices: Choice
   const text = left.map((i) => write(i, i.read, (i.source.number && writtenNumber(i.source.number, inYear, true)) || i.lesson?.number || '#', plan.year)).join('\n\n');
   const numbers = new Set(left.flatMap((i) => (i.lesson ? [numberKey(i.lesson.number), numberKey(i.read.number ?? '')] : [])));
   const loaded = (draft?.loaded ?? []).filter((n) => numbers.has(numberKey(n)));
-  return { text, ...(loaded.length > 0 ? { loaded, ...(draft?.since ? { since: draft.since } : {}) } : {}) };
+  const as = Object.fromEntries(lessonsOnPage(text, data, NO_CHOICES).map((l) => [l.key, 'skip' as const]));
+  return { text, choices: { ...NO_CHOICES, as }, ...(loaded.length > 0 ? { loaded, ...(draft?.since ? { since: draft.since } : {}) } : {}) };
 }
 
 /** "3 lessons added. 1 is left on the page. 2 lines that belonged to no lesson are gone." */

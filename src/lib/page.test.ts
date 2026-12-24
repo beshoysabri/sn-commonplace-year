@@ -204,9 +204,12 @@ describe('after adding', () => {
     const c = choose({ as: { [p.items[1].key]: 'skip' } });
     const plan = makePlan(text, y, [], c);
     const draft = leftAfterAdding({ text }, plan, c, y);
-    expect(draft).toEqual({ text: '#\nTo affect the quality of the day, that is the highest of arts.\n— Henry David Thoreau\nThemes: simplicity\nFrom: Walden' });
+    expect(draft!.text).toBe('#\nTo affect the quality of the day, that is the highest of arts.\n— Henry David Thoreau\nThemes: simplicity\nFrom: Walden');
     expect(sayAdded(applyPlan(y, plan, c), plan, c)).toBe('1 lesson added. 1 lesson left on the page.');
     expect(makePlan(draft!.text, y).items[0].read).toMatchObject({ who: ['Henry David Thoreau'], themes: ['simplicity'], from: [{ title: 'Walden' }] });
+    // It was left out for a reason, and the next "Add" must not take it either.
+    const after = applyPlan(y, plan, c).data;
+    expect(sayTally(tally(makePlan(draft!.text, after, [], choicesOf(draft)), choicesOf(draft)))).toBe('Nothing to add');
   });
 
   it('nothing else stays, and what belonged to no lesson is named', () => {

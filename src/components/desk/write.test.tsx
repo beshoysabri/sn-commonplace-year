@@ -362,7 +362,8 @@ describe('what he decides stays with the lesson', () => {
     await user.click(within(card(/To affect/)).getByRole('button', { name: 'Leave out' }));
     await user.click(await screen.findByRole('button', { name: 'Add 1 lesson' }));
     expect(within(message()).getByText('1 lesson added. 1 lesson left on the page.')).toBeInTheDocument();
-    expect(saved()!.draft).toEqual({ text: '#\nTo affect the quality of the day, that is the highest of arts.\n— Henry David Thoreau\nFrom: Walden' });
+    expect(saved()!.draft?.text).toBe('#\nTo affect the quality of the day, that is the highest of arts.\n— Henry David Thoreau\nFrom: Walden');
+    expect(Object.values(saved()!.draft!.choices!.as)).toEqual(['skip']);
     await user.click(within(message()).getByRole('button', { name: 'Undo' }));
     await desk('Write');
     expect(field().value).toBe(text.slice(text.indexOf('From')));

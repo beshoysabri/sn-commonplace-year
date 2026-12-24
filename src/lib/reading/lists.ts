@@ -70,7 +70,8 @@ function gather(page: Page, groups: Group[], g: number, at: number, first: Mark)
   const take = (lines: Line[], group: number) => {
     for (const l of lines) {
       const mark = isEscaped(l.s) ? null : readMark(l.s);
-      if (isItem(mark)) items.push({ mark, lines: [{ s: mark.text, n: l.n }], group });
+      // The first one may stand further in than the rest: a piece out of the middle of a list.
+      if (mark && (isItem(mark) || items.length === 0)) items.push({ mark, lines: [{ s: mark.text, n: l.n }], group });
       else items[items.length - 1].lines.push(...(group > g && l === lines[0] ? [{ s: '', n: l.n - 1 }] : []), l);
     }
   };

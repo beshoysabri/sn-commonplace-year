@@ -140,7 +140,9 @@ export function applyPlan(data: CommonplaceYear, plan: Plan, choices: Choices = 
   year = removeLessons(year, removed);
   if (added.length + lessons.size + removed.length === 0) return { data, added: [], changed: [], removed: [], made };
   if (plan.whole?.taken) year = withDetails(year, plan.whole.year, data);
-  return { data: tidyNames(data, year), added: added.map((l) => l.id), changed: [...lessons.keys()], removed, made };
+  // To "No, someone else" belongs that nothing written about the one goes over to the other.
+  const isOther = (kind: LinkKind, name: string) => choices.names[nameKey(kind, name)] === '';
+  return { data: tidyNames(data, year, isOther), added: added.map((l) => l.id), changed: [...lessons.keys()], removed, made };
 }
 
 /** A new lesson as it will be, in a small year that has the names it needs: what its card shows. */

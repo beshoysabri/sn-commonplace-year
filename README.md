@@ -90,7 +90,7 @@ All three are made as you type them, wherever a name can go. Two spellings of on
 
 On a phone "Check" leads from the page to all this; nothing goes in before it was seen. Clearing the page, "Tidy the page", pasted cells and "Edit as text" can be undone like every other change; as long as something stands on the page, `Ctrl+Z` speaks of the page alone. A line that begins with `//` is a note to yourself and never goes into the book.
 
-An unfinished page is kept in the note until you add it or clear it, and so is what you left out, unticked or answered (one line, `@choices:`). After adding, only the lessons you left out stay on it. The text the Desk writes itself, and reads best:
+An unfinished page is kept in the note until you add it or clear it, and so is what you left out, unticked or answered (one line, `@choices:`). After adding, only the lessons you left out stay on it, and they stay left out until you take them. The text the Desk writes itself, and reads best:
 
 ```
 24#76 ★ A title

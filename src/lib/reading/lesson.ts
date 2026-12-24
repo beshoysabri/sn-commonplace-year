@@ -700,7 +700,7 @@ function readQuotes(out: ReadLesson, pieces: Piece[], block: Block, options: Rea
     const front = nameInFront(p.s, isKnown);
     if (front) {
       if (quote.credit) next();
-      quote.text.push(front.text);
+      quote.text.push(unmark(front.text));
       quote.credit = front.name;
       open = isOpenQuotation(front.text) && isOpenUntil(pieces, i + 1);
       if (front.guess) guess(`Taken as the name: ${front.name}`, 'who', 'body');

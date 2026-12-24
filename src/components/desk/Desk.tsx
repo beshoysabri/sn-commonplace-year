@@ -254,8 +254,7 @@ export function Desk({ store, state, page, onPage, searchQuery, showImportantOnl
                 onBlock={onBlock}
                 onOpen={(id) => onOpenLesson(id, shown.ids)}
                 onPage={(text, why) => {
-                  // The page is changed as a step of its own: Undo takes the cells off it again.
-                  store.change('Put on the page', (y) => y, { draft: { ...draft, text: [draft?.text.trimEnd(), text].filter(Boolean).join('\n\n') }, toast: why });
+                  changePage(store, 'list', { ...draft, text: [draft?.text.trimEnd(), text].filter(Boolean).join('\n\n') }, why);
                   onPage('write');
                 }}
                 onBar={() => bar.current?.querySelector('button')?.focus()}

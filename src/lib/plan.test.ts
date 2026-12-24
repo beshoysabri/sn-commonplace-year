@@ -258,6 +258,26 @@ describe('books', () => {
   });
 });
 
+describe('a name one letter off', () => {
+  const year = () => {
+    const y = createSampleYear();
+    y.sources.find((s) => s.name === 'Carl Jung')!.notes = 'What I wrote about him.';
+    return y;
+  };
+  const notes = (y: CommonplaceYear) => Object.fromEntries(y.sources.filter((s) => /Jung/.test(s.name)).map((s) => [s.name, s.notes]));
+
+  it('keeps the page of the one it corrects, but not when it is someone else', () => {
+    const y = year();
+    const { number, body } = y.lessons.find((l) => l.sourceIds.includes(y.sources.find((s) => s.name === 'Carl Jung')!.id))!;
+    const text = `${number}\n${body}\n— Carl Jungg`;
+    const p = makePlan(text, y);
+    const taken = choose({ ticks: { [tickKey(item(p, number), 'who')]: true } });
+    expect(notes(applyPlan(y, makePlan(text, y, [], taken), taken).data)).toEqual({ 'Carl Jungg': 'What I wrote about him.' });
+    const other = choose({ ...taken, names: Object.fromEntries(p.names.map((n) => [n.key, ''])) });
+    expect(notes(applyPlan(y, makePlan(text, y, [], other), other).data)).toEqual({ 'Carl Jung': 'What I wrote about him.', 'Carl Jungg': undefined });
+  });
+});
+
 describe('a whole year through text', () => {
   it('pasted into an empty note, every lesson arrives as it was', () => {
     for (let seed = 1; seed <= 120; seed++) {

@@ -414,9 +414,9 @@ function joinedNotes(kept: Entity, gone: Entity): object {
  * After names were changed on lessons: a corrected spelling keeps the page of
  * the person or book it was; an entry that was nothing but a name goes with its
  * last lesson. Any other that has something written on its page stays, without
- * a lesson: whether the two are one is his to say.
+ * a lesson: whether the two are one is his to say, and `isOther` when he has.
  */
-export function tidyNames(before: CommonplaceYear, after: CommonplaceYear): CommonplaceYear {
+export function tidyNames(before: CommonplaceYear, after: CommonplaceYear, isOther: (kind: LinkKind, name: string) => boolean = () => false): CommonplaceYear {
   let year = after;
   for (const kind of ['sources', 'themes', 'references'] as const) {
     if (year[kind] === before[kind] && year.lessons === before.lessons) continue;
@@ -430,6 +430,7 @@ export function tidyNames(before: CommonplaceYear, after: CommonplaceYear): Comm
       const corrected = (year[kind] as Entity[]).find(
         (e) =>
           !known.has(e.id) &&
+          !isOther(kind, entityName(e)) &&
           lessons.length > 0 &&
           lessons.every((id) => has.get(e.id)?.has(id)) &&
           (kind === 'themes' ? textKey(entityName(e)) === textKey(entityName(old)) : isRespelled(entityName(e), entityName(old))),
