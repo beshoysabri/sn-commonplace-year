@@ -311,8 +311,10 @@ function compare(
   const written = readOwn(own, year)!;
   const faithful = !!seen && TEXTS.every((f) => say(seen, f, year, true) === say(written, f, year, true));
   const literal = !!brought && !faithful && reading.split === 'numbers';
-  const now = literal ? (readOwn(page, year) ?? r) : r;
   const before = literal || !seen ? written : seen;
+  let now = literal ? (readOwn(page, year) ?? r) : r;
+  // An original without its language says nothing about the language.
+  if (now.original && !now.language && before.language) now = { ...now, language: before.language };
   const exact = !!brought;
 
   const changes: Change[] = [];
