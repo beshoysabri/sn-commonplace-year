@@ -1,4 +1,5 @@
 import type { CommonplaceYear } from '../types/commonplace';
+import { inScope, scopeSuffix, type Scope } from './scope';
 
 function escapeCell(v: string | number | boolean | undefined | null): string {
   if (v === undefined || v === null) return '';
@@ -22,7 +23,7 @@ function downloadCsv(content: string, filename: string) {
 }
 
 export interface CsvExportOptions {
-  scope: 'all' | 'important';
+  scope: Scope;
 }
 
 export function exportCsv(
@@ -51,10 +52,7 @@ export function exportCsv(
     'createdAt',
   ];
   const lines = [headers.join(',')];
-  const lessons =
-    options.scope === 'important'
-      ? data.lessons.filter((l) => l.important)
-      : data.lessons;
+  const lessons = inScope(data.lessons, options.scope);
   for (const l of lessons) {
     const sources = l.sourceIds
       .map((id) => sourceById.get(id)?.name)
@@ -93,6 +91,5 @@ export function exportCsv(
         .join(','),
     );
   }
-  const suffix = options.scope === 'important' ? '-important' : '';
-  downloadCsv(lines.join('\n'), `commonplace-${data.year}${suffix}.csv`);
+  downloadCsv(lines.join('\n'), `commonplace-${data.year}${scopeSuffix(options.scope)}.csv`);
 }

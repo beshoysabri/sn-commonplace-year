@@ -164,9 +164,9 @@ export function LessonWindow({ store, data, locked, id, seed, among, onGo, onClo
     set({ ...form, body: made.body, sourceIds: made.sourceIds, ...(made.bodyAttributions ? { bodyAttributions: made.bodyAttributions } : {}), themeIds: [...new Set([...form.themeIds, ...made.themeIds])], referenceIds: [...new Set([...form.referenceIds, ...made.referenceIds])], ...(made.reflection ? { reflection: made.reflection } : {}) }, true);
   };
 
-  const has = { title: !!form.title, date: !!form.date, original: !!form.originalText };
+  const has = { title: !!form.title, date: !!form.date, original: !!form.originalText, sharing: form.visibility === 'shareable' };
   const show = (field: keyof typeof has) => open || has[field];
-  const hidden = [!has.title && 'title', !has.date && 'date', !has.original && 'original', 'number'].filter(Boolean).join(', ');
+  const hidden = [!has.title && 'title', !has.date && 'date', !has.original && 'original', 'number', !has.sharing && 'sharing'].filter(Boolean).join(', ');
   const star = form.important ? 'Remove star' : 'Star';
 
   return (
@@ -287,6 +287,12 @@ export function LessonWindow({ store, data, locked, id, seed, among, onGo, onClo
               <label className="cp-form-field cp-window-number">
                 <span className="cp-form-label">Number</span>
                 <NumberField data={data} lesson={form} locked={locked} onChange={(number) => set({ ...form, number }, true)} onTaken={(n) => store.toast(`${n} is another lesson.`)} />
+              </label>
+            )}
+            {show('sharing') && (
+              <label className="cp-form-radio">
+                <input type="checkbox" checked={form.visibility === 'shareable'} disabled={locked} onChange={(e) => set({ ...form, visibility: e.target.checked ? 'shareable' : 'private' }, true)} />
+                <span>Shareable: goes into exports made for others</span>
               </label>
             )}
             {!open && (

@@ -3,17 +3,11 @@ import type { CommonplaceYear } from '../types/commonplace';
 import { Modal } from './shared/Modal';
 import { exportMarkdown } from '../lib/export-md';
 import { exportCsv } from '../lib/export-csv';
+import type { PdfExportOptions } from '../lib/export-pdf';
+import type { Scope } from '../lib/scope';
 
 // Heavy-deps (jsPDF, xlsx) lazy-loaded on demand to keep the main bundle lean.
 // See vite's "chunks larger than 500 kB" warning.
-interface PdfExportOptions {
-  scope: 'all' | 'important' | 'by-theme' | 'by-source';
-  includeReflections: boolean;
-  includeSummary: boolean;
-  includeIndexes: boolean;
-  paperSize: 'a5' | 'letter';
-  dedication?: string;
-}
 
 const DEFAULT_PDF_OPTIONS: PdfExportOptions = {
   scope: 'all',
@@ -32,7 +26,8 @@ interface ExportDialogProps {
 
 export function ExportDialog({ data, onClose }: ExportDialogProps) {
   const [format, setFormat] = useState<Format>('pdf');
-  const [scope, setScope] = useState<'all' | 'important'>('all');
+  const [scope, setScope] = useState<Scope>('all');
+  const shareable = data.lessons.filter((l) => l.visibility === 'shareable').length;
   const [pdfOpts, setPdfOpts] = useState<PdfExportOptions>({
     ...DEFAULT_PDF_OPTIONS,
   });
@@ -55,9 +50,9 @@ export function ExportDialog({ data, onClose }: ExportDialogProps) {
       }
       case 'pdf': {
         const mod = await import('../lib/export-pdf');
-        mod.exportPdf(data, {
+        await mod.exportPdf(data, {
           ...pdfOpts,
-          scope: scope === 'important' ? 'important' : pdfOpts.scope,
+          scope: scope === 'all' ? pdfOpts.scope : scope,
         });
         break;
       }
@@ -140,6 +135,20 @@ export function ExportDialog({ data, onClose }: ExportDialogProps) {
               onChange={() => setScope('important')}
             />
             <span>Important only (your canon)</span>
+          </label>
+          <label className="cp-form-radio">
+            <input
+              type="radio"
+              name="scope"
+              checked={scope === 'shareable'}
+              disabled={shareable === 0}
+              onChange={() => setScope('shareable')}
+            />
+            <span>
+              {shareable > 0
+                ? `Shareable only (${shareable})`
+                : 'Shareable only (none is marked yet: in a lesson, or for several on the Desk)'}
+            </span>
           </label>
         </fieldset>
 

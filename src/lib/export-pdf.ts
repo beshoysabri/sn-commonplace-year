@@ -1,9 +1,11 @@
 import jsPDF from 'jspdf';
 import type { CommonplaceYear, Lesson } from '../types/commonplace';
+import { dirOf, hasArabic } from './arabic';
 import { splitSynthesis } from './fragments';
+import { inScope, scopeSuffix, type Scope } from './scope';
 
 export interface PdfExportOptions {
-  scope: 'all' | 'important' | 'by-theme' | 'by-source';
+  scope: Scope | 'by-theme' | 'by-source';
   includeReflections: boolean;
   includeSummary: boolean;
   includeIndexes: boolean;
@@ -31,17 +33,40 @@ const FONT = {
   meta: 8,
 } as const;
 
-export function exportPdf(
+/** How a piece of text is set. */
+interface Type {
+  family: 'times' | 'helvetica';
+  style: 'normal' | 'bold' | 'italic';
+  size: number;
+  grey: number;
+}
+
+interface RenderContext {
+  doc: jsPDF;
+  y: number;
+  pageWidth: number;
+  pageHeight: number;
+  bodyWidth: number;
+  type: Type;
+}
+
+export async function exportPdf(
   data: CommonplaceYear,
   options: PdfExportOptions = DEFAULT_PDF_OPTIONS,
 ) {
+  const doc = await makePdf(data, options);
+  const { scope } = options;
+  doc.save(`commonplace-${data.year}${scope === 'by-theme' || scope === 'by-source' ? '' : scopeSuffix(scope)}.pdf`);
+}
+
+export async function makePdf(data: CommonplaceYear, options: PdfExportOptions): Promise<jsPDF> {
+  await loadArabic(data);
   const scoped = scopeLessons(data, options.scope);
   const doc = new jsPDF({
     unit: 'mm',
     format: options.paperSize === 'letter' ? 'letter' : 'a5',
     orientation: 'portrait',
   });
-  doc.setFont('times', 'normal');
 
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -53,11 +78,11 @@ export function exportPdf(
     pageWidth,
     pageHeight,
     bodyWidth,
-    pageNumbers: new Map(),
+    type: { family: 'times', style: 'normal', size: FONT.body, grey: 30 },
   };
 
   // --- Front matter ---
-  renderTitlePage(ctx, data, options);
+  renderTitlePage(ctx, data, options, scoped.length);
   if (options.includeSummary && data.summary) {
     newPage(ctx);
     renderSummary(ctx, data);
@@ -73,19 +98,7 @@ export function exportPdf(
   if (options.includeIndexes) {
     renderIndexes(ctx, data, scoped);
   }
-
-  const suffix = options.scope === 'important' ? '-important' : '';
-  doc.save(`commonplace-${data.year}${suffix}.pdf`);
-}
-
-interface RenderContext {
-  doc: jsPDF;
-  y: number;
-  pageWidth: number;
-  pageHeight: number;
-  bodyWidth: number;
-  /** For index back-references: lessonId → page number. */
-  pageNumbers: Map<string, number>;
+  return doc;
 }
 
 function scopeLessons(
@@ -93,10 +106,6 @@ function scopeLessons(
   scope: PdfExportOptions['scope'],
 ): Lesson[] {
   switch (scope) {
-    case 'all':
-      return data.lessons;
-    case 'important':
-      return data.lessons.filter((l) => l.important);
     case 'by-theme':
       return [...data.lessons].sort((a, b) => {
         const aTheme = data.themes.find((t) => t.id === a.themeIds[0])?.name ?? '';
@@ -109,6 +118,8 @@ function scopeLessons(
         const bSource = data.sources.find((s) => s.id === b.sourceIds[0])?.name ?? '';
         return aSource.localeCompare(bSource);
       });
+    default:
+      return inScope(data.lessons, scope);
   }
 }
 
@@ -121,68 +132,168 @@ function ensureRoom(ctx: RenderContext, needed: number) {
   if (ctx.y + needed > ctx.pageHeight - MARGIN.bottom) newPage(ctx);
 }
 
+/* -------- Text --------
+ * The fonts every PDF reader has know Western European letters only. Text with
+ * any other letter in it (Arabic, Greek, Chinese) is drawn by the browser, in
+ * the editor's own Arabic face, joined, vowelled and ordered as on screen, and
+ * goes into the page as a sharp picture, line by line.
+ */
+
+const WESTERN = /^[\n\r\t\u0020-\u007E\u00A0-\u00FF€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ]*$/;
+/** 400 dots to the inch: sharp in print and on screen, and half the file of 600. */
+const DOTS = 400 / 25.4;
+const MM = 25.4 / 72;
+const LATIN = { times: '"Times New Roman", Times, serif', helvetica: 'Helvetica, Arial, sans-serif' } as const;
+
+interface Passage {
+  lines: string[];
+  rtl: boolean;
+  pen: CanvasRenderingContext2D | null;
+}
+
+function setType(ctx: RenderContext, family: Type['family'], style: Type['style'], size: number, grey: number) {
+  ctx.type = { family, style, size, grey };
+  ctx.doc.setFont(family, style);
+  ctx.doc.setFontSize(size);
+  ctx.doc.setTextColor(grey);
+}
+
+/** A canvas set like the page, or nothing where there is none (tests). */
+function penFor(type: Type): CanvasRenderingContext2D | null {
+  const pen = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
+  if (pen) pen.font = fontOf(type);
+  return pen;
+}
+
+const fontOf = (t: Type) =>
+  `${t.style === 'italic' ? 'italic' : 'normal'} ${t.style === 'bold' ? 700 : 400} ${(t.size * MM * DOTS).toFixed(1)}px "Commonplace Arabic", ${LATIN[t.family]}`;
+
+async function loadArabic(data: CommonplaceYear) {
+  if (typeof document === 'undefined' || !document.fonts || !hasArabic(JSON.stringify(data))) return;
+  const faces = ['normal 400', 'normal 700', 'italic 400'].map((f) => document.fonts.load(`${f} 40px "Commonplace Arabic"`, 'أ'));
+  await Promise.allSettled(faces);
+}
+
+/** Text broken into lines of the current type, no wider than `width`. */
+function passage(ctx: RenderContext, text: string, width: number): Passage {
+  const rtl = dirOf(text) === 'rtl';
+  const pen = WESTERN.test(text) ? null : penFor(ctx.type);
+  if (!pen) return { lines: ctx.doc.splitTextToSize(text, width) as string[], rtl, pen };
+  const limit = width * DOTS;
+  const lines: string[] = [];
+  for (const paragraph of text.split(/\r?\n/)) {
+    let line = '';
+    // Between words; and anywhere in a word that is wider than the page, which is how Chinese breaks.
+    for (const word of paragraph.split(/\s+/).flatMap((w) => (pen.measureText(w).width > limit ? [...` ${w}`] : [` ${w}`]))) {
+      const longer = line ? line + word : word.trim();
+      if (line && pen.measureText(longer).width > limit) {
+        lines.push(line);
+        line = word.trim();
+      } else line = longer;
+    }
+    lines.push(line);
+  }
+  return { lines, rtl, pen };
+}
+
+/** One line with its baseline at `y`: starting, centred or ending at `x`. */
+function put(ctx: RenderContext, p: Passage, line: string, x: number, align: 'left' | 'center' | 'right' = 'left', y = ctx.y) {
+  if (!p.pen) {
+    ctx.doc.text(line, x, y, { align });
+    return;
+  }
+  if (!line) return;
+  const { grey, size } = ctx.type;
+  const em = size * MM * DOTS;
+  const pad = Math.ceil(em * 0.15);
+  const canvas = p.pen.canvas;
+  canvas.width = Math.ceil(p.pen.measureText(line).width) + pad * 2;
+  canvas.height = Math.ceil(em * 1.75);
+  // A canvas forgets its settings when its size is set.
+  const pen = p.pen;
+  pen.font = fontOf(ctx.type);
+  pen.fillStyle = `rgb(${grey}, ${grey}, ${grey})`;
+  pen.direction = p.rtl ? 'rtl' : 'ltr';
+  pen.textAlign = 'left';
+  pen.fillText(line, pad, em * 1.2);
+  const w = canvas.width / DOTS;
+  const edge = pad / DOTS;
+  const left = align === 'left' ? x - edge : align === 'right' ? x - w + edge : x - w / 2;
+  ctx.doc.addImage(canvas.toDataURL('image/png'), 'PNG', left, y - (em * 1.2) / DOTS, w, canvas.height / DOTS, undefined, 'FAST');
+}
+
+/** Lines one under the other from the side the text starts, over as many pages as it takes. */
+function write(ctx: RenderContext, text: string, step: number, room = step) {
+  const p = passage(ctx, text, ctx.bodyWidth);
+  for (const line of p.lines) {
+    ensureRoom(ctx, room);
+    if (p.rtl) put(ctx, p, line, ctx.pageWidth - MARGIN.right, 'right');
+    else put(ctx, p, line, MARGIN.left);
+    ctx.y += step;
+  }
+}
+
+/** A name inside a line of another script keeps to itself, so that what follows does not move into it. */
+const apart = (name: string) => (hasArabic(name) ? `\u{2068}${name}\u{2069}` : name);
+
 function renderTitlePage(
   ctx: RenderContext,
   data: CommonplaceYear,
   options: PdfExportOptions,
+  count: number,
 ) {
   const { doc, pageWidth, pageHeight } = ctx;
-  doc.setFont('times', 'italic');
-  doc.setFontSize(FONT.subtitle);
-  doc.setTextColor(90);
-  const sub = 'The Commonplace Book of';
-  doc.text(sub, pageWidth / 2, pageHeight / 2 - 30, { align: 'center' });
+  const middle = pageWidth / 2;
+  setType(ctx, 'times', 'italic', FONT.subtitle, 90);
+  doc.text('The Commonplace Book of', middle, pageHeight / 2 - 30, { align: 'center' });
 
-  doc.setFont('times', 'bold');
-  doc.setFontSize(FONT.title + 20);
-  doc.setTextColor(30);
-  doc.text(String(data.year), pageWidth / 2, pageHeight / 2, { align: 'center' });
+  setType(ctx, 'times', 'bold', FONT.title + 20, 30);
+  doc.text(String(data.year), middle, pageHeight / 2, { align: 'center' });
 
   if (data.theme) {
-    doc.setFont('times', 'normal');
-    doc.setFontSize(FONT.subtitle);
-    doc.setTextColor(100);
-    doc.text(data.theme, pageWidth / 2, pageHeight / 2 + 12, { align: 'center' });
+    setType(ctx, 'times', 'normal', FONT.subtitle, 100);
+    const p = passage(ctx, data.theme, ctx.bodyWidth);
+    p.lines.forEach((line, i) => put(ctx, p, line, middle, 'center', pageHeight / 2 + 12 + i * 6));
   }
 
   if (options.dedication) {
-    doc.setFont('times', 'italic');
-    doc.setFontSize(FONT.meta + 2);
-    doc.setTextColor(120);
-    const dedLines = doc.splitTextToSize(
-      options.dedication,
-      ctx.bodyWidth * 0.7,
-    );
-    doc.text(dedLines, pageWidth / 2, pageHeight - 40, { align: 'center' });
+    setType(ctx, 'times', 'italic', FONT.meta + 2, 120);
+    const p = passage(ctx, options.dedication, ctx.bodyWidth * 0.7);
+    p.lines.forEach((line, i) => put(ctx, p, line, middle, 'center', pageHeight - 40 + i * 4.2));
   }
 
-  doc.setFont('times', 'normal');
-  doc.setTextColor(150);
-  doc.setFontSize(FONT.meta);
-  doc.text(
-    `${data.lessons.length} lesson${data.lessons.length === 1 ? '' : 's'}`,
-    pageWidth / 2,
-    pageHeight - 20,
-    { align: 'center' },
-  );
+  setType(ctx, 'times', 'normal', FONT.meta, 150);
+  doc.text(`${count} lesson${count === 1 ? '' : 's'}`, middle, pageHeight - 20, { align: 'center' });
+}
+
+function heading(ctx: RenderContext, text: string) {
+  setType(ctx, 'times', 'bold', FONT.chapter, 30);
+  ctx.doc.text(text, MARGIN.left, ctx.y);
+  ctx.y += 10;
 }
 
 function renderSummary(ctx: RenderContext, data: CommonplaceYear) {
-  const { doc } = ctx;
-  doc.setFont('times', 'bold');
-  doc.setFontSize(FONT.chapter);
-  doc.setTextColor(30);
-  doc.text('Foreword', MARGIN.left, ctx.y);
-  ctx.y += 10;
-  doc.setFont('times', 'normal');
-  doc.setFontSize(FONT.body + 1);
-  doc.setTextColor(40);
-  const lines = doc.splitTextToSize(data.summary ?? '', ctx.bodyWidth);
-  for (const line of lines) {
-    ensureRoom(ctx, LINE.body);
-    doc.text(line, MARGIN.left, ctx.y);
-    ctx.y += LINE.body + 1;
-  }
+  heading(ctx, 'Foreword');
+  setType(ctx, 'times', 'normal', FONT.body + 1, 40);
+  write(ctx, data.summary ?? '', LINE.body + 1, LINE.body);
+}
+
+/** About how much of the page a lesson takes. */
+function heightOf(ctx: RenderContext, lesson: Lesson, data: CommonplaceYear, options: PdfExportOptions): number {
+  const lines = (style: Type['style'], size: number, text: string, width = ctx.bodyWidth) => {
+    setType(ctx, 'times', style, size, 0);
+    return passage(ctx, text, width).lines.length;
+  };
+  let height = 6;
+  if (lesson.title) height += lines('bold', FONT.body + 4, lesson.title) * 6 + 1;
+  if (lesson.originalText) height += lines('italic', FONT.body + 2, lesson.originalText, ctx.bodyWidth * 0.85) * 5.5 + 6;
+  splitSynthesis(lesson.body).forEach((frag, i) => {
+    const names = (lesson.bodyAttributions?.[i] ?? []).map((id) => data.sources.find((s) => s.id === id)?.name ?? '');
+    height += lines('normal', FONT.body + 1, `${frag}  — ${names.join(', ')}`) * (LINE.body + 0.5) + (i ? 6.5 : 0);
+  });
+  if (lesson.sourceIds.length > 0) height += 5;
+  if (options.includeReflections && lesson.reflection) height += lines('normal', FONT.body, lesson.reflection, ctx.bodyWidth - 8) * (LINE.body - 0.5) + 14;
+  return height;
 }
 
 function renderLesson(
@@ -192,50 +303,38 @@ function renderLesson(
   options: PdfExportOptions,
 ) {
   const { doc } = ctx;
-  ctx.pageNumbers.set(lesson.id, doc.internal.pages.length - 1);
+  const middle = ctx.pageWidth / 2;
+  const foot = ctx.pageHeight - MARGIN.bottom;
+  const height = heightOf(ctx, lesson, data, options);
+  // A lesson that fits on half a page is not torn over two, and none begins at the very foot.
+  const torn = ctx.y + height > foot && height < (foot - MARGIN.top) / 2;
+  if (torn || ctx.y > foot - 20) newPage(ctx);
 
   // Running header / number
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(FONT.meta);
-  doc.setTextColor(130);
+  setType(ctx, 'helvetica', 'normal', FONT.meta, 130);
   doc.text(lesson.number, MARGIN.left, ctx.y);
   ctx.y += 6;
 
   if (lesson.title) {
     ensureRoom(ctx, 10);
-    doc.setFont('times', 'bold');
-    doc.setFontSize(FONT.body + 4);
-    doc.setTextColor(20);
-    const titleLines = doc.splitTextToSize(lesson.title, ctx.bodyWidth);
-    for (const line of titleLines) {
-      ensureRoom(ctx, 6);
-      doc.text(line, MARGIN.left, ctx.y);
-      ctx.y += 6;
-    }
+    setType(ctx, 'times', 'bold', FONT.body + 4, 20);
+    write(ctx, lesson.title, 6);
     ctx.y += 1;
   }
 
   if (lesson.originalText) {
     ensureRoom(ctx, 10);
-    doc.setFont('times', 'italic');
-    doc.setFontSize(FONT.body + 2);
-    doc.setTextColor(50);
-    const origLines = doc.splitTextToSize(lesson.originalText, ctx.bodyWidth * 0.85);
-    for (const line of origLines) {
+    setType(ctx, 'times', 'italic', FONT.body + 2, 50);
+    const p = passage(ctx, lesson.originalText, ctx.bodyWidth * 0.85);
+    for (const line of p.lines) {
       ensureRoom(ctx, 6);
-      doc.text(line, ctx.pageWidth / 2, ctx.y, { align: 'center' });
+      put(ctx, p, line, middle, 'center');
       ctx.y += 5.5;
     }
     if (lesson.originalLanguage) {
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(FONT.meta - 1);
-      doc.setTextColor(140);
-      doc.text(
-        lesson.originalLanguage.toUpperCase(),
-        ctx.pageWidth / 2,
-        ctx.y,
-        { align: 'center' },
-      );
+      setType(ctx, 'helvetica', 'normal', FONT.meta - 1, 140);
+      const name = passage(ctx, lesson.originalLanguage.toUpperCase(), ctx.bodyWidth);
+      put(ctx, name, name.lines[0], middle, 'center');
       ctx.y += 4;
     }
     ctx.y += 2;
@@ -243,87 +342,80 @@ function renderLesson(
 
   // Body fragments
   const fragments = splitSynthesis(lesson.body);
-  doc.setFont('times', 'normal');
-  doc.setFontSize(FONT.body + 1);
-  doc.setTextColor(30);
   const sourceById = new Map(data.sources.map((s) => [s.id, s]));
-  for (let i = 0; i < fragments.length; i++) {
-    const frag = fragments[i];
-    const fragIds = lesson.bodyAttributions?.[i] ?? [];
-    const fragNames = fragIds
-      .map((id) => sourceById.get(id)?.name)
-      .filter((n): n is string => !!n);
-    const bodyText = fragNames.length
-      ? `${frag}  — ${fragNames.join(', ')}`
-      : frag;
-    const lines = doc.splitTextToSize(bodyText, ctx.bodyWidth);
-    for (const line of lines) {
-      ensureRoom(ctx, LINE.body);
-      doc.text(line, MARGIN.left, ctx.y);
-      ctx.y += LINE.body + 0.5;
-    }
+  const namesOf = (ids: readonly string[]) =>
+    ids.map((id) => sourceById.get(id)?.name).filter((n): n is string => !!n).map(apart);
+  setType(ctx, 'times', 'normal', FONT.body + 1, 30);
+  fragments.forEach((frag, i) => {
+    const names = namesOf(lesson.bodyAttributions?.[i] ?? []);
+    write(ctx, names.length ? `${frag}  — ${names.join(', ')}` : frag, LINE.body + 0.5, LINE.body);
     if (i < fragments.length - 1) {
       ctx.y += 1;
-      const mid = ctx.pageWidth / 2;
       doc.setDrawColor(180);
-      doc.line(mid - 8, ctx.y, mid + 8, ctx.y);
-      ctx.y += 3;
+      doc.line(middle - 8, ctx.y, middle + 8, ctx.y);
+      ctx.y += 5.5;
     }
-  }
+  });
 
   // Lesson-level attribution (when per-fragment wasn't used)
-  const hasPerFragment =
-    !!lesson.bodyAttributions &&
-    lesson.bodyAttributions.some((ids) => ids.length > 0);
-  if (!hasPerFragment && lesson.sourceIds.length > 0) {
-    const names = lesson.sourceIds
-      .map((id) => sourceById.get(id)?.name)
-      .filter((n): n is string => !!n);
-    if (names.length > 0) {
-      ctx.y += 1;
-      doc.setFont('times', 'italic');
-      doc.setFontSize(FONT.body);
-      doc.setTextColor(100);
-      doc.text(
-        `— ${names.join(' / ')}`,
-        ctx.pageWidth - MARGIN.right,
-        ctx.y,
-        { align: 'right' },
-      );
+  const hasPerFragment = !!lesson.bodyAttributions?.some((ids) => ids.length > 0);
+  const names = hasPerFragment ? [] : namesOf(lesson.sourceIds);
+  if (names.length > 0) {
+    ctx.y += 1;
+    ensureRoom(ctx, LINE.body);
+    setType(ctx, 'times', 'italic', FONT.body, 100);
+    const p = passage(ctx, `— ${names.join(' / ')}`, ctx.bodyWidth);
+    for (const line of p.lines) {
+      put(ctx, p, line, ctx.pageWidth - MARGIN.right, 'right');
       ctx.y += 4;
     }
   }
 
-  if (options.includeReflections && lesson.reflection) {
-    ctx.y += 3;
-    ensureRoom(ctx, 12);
-    doc.setDrawColor(200);
-    doc.setFillColor(245, 245, 242);
-    const rx = MARGIN.left;
-    const rw = ctx.bodyWidth;
-    const refLines = ctx.doc.splitTextToSize(
-      lesson.reflection,
-      rw - 8,
-    );
-    const boxHeight = refLines.length * (LINE.body - 0.5) + 10;
-    doc.rect(rx, ctx.y - 1, rw, boxHeight, 'F');
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(FONT.meta);
-    doc.setTextColor(140);
-    doc.text('— REFLECTION', rx + 4, ctx.y + 4);
-    doc.setFont('times', 'normal');
-    doc.setFontSize(FONT.body);
-    doc.setTextColor(40);
-    let ry = ctx.y + 8;
-    for (const line of refLines) {
-      doc.text(line, rx + 4, ry);
-      ry += LINE.body - 0.5;
-    }
-    ctx.y = ry + 2;
-  }
+  if (options.includeReflections && lesson.reflection) renderReflection(ctx, lesson.reflection);
 
   ctx.y += LINE.section;
-  if (ctx.y > ctx.pageHeight - MARGIN.bottom - 20) newPage(ctx);
+}
+
+/** A tinted box; a long one goes on in a second box on the next page. */
+function renderReflection(ctx: RenderContext, text: string) {
+  const { doc } = ctx;
+  const left = MARGIN.left;
+  const right = ctx.pageWidth - MARGIN.right;
+  const step = LINE.body - 0.5;
+  const set = () => setType(ctx, 'times', 'normal', FONT.body, 40);
+  set();
+  const p = passage(ctx, text, ctx.bodyWidth - 8);
+  ctx.y += 3;
+  let at = 0;
+  let first = true;
+  while (at < p.lines.length) {
+    const head = first ? 8 : 4;
+    const rest = p.lines.length - at;
+    let fits = Math.floor((ctx.pageHeight - MARGIN.bottom - ctx.y - head) / step);
+    // Not a box with one line at the foot of the page.
+    if (fits < Math.min(2, rest)) {
+      newPage(ctx);
+      fits = Math.floor((ctx.pageHeight - MARGIN.bottom - ctx.y - head) / step);
+    }
+    const n = Math.min(rest, fits);
+    doc.setFillColor(245, 245, 242);
+    doc.rect(left, ctx.y - 1, ctx.bodyWidth, n * step + head + 1, 'F');
+    if (first) {
+      setType(ctx, 'helvetica', 'bold', FONT.meta, 140);
+      doc.text('— REFLECTION', left + 4, ctx.y + 4);
+      set();
+    }
+    ctx.y += head + (first ? 1 : 0);
+    for (const line of p.lines.slice(at, at + n)) {
+      if (p.rtl) put(ctx, p, line, right - 4, 'right');
+      else put(ctx, p, line, left + 4);
+      ctx.y += step;
+    }
+    at += n;
+    first = false;
+    if (at < p.lines.length) newPage(ctx);
+  }
+  ctx.y += 2;
 }
 
 function renderIndexes(
@@ -331,81 +423,46 @@ function renderIndexes(
   data: CommonplaceYear,
   scoped: Lesson[],
 ) {
-  const { doc } = ctx;
-  const inScope = new Set(scoped.map((l) => l.id));
-
-  // People index
-  newPage(ctx);
-  doc.setFont('times', 'bold');
-  doc.setFontSize(FONT.chapter);
-  doc.setTextColor(30);
-  doc.text('Index of People', MARGIN.left, ctx.y);
-  ctx.y += 10;
-  const sortedSources = [...data.sources].sort((a, b) =>
-    a.name.localeCompare(b.name),
-  );
-  doc.setFont('times', 'normal');
-  doc.setFontSize(FONT.body);
-  doc.setTextColor(40);
-  for (const s of sortedSources) {
-    const citing = data.lessons
-      .filter((l) => l.sourceIds.includes(s.id) && inScope.has(l.id))
-      .map((l) => l.number);
-    if (citing.length === 0) continue;
-    ensureRoom(ctx, LINE.body + 1);
-    doc.text(
-      `${s.name}${s.lifeYears ? ` (${s.lifeYears})` : ''} — ${citing.join(', ')}`,
-      MARGIN.left,
-      ctx.y,
-    );
-    ctx.y += LINE.body + 0.5;
-  }
-
-  // Theme index
-  newPage(ctx);
-  doc.setFont('times', 'bold');
-  doc.setFontSize(FONT.chapter);
-  doc.setTextColor(30);
-  doc.text('Index of Themes', MARGIN.left, ctx.y);
-  ctx.y += 10;
-  doc.setFont('times', 'normal');
-  doc.setFontSize(FONT.body);
-  doc.setTextColor(40);
-  const sortedThemes = [...data.themes].sort((a, b) =>
-    a.name.localeCompare(b.name),
-  );
-  for (const t of sortedThemes) {
-    const citing = data.lessons
-      .filter((l) => l.themeIds.includes(t.id) && inScope.has(l.id))
-      .map((l) => l.number);
-    if (citing.length === 0) continue;
-    ensureRoom(ctx, LINE.body + 1);
-    doc.text(`${t.name} — ${citing.join(', ')}`, MARGIN.left, ctx.y);
-    ctx.y += LINE.body + 0.5;
-  }
-
-  // Bibliography
-  newPage(ctx);
-  doc.setFont('times', 'bold');
-  doc.setFontSize(FONT.chapter);
-  doc.setTextColor(30);
-  doc.text('Bibliography', MARGIN.left, ctx.y);
-  ctx.y += 10;
-  const sortedRefs = [...data.references].sort((a, b) =>
-    (a.author ?? '').localeCompare(b.author ?? ''),
-  );
-  doc.setFont('times', 'normal');
-  doc.setFontSize(FONT.body);
-  doc.setTextColor(40);
-  for (const r of sortedRefs) {
-    ensureRoom(ctx, LINE.body * 2);
-    const citation =
-      `${r.author ? r.author + '. ' : ''}${r.title}${r.year ? ` (${r.year})` : ''}.`;
-    const lines = doc.splitTextToSize(citation, ctx.bodyWidth);
-    for (const line of lines) {
-      doc.text(line, MARGIN.left, ctx.y);
-      ctx.y += LINE.body - 0.5;
+  const byName = <T extends { name: string }>(list: readonly T[]) => [...list].sort((a, b) => a.name.localeCompare(b.name));
+  const cited = (has: (l: Lesson) => boolean) => scoped.filter(has).map((l) => l.number);
+  const list = (title: string, entries: Array<{ label: string; numbers: string[] }>) => {
+    const used = entries.filter((e) => e.numbers.length > 0);
+    if (used.length === 0) return;
+    newPage(ctx);
+    heading(ctx, title);
+    setType(ctx, 'times', 'normal', FONT.body, 40);
+    for (const e of used) {
+      // One column from the left, whatever the script of the name.
+      const p = passage(ctx, `${e.label} — ${e.numbers.join(', ')}`, ctx.bodyWidth);
+      for (const line of p.lines) {
+        ensureRoom(ctx, LINE.body + 1);
+        put(ctx, { ...p, rtl: false }, line, MARGIN.left);
+        ctx.y += LINE.body + 0.5;
+      }
     }
+  };
+
+  list(
+    'Index of People',
+    byName(data.sources).map((s) => ({
+      label: `${apart(s.name)}${s.lifeYears ? ` (${s.lifeYears})` : ''}`,
+      numbers: cited((l) => l.sourceIds.includes(s.id)),
+    })),
+  );
+  list(
+    'Index of Themes',
+    byName(data.themes).map((t) => ({ label: apart(t.name), numbers: cited((l) => l.themeIds.includes(t.id)) })),
+  );
+
+  const works = data.references
+    .filter((r) => scoped.some((l) => l.referenceIds.includes(r.id)) || scoped.length === data.lessons.length)
+    .sort((a, b) => (a.author ?? '').localeCompare(b.author ?? ''));
+  if (works.length === 0) return;
+  newPage(ctx);
+  heading(ctx, 'Bibliography');
+  setType(ctx, 'times', 'normal', FONT.body, 40);
+  for (const r of works) {
+    write(ctx, `${r.author ? `${apart(r.author)}. ` : ''}${apart(r.title)}${r.year ? ` (${r.year})` : ''}.`, LINE.body - 0.5, LINE.body);
     ctx.y += 1;
   }
 }

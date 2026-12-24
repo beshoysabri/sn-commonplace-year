@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { copyText, useDismiss, useMedia, NARROW } from '../../lib/hooks';
 import { CloseIcon, StarFilledIcon, StarOutlineIcon } from '../../lib/icons';
 import { lessonsToText } from '../../lib/lesson-text';
-import { ensureNamed, removeLessons, renumber, setField, setImportant, setLink, tidyNames, type Entity, type LinkKind } from '../../lib/ops';
+import { ensureNamed, removeLessons, renumber, setField, setImportant, setLink, setVisibility, tidyNames, type Entity, type LinkKind } from '../../lib/ops';
 import { readDate } from '../../lib/reading/text';
 import type { YearStore } from '../../lib/store';
 import { COLUMNS, copyBlock } from '../../lib/table';
@@ -29,6 +29,7 @@ export function SelectionBar({ store, data, ids, onClear, onEditAsText }: Select
   const chosen = new Set(ids);
   const lessons = data.lessons.filter((l) => chosen.has(l.id));
   const starred = lessons.length > 0 && lessons.every((l) => l.important);
+  const shareable = lessons.length > 0 && lessons.every((l) => l.visibility === 'shareable');
   const n = lessonsWord(ids.length);
 
   const pick = (kind: LinkKind, entity: Entity | string, on: boolean) => {
@@ -109,6 +110,13 @@ export function SelectionBar({ store, data, ids, onClear, onEditAsText }: Select
               run: () => {
                 setMore(false);
                 store.change(`Number ${n}`, (y) => numberIn(y, ids), { toast: `${n} numbered in this order.` });
+              },
+            },
+            {
+              label: shareable ? 'Not shareable any more' : 'Mark as shareable',
+              run: () => {
+                setMore(false);
+                store.change(`Sharing of ${n}`, (y) => setVisibility(y, ids, shareable ? 'private' : 'shareable'), { toast: shareable ? `${n} no longer shareable.` : `${n} marked as shareable.` });
               },
             },
             {

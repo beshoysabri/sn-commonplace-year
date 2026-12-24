@@ -1,6 +1,7 @@
 import type { CommonplaceYear, Lesson } from '../types/commonplace';
 import { serializeMarkdown } from './markdown';
 import { splitSynthesis } from './fragments';
+import { inScope, scopeSuffix, type Scope } from './scope';
 
 function downloadText(content: string, filename: string, mime: string) {
   const blob = new Blob([content], { type: mime });
@@ -15,7 +16,7 @@ function downloadText(content: string, filename: string, mime: string) {
 }
 
 export interface MarkdownExportOptions {
-  scope: 'all' | 'important';
+  scope: Scope;
   /** 'canonical' round-trips the @commonplace format; 'readable' is bloggable. */
   variant: 'canonical' | 'readable';
 }
@@ -24,26 +25,16 @@ export function exportMarkdown(
   data: CommonplaceYear,
   options: MarkdownExportOptions = { scope: 'all', variant: 'canonical' },
 ) {
-  const scoped = scopedData(data, options.scope);
+  const scoped = { ...data, lessons: inScope(data.lessons, options.scope) };
   const text =
     options.variant === 'canonical'
       ? serializeMarkdown(scoped)
       : toReadableMarkdown(scoped);
-  const suffix = options.scope === 'important' ? '-important' : '';
-  const ext = options.variant === 'readable' ? 'md' : 'md';
   downloadText(
     text,
-    `commonplace-${data.year}${suffix}.${ext}`,
+    `commonplace-${data.year}${scopeSuffix(options.scope)}.md`,
     'text/markdown',
   );
-}
-
-function scopedData(
-  data: CommonplaceYear,
-  scope: 'all' | 'important',
-): CommonplaceYear {
-  if (scope === 'all') return data;
-  return { ...data, lessons: data.lessons.filter((l) => l.important) };
 }
 
 function toReadableMarkdown(data: CommonplaceYear): string {

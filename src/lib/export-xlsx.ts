@@ -1,8 +1,9 @@
 import { utils, writeFile } from 'xlsx';
 import type { CommonplaceYear } from '../types/commonplace';
+import { inScope, scopeSuffix, type Scope } from './scope';
 
 export interface XlsxExportOptions {
-  scope: 'all' | 'important';
+  scope: Scope;
 }
 
 export function exportXlsx(
@@ -13,10 +14,7 @@ export function exportXlsx(
   const themeById = new Map(data.themes.map((t) => [t.id, t]));
   const refById = new Map(data.references.map((r) => [r.id, r]));
   const numberById = new Map(data.lessons.map((l) => [l.id, l.number]));
-  const lessons =
-    options.scope === 'important'
-      ? data.lessons.filter((l) => l.important)
-      : data.lessons;
+  const lessons = inScope(data.lessons, options.scope);
 
   const wb = utils.book_new();
 
@@ -124,6 +122,5 @@ export function exportXlsx(
   }));
   utils.book_append_sheet(wb, utils.json_to_sheet(themeRows), 'Themes');
 
-  const suffix = options.scope === 'important' ? '-important' : '';
-  writeFile(wb, `commonplace-${data.year}${suffix}.xlsx`);
+  writeFile(wb, `commonplace-${data.year}${scopeSuffix(options.scope)}.xlsx`);
 }

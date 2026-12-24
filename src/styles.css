@@ -109,6 +109,10 @@
 /* -------- Base -------- */
 *, *::before, *::after { box-sizing: border-box; }
 
+fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+legend { padding: 0; }
+legend.cp-form-label { margin-bottom: 8px; }
+
 html, body, #root {
   margin: 0;
   padding: 0;
