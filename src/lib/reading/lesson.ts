@@ -9,7 +9,7 @@ import type { ISODate } from '../../types/commonplace';
 import { splitSynthesis } from '../fragments';
 import { readDate } from './dates';
 import { readMark } from './marks';
-import { inlineName, isHomely, isOnlyName, nameInFront, nameLine, readCredit, readWho, type Inline } from './names';
+import { inlineName, isHomely, isOfTheCalendar, isOnlyName, nameInFront, nameLine, readCredit, readWho, type Inline } from './names';
 import {
   isArabic,
   isBookSource,
@@ -692,11 +692,14 @@ function nameAlone(quote: Quote, pieces: Piece[], at: number, block: Block, { is
     const colon = /[:：]$/.test(line);
     const name = readCredit(line.replace(/\s*[:：]$/, ''), isKnown).who[0] ?? '';
     const quotation = !!after?.s && opensQuote(after.s) && !quote.above;
-    return quotation && (isKnown?.(name) || (colon && isOnlyName(name))) ? 'above' : null;
+    if (quotation && (isKnown?.(name) || (colon && isOnlyName(name)))) return 'above';
+    return quotation && isOnlyName(name) && !pieces.some((p) => p.name) ? 'perhaps' : null;
   }
   if (SENTENCE_END.test(line) || (after?.s && !opensQuote(after.s) && !after.item)) return null;
   const name = readCredit(line, isKnown).who[0] ?? '';
   if (isKnown?.(name)) return 'below';
+  // "One, two, three" and "Monday" are none.
+  if (/[,،]\s*\p{Ll}/u.test(line) || isOfTheCalendar(name)) return null;
   const text = quote.text.join('\n').trim();
   const quotation = isQuotation(text);
   if (!quotation && !SENTENCE_END.test(text)) return block.habits?.below && isOnlyName(name) ? 'below' : null;

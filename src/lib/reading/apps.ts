@@ -113,6 +113,37 @@ const CITATION = /^([^,.]+),\s*([^.]+)\.\s+(.+?)\s*\(pp?\.\s*[\d–-]+\)\..*Kind
 export const withoutCitation = (s: string) => s.replace(CITATION, '— $2 $1, *$3*');
 
 // ---------------------------------------------------------------
+// Apple Books
+// ---------------------------------------------------------------
+
+const EXCERPT = /^\s*(?:excerpt from|مقتطف من)\s*:?\s*(.*)$/i;
+/** "Kahlil Gibran. “The Prophet.” Apple Books. https://…", as older versions write it. */
+const EXCERPT_LINE = /^(.+?)\.\s*[“"]([^”"]+?)\.?[”"](?:\.?\s*(?:apple books|ibooks)\.?)?\s*(?:https?:\S+)?$/i;
+const PUBLISHERS_WORD = /^\s*(?:https?:\S+|this material may be protected by copyright\.?|قد تكون هذه المواد محمية.*)\s*$/i;
+
+/**
+ * "Excerpt From / The Prophet / Kahlil Gibran" below a highlight says who and
+ * from which book. The address and the publisher's word below it are no lesson.
+ */
+export function readExcerpts(lines: Line[], leave: (...lines: Line[]) => void): Line[] {
+  const out: Line[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = EXCERPT.exec(lines[i].s);
+    const older = m?.[1] ? EXCERPT_LINE.exec(m[1]) : null;
+    const said = m && !m[1] ? lines.slice(i + 1, i + 3).filter((l) => !blank(l) && !PUBLISHERS_WORD.test(l.s)).map((l) => l.s.trim()) : [];
+    if (!older && said.length === 0) {
+      out.push(lines[i]);
+      continue;
+    }
+    const [title, author] = older ? [older[2], older[1]] : said;
+    out.push({ ...lines[i], s: author ? `— ${author}, *${title}*` : `From: ${title}` });
+    if (!older) i += said.length;
+    while (PUBLISHERS_WORD.test(lines[i + 1]?.s ?? '')) leave(lines[++i]);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------
 // Messages
 // ---------------------------------------------------------------
 

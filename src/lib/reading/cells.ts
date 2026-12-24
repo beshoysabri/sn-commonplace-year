@@ -161,7 +161,46 @@ export function findTables(lines: string[], options: ReadOptions): Table[] {
     const rows = rowsFromText(lines.join('\n'));
     if (looksLikeCells(rows)) return [{ rows, from: 0, to: lines.length }];
   }
-  return [...barTables(lines), ...tabTables(lines, options)].sort((a, b) => a.from - b.from);
+  return [...commaTables(lines), ...barTables(lines), ...tabTables(lines, options)].sort((a, b) => a.from - b.from);
+}
+
+/** A sheet saved as text: a first line of names of columns, commas or semicolons between them, and rows with as many. */
+function commaTables(lines: string[]): Table[] {
+  const isTop = (l: string, sign: ',' | ';') => {
+    const names = l.includes(sign) ? fieldsOf(l, sign) : [];
+    return names.length > 1 && isHeader(names) && names.every((c) => /^[\p{L}\p{N} _#-]{1,30}$/u.test(c));
+  };
+  for (const sign of [',', ';'] as const) {
+    const from = lines.findIndex((l) => isTop(l, sign));
+    if (from < 0) continue;
+    const rows: Row[] = [];
+    let to = from;
+    while (lines[to]?.trim()) {
+      // A line break inside quotation marks belongs to its field.
+      let end = to;
+      let text = lines[to];
+      while ((text.match(/"/g) ?? []).length % 2 === 1 && end + 1 < lines.length) text += `\n${lines[++end]}`;
+      const cells = fieldsOf(text, sign);
+      if (rows.length > 0 && cells.length !== rows[0].cells.length) break;
+      rows.push({ cells, lines: [to, end] });
+      to = end + 1;
+    }
+    if (rows.length > 1) return [{ from, to, rows }];
+  }
+  return [];
+}
+
+/** `"Festina lente, always.",Augustus,`: quotation marks hold a field together. */
+function fieldsOf(line: string, sign: ',' | ';'): string[] {
+  const out: string[] = [];
+  const field = new RegExp(`\\s*(?:"((?:[^"]|"")*)"\\s*(?=${sign}|$)|([^${sign}]*))(${sign}|$)`, 'y');
+  while (field.lastIndex <= line.length) {
+    const m = field.exec(line);
+    if (!m) break;
+    out.push((m[1]?.replace(/""/g, '"') ?? m[2]).trim());
+    if (!m[3]) break;
+  }
+  return out;
 }
 
 const BAR_ROW = /^\s*\|(.*)\|\s*$/;
@@ -172,7 +211,10 @@ function barTables(lines: string[]): Table[] {
   const out: Table[] = [];
   for (let i = 0; i < lines.length; i++) {
     // Without bars at its ends, only the line of dashes tells a table from a text.
-    const open = !isBar(lines[i]) && lines[i].includes('|') && BAR_RULE.test(lines[i + 1] ?? '');
+    // and so do several lines with as many bars each.
+    const bars = (s: string | undefined) => (s && !BAR_RULE.test(s) ? s.split(/\s\|\s/).length : 0);
+    const alike = bars(lines[i]) > 1 && bars(lines[i + 1]) === bars(lines[i]) && !isBar(lines[i]);
+    const open = !isBar(lines[i]) && lines[i].includes('|') && (alike || BAR_RULE.test(lines[i + 1] ?? ''));
     if (!open && !isBar(lines[i])) continue;
     let to = i;
     while (to < lines.length && (isBar(lines[to]) || (open && lines[to].includes('|')))) to += 1;

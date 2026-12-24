@@ -309,10 +309,13 @@ export interface InlineOptions {
   dashed?: boolean;
 }
 
+/** Words of the calendar have a capital letter too. */
 const NO_NAMES = new Set(
   ('Monday Tuesday Wednesday Thursday Friday Saturday Sunday January February March April May June July August September October ' +
     'November December Today Tomorrow Yesterday Tonight').split(' '),
 );
+
+export const isOfTheCalendar = (name: string): boolean => NO_NAMES.has(words(name)[0]);
 
 /** A name at the end of the line it belongs to: `“Quote.” Name`, `Quote. -Name`, `Quote – Name`. */
 export function inlineName(line: string, options: InlineOptions = {}): Inline | null {
@@ -367,7 +370,7 @@ function isTail(text: string, tail: string, { isKnown, dashed }: InlineOptions):
   if (!name || SENTENCE_END.test(tail) || opensQuote(tail)) return false;
   if (isKnown?.(name)) return true;
   if (isArabic(name)) return couldBeCredit(tail) && (dashed ? words(tail).length <= 5 : words(text).length >= 3 && isArabicName(name));
-  if (NO_NAMES.has(words(name)[0])) return false;
+  if (isOfTheCalendar(name)) return false;
   return words(text).length >= 3 && (isOnlyName(name) || isVerse(name) || (!!dashed && (isHomely(name) || couldBeCredit(tail) && words(tail).length <= 4)));
 }
 

@@ -26,6 +26,7 @@ describe('what is a guess says so', () => {
     ['one word behind a comma', '“To be, or not to be.” — William Shakespeare, Hamlet', 'Taken as the book: Hamlet'],
     ['one word above a list', 'Patience\n- Say the hard thing early.\n- Reply before lunch.', 'Taken as a theme: Patience'],
     ['words behind the name in a numbered lesson', '26#40\n“Festina lente.”\n— Augustus\n\nI run for every bus.', 'The words below the name are taken as the reflection'],
+    ['a name above a quotation', 'Marcus Aurelius\n“The best revenge is not to be like your enemy.”', 'May be the name: Marcus Aurelius'],
     ['a line that may be the title', '★ ما كل ما يتمنى المرء يدركه\nتجري الرياح بما لا تشتهي السفن', 'May be the title: ما كل ما يتمنى المرء يدركه'],
     ['lines without blank lines between them', 'Say the hard thing early.\nReply before lunch.', 'Divided line by line'],
     ['a printed page', 'I have discovered that all the unhappiness of men arises from\none single fact, that they cannot stay quietly in their own\nchamber.', 'Broken lines were joined'],
@@ -61,6 +62,12 @@ describe('what is a guess says so', () => {
       [['time'], ['Its labels stand between two texts']],
       [['path'], ['Its labels stand between two texts']],
     ]);
+  });
+
+  it('a last line that only begins like a name is part of the text', () => {
+    expect(checks('What do you count?\nOne, two, three')).toEqual([[]]);
+    expect(checks('Write to him every week.\nMonday')).toEqual([[]]);
+    expect(checks('Write to him every week.\nKarim Adel')).toEqual([['May be the name: Karim Adel']]);
   });
 
   it('nothing to say where the marks are plain', () => {

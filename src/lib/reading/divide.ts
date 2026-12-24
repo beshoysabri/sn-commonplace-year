@@ -11,7 +11,7 @@
  * It was worked out on the texts in reading.corpus.json; change it only with
  * them passing.
  */
-import { findClippings, messageDays, readClippings, readMessage, withoutCitation, type Message } from './apps';
+import { findClippings, messageDays, readClippings, readExcerpts, readMessage, withoutCitation, type Message } from './apps';
 import { isEscaped, isTalk, readHead, readTopLabel } from './around';
 import { findTables, readRows, type Table } from './cells';
 import { divideAs } from './chosen';
@@ -125,7 +125,8 @@ interface Piece {
 
 /** Numbers, messages, lines of dashes, and whatever stands between them. */
 function mixed(page: Page, raw: Line[], around: Around) {
-  const { lines, book } = readwise(page, pictureBullets(page, raw.map((l) => ({ ...l, s: withoutCitation(l.s) }))));
+  const cited = readExcerpts(raw, (...lines) => leave(page, ...lines)).map((l) => ({ ...l, s: withoutCitation(l.s) }));
+  const { lines, book } = readwise(page, pictureBullets(page, cited));
   page.habits = habitsOf(lines, page.options);
   page.headed = lines.some((l, i) => !readMark(l.s) && !!readMark(lines[i + 1]?.s ?? '') && !!headingOf(page, l)?.above.some((a) => a.gives.who && !a.check));
   const { pieces, top } = withoutTop(page, cut(page, lines));
