@@ -1,4 +1,5 @@
 import { v4 as uuid } from 'uuid';
+import { readChoices, writeChoices } from './choices';
 import { normalizeBreaks } from './reading/text';
 import type {
   CommonplaceYear,
@@ -850,7 +851,7 @@ export function parseMarkdown(raw: string): CommonplaceYear {
   };
   if (meta.theme) year.theme = meta.theme;
   if (meta.summary) year.summary = meta.summary;
-  if (meta.draft) year.draft = meta.draft;
+  if (meta.draft) year.draft = { ...meta.draft, ...readChoices(sections[0]) };
   if (above) year.draft = { ...year.draft, text: [above, year.draft?.text].filter(Boolean).join('\n\n') };
 
   return year;
@@ -896,6 +897,8 @@ export function serializeMarkdown(data: CommonplaceYear): string {
   out.push(
     `@showNumbersInBookView: ${serializeBool(data.settings.showNumbersInBookView)}`,
   );
+  const choices = data.draft?.text.trim() ? writeChoices(data.draft.choices) : null;
+  if (choices) out.push(choices);
   out.push(`@autoNumber: ${serializeBool(data.settings.autoNumber)}`);
   out.push(`@createdAt: ${data.createdAt}`);
   out.push(`@updatedAt: ${data.updatedAt}`);

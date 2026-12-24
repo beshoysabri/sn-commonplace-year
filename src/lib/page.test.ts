@@ -1,0 +1,273 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import corpus from './reading/reading.corpus.json';
+import { createEmptyYear } from './data';
+import { lessonsToText, lessonToText } from './lesson-text';
+import { bringOnto, choicesOf, followChoices, insertApart, leftAfterAdding, loadedOn, sayAdded, tidyPage, withText } from './page';
+import { applyPlan, makePlan, NO_CHOICES, outcome, sayTally, tally, tickKey, type Choices, type Loaded } from './plan';
+import { lessonOf } from './reading';
+import { demoYear } from '../sample/demo';
+import { randomYear } from '../test/randomYear';
+import { seeded } from '../test/random';
+import type { CommonplaceYear, Draft } from '../types/commonplace';
+
+let y: CommonplaceYear;
+beforeEach(() => {
+  y = demoYear();
+});
+const lesson = (year: CommonplaceYear, number: string) => year.lessons.find((l) => l.number === number)!;
+const bring = (year: CommonplaceYear, ...numbers: string[]): Loaded[] => numbers.map((n) => ({ id: lesson(year, n).id, text: lessonToText(year, lesson(year, n)) }));
+const textOf = (year: CommonplaceYear, ...numbers: string[]) => lessonsToText(year, numbers.map((n) => lesson(year, n).id));
+const choose = (c: Partial<Choices>): Choices => ({ ...NO_CHOICES, ...c });
+const button = (text: string, c = NO_CHOICES, loaded: Loaded[] = []) => sayTally(tally(makePlan(text, y, loaded, c), c));
+
+describe('Tidy', () => {
+  it('keeps the words around the list', () => {
+    const text = 'Notes from the retreat, March. The monk said this list was his father’s.\n\n1. “Festina lente.” — Augustus\n2. Bring an umbrella for someone else.\n\nAsk him about the third one, I could not read my handwriting.';
+    const tidy = tidyPage(text, y, [], NO_CHOICES)!;
+    expect(tidy.text).toBe(
+      '// Notes from the retreat, March. The monk said this list was his father’s.\n\n26#29\n“Festina lente.”\n— Augustus\n\n26#30\nBring an umbrella for someone else.\n\n// Ask him about the third one, I could not read my handwriting.',
+    );
+    expect(button(tidy.text)).toBe('Add 2 lessons');
+    expect(makePlan(tidy.text, y).reading.leftOut.map((l) => l.s)).toEqual(makePlan(text, y).reading.leftOut.map((l) => l.s));
+    // Once more changes nothing.
+    expect(tidyPage(tidy.text, y, [], NO_CHOICES)!.text).toBe(tidy.text);
+  });
+
+  it('keeps the number as it was written, an emptied label, and a date it can’t read', () => {
+    const loaded = bring(y, '26#03', '26#04');
+    const text = textOf(y, '26#03', '26#04').replace('Themes: stillness', 'Themes:').replace(/Reflection: .*/, 'Reflection:').replace('Date: 11 Jan', 'Date: 31 Apr').replace('26#04', '26#40');
+    const { text: tidy } = tidyPage(text, y, loaded, NO_CHOICES)!;
+    expect(tidy).toContain('\nThemes:\n');
+    expect(tidy).toContain('\nReflection:\n');
+    expect(tidy).toContain('\n// “31 Apr” is not a date');
+    expect(tidy).toMatch(/^26#40$/m);
+    const changes = (t: string) => makePlan(t, y, loaded).items.map((i) => [i.number, i.changes, i.notes]);
+    expect(changes(tidy)).toEqual(changes(text));
+  });
+
+  it('keeps the author and the year of a book', () => {
+    const text = 'I went to the woods because I wished to live deliberately. — Henry David Thoreau, On Walden Pond (1854)';
+    const { text: tidy } = tidyPage(text, y, [], NO_CHOICES)!;
+    expect(tidy).toBe('26#29\nI went to the woods because I wished to live deliberately.\n— Henry David Thoreau, On Walden Pond (1854)');
+    expect(applyPlan(y, makePlan(tidy, y)).data.references.at(-1)).toMatchObject({ title: 'On Walden Pond', author: 'Henry David Thoreau', year: 1854 });
+  });
+
+  it('a page that was divided by hand is read by its numbers afterwards', () => {
+    const text = 'Happiness depends upon ourselves\nTurn your wounds into wisdom\nWe are what we repeatedly do';
+    const lines = choose({ split: 'lines' });
+    expect(button(text, lines)).toBe('Add 3 lessons');
+    const tidy = tidyPage(text, y, [], lines)!;
+    expect(tidy.choices.split).toBeUndefined();
+    expect(button(tidy.text, tidy.choices)).toBe('Add 3 lessons');
+  });
+
+  it('what was left out, unticked, taken as new or answered stays so', () => {
+    const text = 'Keep this one for the book.\n\nThis one is private, leave it out.\n\nLeave the last word on the table. Someone hungrier will take it tonight.\nThemes: patience\n\n“One thing.” — Nietzsche';
+    const p = makePlan(text, y);
+    const c = choose({
+      as: { [p.items[1].key]: 'skip', [p.items[2].key]: 'new' },
+      ticks: { [tickKey(p.items[2], 'themes')]: false },
+      names: { [p.names[0].key]: 'Friedrich Nietzsche' },
+    });
+    const tidy = tidyPage(text, y, [], c)!;
+    const q = makePlan(tidy.text, y, [], tidy.choices);
+    expect(q.items.map((i) => outcome(i, tidy.choices))).toEqual(['add', 'none', 'add', 'add']);
+    expect(applyPlan(y, q, tidy.choices).data.lessons.slice(-3).map((l) => [l.number, l.body])).toEqual(applyPlan(y, makePlan(text, y, [], c), c).data.lessons.slice(-3).map((l) => [l.number, l.body]));
+    expect(q.names[0].answer).toBe('same');
+  });
+
+  it('the year at the top of a list stays', () => {
+    const empty = createEmptyYear(2026);
+    const { text } = tidyPage('2017|CODE\n#1\nSay the hard thing early.\n#2\nFeed them first.', empty, [], NO_CHOICES)!;
+    expect(text).toBe('2017|CODE\n\n17#1\nSay the hard thing early.\n\n17#2\nFeed them first.');
+    expect(makePlan(text, empty).yearFrom).toEqual({ year: 2017, theme: 'CODE', taken: true });
+  });
+
+  it('says the same as before for every list people write, or leaves the page alone', () => {
+    const left: string[] = [];
+    for (const { name, text } of corpus) {
+      for (const year of [y, createEmptyYear(2024)]) {
+        const p = makePlan(text, year);
+        const tidy = tidyPage(text, year, [], NO_CHOICES);
+        if (!tidy) {
+          if (p.items.length > 0) left.push(name);
+          continue;
+        }
+        const q = makePlan(tidy.text, year, [], tidy.choices);
+        /** The year as it would be saved, without the ids. */
+        const saved = (plan: typeof p) => {
+          const { data } = applyPlan(year, plan);
+          return [data.year, data.theme, data.lessons.map((l) => lessonOf(data, l.id)), data.references.map((r) => [r.title, r.author, r.year])];
+        };
+        expect(saved(q), name).toEqual(saved(p));
+        expect(q.reading.leftOut.map((l) => l.s.trim()), name).toEqual(p.reading.leftOut.map((l) => l.s.trim()));
+      }
+    }
+    expect(left).toEqual([]);
+  });
+
+  it('a random year on the page is already tidy', () => {
+    for (let seed = 1; seed <= 60; seed++) {
+      const year = randomYear(seeded(seed));
+      const text = lessonsToText(year);
+      const loaded = year.lessons.map((l) => ({ id: l.id, text: lessonToText(year, l) }));
+      const tidy = tidyPage(text, year, loaded, NO_CHOICES);
+      if (tidy) expect(applyPlan(year, makePlan(tidy.text, year, loaded)).data, `seed ${seed}`).toBe(year);
+    }
+  });
+});
+
+describe('choices stay with their lesson', () => {
+  const list = 'Keep this one for the book.\n\nThis one is private, leave it out.\n\nAnd keep this one as well.';
+  const draftOf = (text: string, c: (p: ReturnType<typeof makePlan>) => Partial<Choices>): Draft => ({ text, choices: choose(c(makePlan(text, y))) });
+  const says = (d: Draft) => sayTally(tally(makePlan(d.text, y, [], choicesOf(d)), choicesOf(d)));
+
+  it('when a word of it is corrected, letter by letter', () => {
+    let d = draftOf(list, (p) => ({ as: { [p.items[1].key]: 'skip' } }));
+    expect(says(d)).toBe('Add 2 lessons');
+    for (const text of ['This one is v private', 'This one is ver private', 'This one is very private']) {
+      d = withText(d, list.replace('This one is private', text), y);
+      expect(says(d), text).toBe('Add 2 lessons');
+    }
+    // Something else is written above it and below it.
+    d = withText(d, `First of all, this.\n\n${d.text}\n\nAnd last of all, that.`, y);
+    expect(says(d)).toBe('Add 4 lessons');
+  });
+
+  it('when it is divided, with the larger part', () => {
+    const d = withText(draftOf(list, (p) => ({ as: { [p.items[1].key]: 'skip' } })), list.replace('private, leave', 'private.\n\nLeave'), y);
+    expect(says(d)).toBe('Add 3 lessons');
+  });
+
+  it('ticks and number too', () => {
+    const text = '26#23\nAnswer the message you have been avoiding before you open a new one.\n— Seneca\nThemes: work';
+    let d = draftOf(text, (p) => ({ ticks: { [tickKey(p.items[0], 'who')]: false } }));
+    d = withText(d, text.replace('before you open', 'before opening'), y);
+    const p = makePlan(d.text, y, [], choicesOf(d));
+    expect(p.items[0].changes.map((c) => [c.field, choicesOf(d).ticks[tickKey(p.items[0], c.field)] ?? c.on])).toEqual([['body', true], ['who', false], ['themes', true]]);
+  });
+
+  it('a division chosen for one list is not kept for the next', () => {
+    const d: Draft = { text: 'One line\nAnother line', choices: choose({ split: 'lines' }) };
+    expect(choicesOf(withText(d, 'One line\nAnother line here', y)).split).toBe('lines');
+    const next = withText(d, '26#29\nSomething with a number.\n— Seneca', y);
+    expect(choicesOf(next).split).toBeUndefined();
+    expect(says(next)).toBe('Add 1 lesson');
+  });
+
+  it('a whole page pasted over the old one keeps what was decided about the lessons that are on both', () => {
+    const d = draftOf(list, (p) => ({ as: { [p.items[1].key]: 'skip' } }));
+    expect(says(withText(d, 'Something new on top!\n\nThis one is private, leave it out.\n\nAnd a new end?', y))).toBe('Add 2 lessons');
+  });
+
+  it('follows nothing that isn’t there', () => {
+    const c = choose({ as: { a: 'skip' } });
+    expect(followChoices(c, [{ key: 'a', text: 'One' }], [])).toBe(c);
+    expect(followChoices(NO_CHOICES, [], [{ key: 'b', text: 'Two' }])).toBe(NO_CHOICES);
+  });
+});
+
+describe('after adding', () => {
+  it('a lesson that was left out stays with what stood above it', () => {
+    const text = 'From: Walden\nWho: Henry David Thoreau\nThemes: simplicity\n\nThings do not change; we change.\n\nTo affect the quality of the day, that is the highest of arts.';
+    const p = makePlan(text, y);
+    const c = choose({ as: { [p.items[1].key]: 'skip' } });
+    const plan = makePlan(text, y, [], c);
+    const draft = leftAfterAdding({ text }, plan, c, y);
+    expect(draft).toEqual({ text: '#\nTo affect the quality of the day, that is the highest of arts.\n— Henry David Thoreau\nThemes: simplicity\nFrom: Walden' });
+    expect(sayAdded(applyPlan(y, plan, c), plan, c)).toBe('1 lesson added. 1 lesson left on the page.');
+    expect(makePlan(draft!.text, y).items[0].read).toMatchObject({ who: ['Henry David Thoreau'], themes: ['simplicity'], from: [{ title: 'Walden' }] });
+  });
+
+  it('nothing else stays, and what belonged to no lesson is named', () => {
+    const text = 'Sure! Here are two quotes on patience:\n\n1. **Seneca**: "While we are postponing, life speeds by."\n2. **Epictetus**: "No great thing is created suddenly."\n\nWould you like more in the same spirit?';
+    const plan = makePlan(text, y);
+    expect(leftAfterAdding({ text }, plan, NO_CHOICES, y)).toBeNull();
+    expect(sayAdded(applyPlan(y, plan), plan, NO_CHOICES)).toBe('2 lessons added. 2 lines that belonged to no lesson are gone.');
+  });
+
+  it('a lesson of the book that was left out is still one that was brought in', () => {
+    const then = new Map<string, string>();
+    const { draft } = bringOnto(null, y, [lesson(y, '26#04'), lesson(y, '26#23')], then);
+    const text = draft.text.replace('the message', 'the letter').replace('26#04', '26#04 ★');
+    const p = makePlan(text, y, loadedOn(draft, y, then));
+    const c = choose({ as: { [p.items[1].key]: 'skip' } });
+    const left = leftAfterAdding({ ...draft, text }, makePlan(text, y, loadedOn(draft, y, then), c), c, y)!;
+    expect(left.loaded).toEqual(['26#23']);
+    expect(left.text).toMatch(/^26#23\nAnswer the letter/);
+  });
+});
+
+describe('Edit as text', () => {
+  const then = new Map<string, string>();
+  beforeEach(() => then.clear());
+
+  it('puts lessons below what is there, each once', () => {
+    const one = bringOnto({ text: 'Half a thought' }, y, [lesson(y, '26#04')], then);
+    expect(one.draft.text).toBe(`Half a thought\n\n${textOf(y, '26#04')}`);
+    expect([one.put, one.line]).toEqual([1, 2]);
+    const two = bringOnto(one.draft, y, [lesson(y, '26#04'), lesson(y, '26#06')], then);
+    expect(two.draft.text).toBe(`Half a thought\n\n${textOf(y, '26#04')}\n\n${textOf(y, '26#06')}`);
+    expect(two.draft.loaded).toEqual(['26#04', '26#06']);
+    expect(two.put).toBe(1);
+  });
+
+  it('brings back a lesson that was taken off the page', () => {
+    const { draft } = bringOnto(null, y, [lesson(y, '26#04'), lesson(y, '26#06')], then);
+    const off = { ...draft, text: draft.text.split('\n\n')[0] };
+    const again = bringOnto(off, y, [lesson(y, '26#06')], then);
+    expect(again.draft.text).toBe(draft.text);
+    expect(makePlan(again.draft.text, y, loadedOn(again.draft, y, then)).gone).toEqual([]);
+  });
+
+  it('brings an old copy he did not touch up to date, and leaves one he wrote in', () => {
+    const { draft } = bringOnto(null, y, [lesson(y, '26#22'), lesson(y, '26#23'), lesson(y, '26#24')], then);
+    const now = { ...y, lessons: y.lessons.map((l) => (l.number === '26#23' ? { ...l, body: `${l.body} Kindly.` } : l)) };
+    const again = bringOnto(draft, now, [lesson(now, '26#23')], then);
+    expect(again.draft.text).toBe(textOf(now, '26#22', '26#23', '26#24'));
+    expect(again.put).toBe(1);
+    const p = makePlan(again.draft.text, now, loadedOn(again.draft, now, then));
+    expect(p.items.every((i) => i.kind === 'same')).toBe(true);
+
+    then.clear();
+    const mine = bringOnto(null, y, [lesson(y, '26#23')], then).draft;
+    const wrote = { ...mine, text: mine.text.replace('the message', 'the letter') };
+    const kept = bringOnto(wrote, now, [lesson(now, '26#23')], then);
+    expect(kept.draft.text).toBe(wrote.text);
+    expect(kept.put).toBe(0);
+    expect(makePlan(kept.draft.text, now, loadedOn(kept.draft, now, then)).items[0].changes).toMatchObject([{ field: 'body', on: false, why: 'The book has changed since' }]);
+  });
+
+  it('knows a lesson that got another number in the Table', () => {
+    const { draft } = bringOnto(null, y, [lesson(y, '26#28')], then);
+    const now = { ...y, lessons: y.lessons.map((l) => (l.number === '26#28' ? { ...l, number: '26#40' } : l)) };
+    const loaded = loadedOn(draft, now, then);
+    expect(loaded.map((l) => l.id)).toEqual([lesson(now, '26#40').id]);
+    expect(makePlan(draft.text, now, loaded)).toMatchObject({ gone: [], items: [{ kind: 'same' }] });
+  });
+
+  it('after the note was opened again, says when a lesson has moved on', () => {
+    const { draft } = bringOnto(null, y, [lesson(y, '26#23')], then);
+    const later = new Date(Date.now() + 60_000).toISOString();
+    const now = { ...y, lessons: y.lessons.map((l) => (l.number === '26#23' ? { ...l, body: `${l.body} Kindly.`, updatedAt: later } : l)) };
+    expect(loadedOn(draft, now, new Map())).toMatchObject([{ movedOn: true }]);
+    expect(makePlan(draft.text, now, loadedOn(draft, now, new Map())).items[0].changes).toMatchObject([{ on: false, why: 'Changed on another device since' }]);
+  });
+});
+
+describe('cells put in at the caret', () => {
+  it.each([
+    ['at the end of a line', 'One.|', 'One.\n\nX|'],
+    ['on the line below', 'One.\n|', 'One.\n\nX|'],
+    ['after a blank line', 'One.\n\n|', 'One.\n\nX|'],
+    ['between two lessons', 'One.\n\n|Two.', 'One.\n\nX|\n\nTwo.'],
+    ['in front of one', '|Two.', 'X|\n\nTwo.'],
+    ['on a blank line between', 'One.\n|\nTwo.', 'One.\n\nX|\n\nTwo.'],
+    ['on an empty page', '|', 'X|'],
+  ])('%s', (_, before, after) => {
+    const at = before.indexOf('|');
+    const text = before.replace('|', '');
+    const r = insertApart(text, at, at, 'X');
+    expect(`${r.text.slice(0, r.caret)}|${r.text.slice(r.caret)}`).toBe(after);
+  });
+});

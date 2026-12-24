@@ -7,14 +7,16 @@
  * 1. The same words are the same lesson. Capitals, commas, accents and the
  *    quotation marks around them don't count.
  * 2. With the same number it is the same lesson when the two are alike: at
- *    least half of the words that carry the meaning stand in both, in the same
- *    order (small words such as the, is, who, في, من never count), or one text
- *    holds the other, as a quote that was finished or cut does.
+ *    least half of the words that carry the meaning, and two of them or more,
+ *    stand in both in the same order (small words such as the, is, who, في, من
+ *    never count), or one text holds the other, as a quote that was finished
+ *    or cut does.
  * 3. Without the number only a correction counts: a word misspelt or written
  *    apart, a small word exchanged, words added or cut at an end. A word of
  *    meaning in the place of another one ("your son" for "your wife"), or a
- *    "not" that comes or goes, makes another sentence. So does a number of its
- *    own that the book doesn't have yet, unless the words are the same.
+ *    "not" that comes or goes, makes another sentence. One quote out of a
+ *    lesson that holds two is not that lesson. Neither is a near copy that has
+ *    a number of its own which the book doesn't have yet.
  * 4. Numbers are believed as long as they fit. When more numbers of the page
  *    stand for other lessons of the book than for their own, it is another
  *    list that starts again at 1, and a number proves nothing.
@@ -230,6 +232,19 @@ function wording(x: Sentence, y: Sentence): number {
     row = next;
   }
   return row[b.length] / a.length;
+}
+
+/** Whether nothing was done to a text but taking words of meaning out of it. */
+export function onlyCuts(before: string, after: string): boolean {
+  const x = sentence(before);
+  const y = sentence(after);
+  let i = 0;
+  for (const w of y.words) {
+    while (i < x.words.length && x.words[i] !== w) i += 1;
+    if (i === x.words.length) return false;
+    i += 1;
+  }
+  return y.weight < x.weight;
 }
 
 interface Alignment {

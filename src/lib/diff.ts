@@ -59,6 +59,14 @@ export function diffWords(before: string, after: string): Piece[] {
   return groupSpaces(out);
 }
 
+/** The same for a list of names: a name is there or it isn't. */
+export function diffItems(before: string, after: string, sign: ', ' | '; '): Piece[] {
+  const a = before.split(sign).filter(Boolean);
+  const b = after.split(sign).filter(Boolean);
+  const all: Piece[] = [...a.filter((x) => !b.includes(x)).map((text) => ({ kind: 'out' as const, text })), ...b.map((text) => ({ kind: a.includes(text) ? ('same' as const) : ('in' as const), text }))];
+  return all.flatMap((p, i) => (i === 0 ? [p] : [{ kind: 'same' as const, text: all[i - 1].kind === 'out' ? ' ' : sign }, p]));
+}
+
 /** A lone space between two changed words would tear the change apart. */
 function groupSpaces(pieces: Piece[]): Piece[] {
   const out: Piece[] = [];

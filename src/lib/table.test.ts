@@ -123,7 +123,8 @@ describe('to a spreadsheet and back', () => {
     body.find((r) => r[0] === '23#3')![themes] = '';
     const plan = makePlan(cellsToText([head, ...body], y)!, y);
     expect(plan.items.filter((i) => i.kind === 'changed').map((i) => [i.number, i.changes.map((c) => [c.field, c.after, c.on])])).toEqual([
-      ['23#4', [['who', 'Alan W. Watts', true]]],
+      // Probably Alan Watts, whom the year knows: asked about, not taken for somebody new.
+      ['23#4', [['who', 'Alan W. Watts', false]]],
       ['23#3', [['themes', '', true]]],
     ]);
   });

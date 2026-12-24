@@ -3,7 +3,7 @@
  * and clearing a block does to the lessons behind it.
  */
 import { splitSynthesis } from './fragments';
-import { joinItems, writeDate, writeLesson, writeWho } from './lesson-text';
+import { joinItems, lostWords, writeAside, writeDate, writeLesson, writeWho } from './lesson-text';
 import { numberKey } from './numbering';
 import { ensureNamed, insertByNumber, tidyNames, updateLessons, withBody, withField, withSlots } from './ops';
 import { createNewLesson } from './data';
@@ -315,7 +315,8 @@ export function cellsToText(rows: string[][], data: CommonplaceYear): string | n
             (f) => l.emptied.includes(f) && cellText(data, lesson, f === 'original' ? 'original' : f),
           )
         : [];
-      return [writeLesson(l, data.year), ...emptied.map((f) => `${LABEL[f]}:`)].join('\n');
+      // What could not be read is said on the page, under its lesson.
+      return [writeLesson(l, data.year), ...emptied.map((f) => `${LABEL[f]}:`), ...lostWords(l).map(writeAside)].join('\n');
     })
     .join('\n\n');
 }

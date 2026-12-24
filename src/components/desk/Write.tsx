@@ -1,105 +1,85 @@
-import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { diffWords } from '../../lib/diff';
-import { NARROW, useDismiss, useMedia } from '../../lib/hooks';
-import { CloseIcon, InfoIcon, UndoIcon } from '../../lib/icons';
-import { lessonToText, writeLesson } from '../../lib/lesson-text';
-import { applyPlan, isTicked, makePlan, nameKey, NO_CHOICES, outcome, sayApplied, sayTally, tally, tickKey, type Applied, type Change, type Choices, type Loaded, type NewName, type Plan, type PlanItem } from '../../lib/plan';
-import { entityName } from '../../lib/ops';
-import { rowsFromHtml, rowsFromText, looksLikeCells } from '../../lib/reading/cells';
+import { useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { NARROW, useMedia } from '../../lib/hooks';
+import { CloseIcon, UndoIcon } from '../../lib/icons';
+import { broughtTexts, changePage, choicesOf, insertApart, isPageStep, leftAfterAdding, loadedOn, PAGE_STEPS, sayAdded, stepsOnPage, tidyPage, withText } from '../../lib/page';
+import { applyPlan, lessonsOnPage, makePlan, plural, sayApplied, sayChecks, sayTally, tally, toCheck, type Applied, type Check, type Choices } from '../../lib/plan';
+import { looksLikeCells, rowsFromHtml, rowsFromText } from '../../lib/reading/cells';
 import { normalizeBreaks } from '../../lib/reading/text';
-import type { Split } from '../../lib/reading';
 import type { YearStore } from '../../lib/store';
 import { cellsToText } from '../../lib/table';
-import { numberKey } from '../../lib/numbering';
-import type { CommonplaceYear, Draft, UUID } from '../../types/commonplace';
-import { LessonBookEntry } from '../LessonBookEntry';
+import type { CommonplaceYear, Draft } from '../../types/commonplace';
+import { Understood } from './Understood';
 
 interface WriteProps {
   store: YearStore;
   data: CommonplaceYear;
   draft: Draft | null;
   locked: boolean;
-  canUndo: string | null;
-  /** How the brought-in lessons looked when they were put on the page. */
-  asLoaded: Map<UUID, string>;
+  /** The line of the page to begin at: the first lesson that was just brought in. */
+  startAt?: number;
   onDone: (applied: Applied) => void;
   onClose: () => void;
 }
 
-const SPLITS: Array<{ id: Split; label: string }> = [
-  { id: 'numbers', label: 'one for each number' },
-  { id: 'list', label: 'one for each item of the list' },
-  { id: 'bullets', label: 'one for each bullet' },
-  { id: 'rules', label: 'one between dividing lines' },
-  { id: 'paragraphs', label: 'one for each paragraph' },
-  { id: 'lines', label: 'one for each line' },
-  { id: 'one', label: 'all one lesson' },
-];
-const SPLIT_WORDS: Record<Split, string> = {
-  ...(Object.fromEntries(SPLITS.map((s) => [s.id, s.label])) as Record<Split, string>),
-  cells: 'one for each row',
-  app: 'one for each entry',
-  one: 'all one lesson',
-};
-const lessonsWord = (n: number) => `${n} lesson${n === 1 ? '' : 's'}`;
-
 /**
  * One page for writing, pasting and editing lessons as text, and beside it
  * what it means for the year. The page is kept in the note until its lessons
- * are in the book.
+ * are in the book, and so is what was decided about them.
  */
-export function Write({ store, data, draft, locked, canUndo, asLoaded, onDone, onClose }: WriteProps) {
+export function Write({ store, data, draft, locked, startAt, onDone, onClose }: WriteProps) {
   const narrow = useMedia(NARROW);
   const page = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState(draft?.text ?? '');
   const [pushed, setPushed] = useState(draft?.text ?? '');
-  const [choices, setChoices] = useState<Choices>(NO_CHOICES);
+  /** The page as a step, Undo or another device left it: what he typed since is the browser's to undo. */
+  const [set, setSet] = useState(draft?.text ?? '');
   const [side, setSide] = useState<'page' | 'read'>('page');
-  const [line, setLine] = useState(0);
+  const [line, setLine] = useState(startAt ?? 0);
+  const [looking, setLooking] = useState<{ check: Check; turn: number } | null>(null);
 
   // Undo, or another device, changed the page.
   const kept = draft?.text ?? '';
   if (kept !== pushed && !(kept === '' && !text.trim())) {
     setPushed(kept);
     setText(kept);
+    setSet(kept);
   }
 
   const type = (value: string) => {
     const clean = normalizeBreaks(value);
     setText(clean);
     setPushed(clean.trim() ? clean : '');
-    store.setDraft({ ...draft, text: clean });
-    if (!clean.trim()) setChoices(NO_CHOICES);
+    // "Page tidied. Undo" speaks of the page as it was before he went on writing.
+    const { toast, undo } = store.getSnapshot();
+    if (toast && isPageStep(undo) && undo !== PAGE_STEPS.clear) store.dismissToast(toast.id);
+    store.setDraft(withText(store.getSnapshot().draft, clean, data));
+  };
+
+  const choices = choicesOf(draft);
+  const choose = (patch: Partial<Choices>) => {
+    const now = store.getSnapshot().draft;
+    if (now) store.setDraft({ ...now, choices: { ...choicesOf(now), ...patch } });
   };
 
   const broughtIn = draft?.loaded;
   const since = draft?.since;
-  const loaded = useMemo<Loaded[]>(() => {
-    const byNumber = new Map(data.lessons.map((l) => [numberKey(l.number), l]));
-    return (broughtIn ?? []).flatMap((n) => {
-      const l = byNumber.get(numberKey(n));
-      if (!l) return [];
-      const then = asLoaded.get(l.id);
-      return [{ id: l.id, text: then ?? lessonToText(data, l), ...(!then && since && l.updatedAt > since ? { movedOn: true } : {}) }];
-    });
-  }, [data, broughtIn, since, asLoaded]);
+  const loaded = useMemo(() => loadedOn(broughtIn ? { text: '', loaded: broughtIn, ...(since ? { since } : {}) } : null, data, broughtTexts(store)), [store, data, broughtIn, since]);
 
+  // The reading may come a moment behind the typing, and what was decided comes with it.
   const calm = useDeferredValue(text);
-  const plan = useMemo(() => makePlan(calm, data, loaded, choices), [calm, data, loaded, choices]);
-  const counts = tally(plan, choices);
+  const calmChoices = useDeferredValue(choices);
+  const settled = calm === text ? choices : calmChoices;
+  const plan = useMemo(() => makePlan(calm, data, loaded, settled), [calm, data, loaded, settled]);
+  const counts = tally(plan, settled);
   const total = counts.add + counts.change + counts.remove;
-
-  const choose = (patch: Partial<Choices>) => setChoices((c) => ({ ...c, ...patch }));
+  const checks = toCheck(plan, settled);
 
   const apply = () => {
     const now = makePlan(text, data, loaded, choices);
     const applied = applyPlan(data, now, choices);
     if (applied.data === data) return;
-    const rest = leftOnPage(now, choices, text);
-    const next: Draft | null = rest ? { text: rest } : null;
-    const said = sayApplied(applied);
-    if (!store.change(said, applied.data, { toast: `${said}.`, draft: next })) return;
-    setChoices(NO_CHOICES);
+    const next = leftAfterAdding(draft, now, choices, data);
+    if (!store.change(sayApplied(applied), applied.data, { toast: sayAdded(applied, now, choices), draft: next })) return;
     setSide('page');
     onDone(applied);
   };
@@ -108,87 +88,140 @@ export function Write({ store, data, draft, locked, canUndo, asLoaded, onDone, o
   // The page
   // ---------------------------------------------------------------
 
-  const insert = (piece: string) => {
-    const el = page.current;
-    if (!el) {
-      type(text.trim() ? `${text.trimEnd()}\n\n${piece}` : piece);
-      return;
-    }
-    const before = el.value.slice(0, el.selectionStart);
-    const after = el.value.slice(el.selectionEnd);
-    type(before + piece + after);
-    const at = before.length + piece.length;
-    requestAnimationFrame(() => el.setSelectionRange(at, at));
+  const clear = () => changePage(store, 'clear', null, 'Page cleared.');
+
+  const tidy = () => {
+    const done = tidyPage(text, data, loaded, choices);
+    if (!done) store.toast('The page stays as it is. Written anew, it would be read differently.');
+    else if (done.text !== text) changePage(store, 'tidy', { ...draft, text: done.text, choices: done.choices }, 'Page tidied.');
   };
 
-  const onPaste = (e: React.ClipboardEvent) => {
+  const onPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const el = e.currentTarget;
     const plain = e.clipboardData.getData('text/plain');
-    const table = rowsFromHtml(e.clipboardData.getData('text/html'));
-    const rows = table ?? (plain.includes('\t') ? rowsFromText(plain) : null)?.map((r) => ('cells' in r ? r.cells : r)) ?? null;
+    const html = e.clipboardData.getData('text/html');
+    const rows = rowsFromHtml(html) ?? (plain.includes('\t') ? rowsFromText(plain).map((r) => r.cells) : null);
     if (rows && looksLikeCells(rows.map((cells, i) => ({ cells, lines: [i, i] })))) {
-      const readable = cellsToText(rows, data);
+      const readable = cellsToText(withHeader(rows, html), data);
       if (readable) {
         e.preventDefault();
-        insert(readable);
+        const put = insertApart(text, el.selectionStart, el.selectionEnd, readable);
+        changePage(store, 'cells', withText(draft, put.text, data), 'The cells are on the page, as text.');
+        requestAnimationFrame(() => page.current?.setSelectionRange(put.caret, put.caret));
       }
     }
+    // After a list is pasted on a phone, what matters is what became of it.
     if (narrow) {
-      // After a list is pasted on a phone, what matters is what became of it.
       setTimeout(() => {
-        const value = page.current?.value ?? '';
-        if (makePlan(value, data, loaded, NO_CHOICES).items.length > 1) {
-          page.current?.blur();
-          setSide('read');
-        }
+        const now = store.getSnapshot().draft;
+        if (now && lessonsOnPage(now.text, data, choicesOf(now)).length > 1) lookAt('read');
       }, 60);
     }
   };
 
+  const lookAt = (next: 'page' | 'read') => {
+    if (next === 'read') page.current?.blur();
+    setSide(next);
+  };
+
+  const show = (from: number, focus: boolean) => {
+    const el = page.current;
+    if (!el) return;
+    const at = from > 0 ? el.value.split('\n').slice(0, from).join('\n').length + 1 : 0;
+    const end = el.value.indexOf('\n', at);
+    if (focus) {
+      el.focus({ preventScroll: true });
+      el.setSelectionRange(at, end < 0 ? el.value.length : end);
+    }
+    el.scrollTop = Math.max(0, topOf(el, at) - el.clientHeight / 4);
+    setLine(from);
+  };
   const goTo = (from: number) => {
-    const show = () => {
-      const el = page.current;
-      if (!el) return;
-      const at = text.split('\n').slice(0, from).join('\n').length + (from > 0 ? 1 : 0);
-      const end = text.indexOf('\n', at);
-      el.focus();
-      el.setSelectionRange(at, end < 0 ? text.length : end);
-      // A text area has no way to say where a line is: its share of the height is close enough.
-      el.scrollTop = Math.max(0, (from / Math.max(1, text.split('\n').length)) * el.scrollHeight - el.clientHeight / 3);
-      setLine(from);
-    };
     if (narrow && side === 'read') {
       setSide('page');
-      requestAnimationFrame(show);
-    } else show();
+      requestAnimationFrame(() => show(from, true));
+    } else show(from, true);
   };
 
   useLayoutEffect(() => {
     if (!narrow) page.current?.focus({ preventScroll: true });
+    if (startAt) show(startAt, false);
+    // Only when the page comes up: later he is where he put himself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [narrow]);
 
-  const blank = !text.trim();
-  const tidy = () => type(plan.items.map((i) => writeLesson({ ...i.read, number: i.number }, plan.year)).join('\n\n'));
+  const nextCheck = () => {
+    const at = looking ? checks.findIndex((c) => c.item === looking.check.item && c.name === looking.check.name) : -1;
+    const check = checks[(at + 1) % checks.length];
+    if (check) setLooking({ check, turn: (looking?.turn ?? 0) + 1 });
+  };
 
-  const foot = (
-    <div className="cp-write-foot">
-      {narrow ? (
-        !blank && (
-          <button type="button" className="cp-link" onClick={() => setSide(side === 'page' ? 'read' : 'page')}>
-            {side === 'page' ? lessonsWord(plan.items.length) : 'Back to the page'}
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    const key = e.key.toLowerCase();
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      // On a phone nothing goes in before it was seen.
+      if (narrow) lookAt('read');
+      else apply();
+      return;
+    }
+    // What he typed, the field itself takes back. Before that come the steps.
+    if (text !== set || (key !== 'z' && key !== 'y')) return;
+    const { undo, redo } = store.getSnapshot();
+    const forward = key === 'y' || e.shiftKey;
+    if (!isPageStep(forward ? redo : undo)) return;
+    e.preventDefault();
+    if (forward) store.redo();
+    else store.undo();
+  };
+
+  const blank = !text.trim();
+  const undoable = stepsOnPage(store, store.getSnapshot()).undo;
+  const takeBack = !blank || isPageStep(undoable) ? undoable : null;
+
+  const add = (
+    <button type="button" className="cp-btn cp-btn-primary" disabled={total === 0 || locked} onClick={apply}>
+      {sayTally(counts)}
+    </button>
+  );
+  const foot = narrow ? (
+    side === 'page' ? (
+      <div className="cp-write-foot">
+        <span className="cp-spacer" />
+        <button type="button" className="cp-btn cp-btn-primary" disabled={blank} onClick={() => lookAt('read')}>
+          {plan.items.length > 0 ? `Check ${plural(plan.items.length, 'lesson')}` : 'Check the page'}
+        </button>
+      </div>
+    ) : (
+      <div className="cp-write-foot">
+        <button type="button" className="cp-link" onClick={() => lookAt('page')}>
+          Back<span className="cp-write-long"> to the page</span>
+        </button>
+        <span className="cp-spacer" />
+        {checks.length > 0 && (
+          <button type="button" className="cp-link cp-read-check" onClick={nextCheck}>
+            {checks.length} to check
           </button>
-        )
-      ) : (
-        <span className="cp-write-note">{locked ? 'This note is locked.' : blank ? '' : 'Not in the book yet. The page is kept until you add it.'}</span>
-      )}
+        )}
+        {add}
+      </div>
+    )
+  ) : (
+    <div className="cp-write-foot">
+      <span className="cp-write-note">{locked ? 'This note is locked.' : blank ? '' : 'Not in the book yet. The page is kept until you add it.'}</span>
       <span className="cp-spacer" />
-      {!blank && !narrow && (
-        <button type="button" className="cp-link" onClick={() => type('')}>
+      {!blank && (
+        <button type="button" className="cp-link" onClick={clear}>
           Clear the page
         </button>
       )}
-      <button type="button" className="cp-btn cp-btn-primary" disabled={total === 0 || locked} onClick={apply}>
-        {sayTally(counts)}
-      </button>
+      {checks.length > 0 && (
+        <button type="button" className="cp-link cp-read-check" onClick={nextCheck}>
+          {sayChecks(checks)}
+        </button>
+      )}
+      {add}
     </div>
   );
 
@@ -206,19 +239,14 @@ export function Write({ store, data, draft, locked, canUndo, asLoaded, onDone, o
         onChange={(e) => type(e.target.value)}
         onPaste={onPaste}
         onSelect={(e) => setLine(e.currentTarget.value.slice(0, e.currentTarget.selectionStart).split('\n').length - 1)}
-        onKeyDown={(e) => {
-          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-            e.preventDefault();
-            apply();
-          }
-        }}
+        onKeyDown={onKeyDown}
       />
     </div>
   );
 
   const understood = (
     <div className="cp-write-read">
-      {!blank && <Understood data={data} plan={plan} choices={choices} line={line} onChoose={choose} onGoTo={goTo} onTidy={tidy} />}
+      {!blank && <Understood data={data} plan={plan} choices={settled} checks={checks} looking={looking} line={line} onChoose={choose} onGoTo={goTo} onTidy={tidy} onCheck={nextCheck} />}
       {blank && !narrow && <Examples onTry={type} />}
     </div>
   );
@@ -233,12 +261,12 @@ export function Write({ store, data, draft, locked, canUndo, asLoaded, onDone, o
           <span className="cp-write-title">{side === 'page' ? 'Write' : 'Check'}</span>
           <span className="cp-spacer" />
           {!blank && side === 'page' && (
-            <button type="button" className="cp-link" onClick={() => type('')}>
+            <button type="button" className="cp-link" onClick={clear}>
               Clear
             </button>
           )}
-          {canUndo && (
-            <button type="button" className="cp-icon-btn" onClick={() => store.undo()} aria-label={`Undo: ${canUndo}`}>
+          {takeBack && (
+            <button type="button" className="cp-icon-btn" onClick={() => store.undo()} aria-label={`Undo: ${takeBack}`}>
               <UndoIcon size={16} />
             </button>
           )}
@@ -266,12 +294,27 @@ export function Write({ store, data, draft, locked, canUndo, asLoaded, onDone, o
   );
 }
 
-/** What stays on the page: lessons he left out, and lines that became none. */
-function leftOnPage(plan: Plan, choices: Choices, text: string): string {
-  const lines = text.split('\n');
-  const skipped = plan.items.filter((i) => choices.as[i.key] === 'skip').map((i) => lines.slice(i.read.lines[0], i.read.lines[1] + 1).join('\n'));
-  const left = plan.reading.leftOut.map((l) => l.s.trim());
-  return [...left, ...skipped].filter(Boolean).join('\n\n');
+/** Cells copied from our own Table say what their columns are. */
+function withHeader(rows: string[][], html: string): string[][] {
+  const columns = /<table[^>]*\bdata-commonplace-columns="([^"]*)"/i.exec(html)?.[1].split(',');
+  if (!columns || rows[0]?.every((c, i) => c.trim().toLowerCase() === columns[i])) return rows;
+  return [columns, ...rows];
+}
+
+/** How far down a place in the page stands, measured in a copy of the field: the field itself can't say it. */
+function topOf(el: HTMLTextAreaElement, at: number): number {
+  const style = getComputedStyle(el);
+  const copy = document.createElement('div');
+  for (const p of ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'padding', 'tabSize', 'direction'] as const) copy.style[p] = style[p];
+  Object.assign(copy.style, { position: 'absolute', visibility: 'hidden', boxSizing: 'border-box', width: `${el.clientWidth}px`, whiteSpace: 'pre-wrap', overflowWrap: 'break-word', unicodeBidi: 'plaintext' });
+  copy.textContent = el.value.slice(0, at);
+  const mark = document.createElement('span');
+  mark.textContent = el.value.slice(at).split('\n', 1)[0] || ' ';
+  copy.append(mark);
+  el.parentElement!.append(copy);
+  const top = mark.offsetTop;
+  copy.remove();
+  return top;
 }
 
 const EXAMPLES: Array<{ label: string; text: string }> = [
@@ -299,270 +342,5 @@ function Examples({ onTry }: { onTry: (text: string) => void }) {
         </button>
       ))}
     </div>
-  );
-}
-
-// ---------------------------------------------------------------
-// What was understood
-// ---------------------------------------------------------------
-
-interface UnderstoodProps {
-  data: CommonplaceYear;
-  plan: Plan;
-  choices: Choices;
-  /** The line the caret is on. */
-  line: number;
-  onChoose: (patch: Partial<Choices>) => void;
-  onGoTo: (line: number) => void;
-  onTidy: () => void;
-}
-
-function Understood({ data, plan, choices, line, onChoose, onGoTo, onTidy }: UnderstoodProps) {
-  const [menu, setMenu] = useState(false);
-  const [showGone, setShowGone] = useState(false);
-  const preview = useMemo(() => applyPlan(data, plan, { ...choices, remove: [] }).data, [data, plan, choices]);
-  const changed = plan.items.filter((i) => i.kind === 'changed');
-  const fresh = plan.items.filter((i) => i.kind === 'new');
-  const same = plan.items.filter((i) => i.kind === 'same');
-  const toCheck = [...changed, ...fresh].filter((i) => i.notes.length > 0);
-  const list = useRef<HTMLDivElement>(null);
-  const [checking, setChecking] = useState(-1);
-
-  // The card of the lesson he is typing comes into view.
-  const current = plan.items.find((i) => line >= i.read.lines[0] && line <= i.read.lines[1])?.key;
-  useEffect(() => {
-    if (current) list.current?.querySelector(`[data-item="${CSS.escape(current)}"]`)?.scrollIntoView?.({ block: 'nearest' });
-  }, [current]);
-
-  const nextCheck = () => {
-    const n = (checking + 1) % toCheck.length;
-    setChecking(n);
-    list.current?.querySelector(`[data-item="${CSS.escape(toCheck[n].key)}"]`)?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
-  };
-
-  const card = (item: PlanItem) => (
-    <ItemCard key={item.key} item={item} preview={preview} data={data} names={plan.names} choices={choices} current={item.key === current} onChoose={onChoose} onGoTo={() => onGoTo(item.read.lines[0])} />
-  );
-
-  return (
-    <div className="cp-read" ref={list}>
-      <div className="cp-read-line">
-        <span className="cp-read-split">
-          {lessonsWord(plan.items.length)},{' '}
-          <button type="button" className="cp-link" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)}>
-            {SPLIT_WORDS[plan.reading.split]}
-          </button>
-          {menu && <SplitMenu now={choices.split} onPick={(split) => { setMenu(false); onChoose({ split }); }} onClose={() => setMenu(false)} />}
-        </span>
-        {toCheck.length > 0 && (
-          <button type="button" className="cp-link cp-read-check" onClick={nextCheck}>
-            {toCheck.length} to check
-          </button>
-        )}
-        <span className="cp-spacer" />
-        {plan.items.length > 0 && (
-          <button type="button" className="cp-link" onClick={onTidy} title="Rewrites the page with numbers and labels, as it was understood">
-            Tidy the page
-          </button>
-        )}
-      </div>
-
-      {plan.yearFrom && <YearLine plan={plan} data={data} choices={choices} onChoose={onChoose} />}
-
-      {changed.map(card)}
-      {fresh.map(card)}
-      {same.length > 0 && (
-        <p className="cp-read-quiet">
-          {same.length === 1 ? '1 lesson is already in the book and stays as it is.' : `${same.length} lessons are already in the book and stay as they are.`}
-        </p>
-      )}
-      {plan.gone.length > 0 && (
-        <div className="cp-read-quiet">
-          {plan.gone.length === 1 ? `${plan.gone[0].number} is no longer on the page. It stays in the book.` : `${plan.gone.length} lessons are no longer on the page. They stay in the book.`}{' '}
-          <button type="button" className="cp-link" onClick={() => setShowGone((v) => !v)}>
-            {showGone ? 'Hide' : 'Delete some'}
-          </button>
-          {showGone &&
-            plan.gone.map((l) => (
-              <label key={l.id} className="cp-tick-line">
-                <input type="checkbox" checked={choices.remove.includes(l.id)} onChange={(e) => onChoose({ remove: e.target.checked ? [...choices.remove, l.id] : choices.remove.filter((x) => x !== l.id) })} />
-                <span dir="auto">
-                  Delete {l.number}: {l.title || l.body.slice(0, 70)}
-                </span>
-              </label>
-            ))}
-        </div>
-      )}
-      {plan.reading.leftOut.length > 0 && (
-        <div className="cp-read-left">
-          <strong>Not part of any lesson</strong>
-          {plan.reading.leftOut.map((l) => (
-            <button key={l.n} type="button" className="cp-read-left-line" dir="auto" onClick={() => onGoTo(l.n)}>
-              {l.s.trim()}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function SplitMenu({ now, onPick, onClose }: { now?: Split; onPick: (s: Split | undefined) => void; onClose: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useDismiss(ref, onClose);
-  return (
-    <div ref={ref} className="cp-menu" role="menu">
-      <button type="button" role="menuitemradio" aria-checked={!now} onClick={() => onPick(undefined)}>
-        Find out by itself
-      </button>
-      {SPLITS.map((s) => (
-        <button key={s.id} type="button" role="menuitemradio" aria-checked={now === s.id} onClick={() => onPick(s.id)}>
-          {s.label[0].toUpperCase() + s.label.slice(1)}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function YearLine({ plan, data, choices, onChoose }: { plan: Plan; data: CommonplaceYear; choices: Choices; onChoose: (patch: Partial<Choices>) => void }) {
-  const { year, theme, taken } = plan.yearFrom!;
-  if (data.lessons.length === 0) {
-    return (
-      <label className="cp-tick-line cp-read-year">
-        <input type="checkbox" checked={taken} onChange={(e) => onChoose({ takeYear: e.target.checked })} />
-        <span>
-          These are from {year}. Make this the book of {year}
-          {theme ? ` · ${theme}` : ''}.
-        </span>
-      </label>
-    );
-  }
-  const foreign = plan.items.some((i) => i.read.number && /^\d{2,4}\s*[#.]/.test(i.read.number));
-  return (
-    <div className="cp-read-year">
-      This list is from {year}, and this book is {data.year}.
-      {foreign && (
-        <label className="cp-tick-line">
-          <input type="checkbox" checked={!!choices.keepNumbers} onChange={(e) => onChoose({ keepNumbers: e.target.checked })} />
-          <span>Keep its numbers as they are</span>
-        </label>
-      )}
-    </div>
-  );
-}
-
-const FIELD_WORDS: Record<Change['field'], string> = {
-  number: 'Number', title: 'Title', important: 'Star', body: 'Text', who: 'Who', from: 'From', themes: 'Themes', date: 'Date', reflection: 'Reflection', original: 'Original', links: 'See also', shareable: 'Shareable',
-};
-
-interface ItemCardProps {
-  item: PlanItem;
-  data: CommonplaceYear;
-  /** The year as it will be: new lessons are drawn from it as the Book prints them. */
-  preview: CommonplaceYear;
-  names: NewName[];
-  choices: Choices;
-  current: boolean;
-  onChoose: (patch: Partial<Choices>) => void;
-  onGoTo: () => void;
-}
-
-function ItemCard({ item, data, preview, names, choices, current, onChoose, onGoTo }: ItemCardProps) {
-  const as = choices.as[item.key];
-  const what = outcome(item, choices);
-  const setAs = (value?: 'skip' | 'new') => {
-    const next = { ...choices.as };
-    if (value) next[item.key] = value;
-    else delete next[item.key];
-    onChoose({ as: next });
-  };
-  const drawn = what === 'add' ? preview.lessons.find((l) => l.number === item.number && !data.lessons.some((x) => x.id === l.id)) : undefined;
-  const mine = names.filter((n) => namesIn(item).has(nameKey(n.kind, n.name)));
-  const doubtful = mine.filter((n) => n.like);
-
-  return (
-    <article className={`cp-item ${current ? 'current' : ''} ${what === 'none' ? 'off' : ''}`} data-item={item.key}>
-      <header className="cp-item-head">
-        <button type="button" className="cp-td-number cp-item-go" onClick={onGoTo} title="Go to it on the page">
-          {item.number}
-        </button>
-        <span className="cp-item-kind">{as === 'skip' ? 'left out' : what === 'add' ? 'new' : what === 'change' ? 'changed' : 'as it is'}</span>
-        <span className="cp-spacer" />
-        {item.kind === 'changed' && as !== 'skip' && (
-          <button type="button" className="cp-link" onClick={() => setAs(as === 'new' ? undefined : 'new')}>
-            {as === 'new' ? 'Change it instead' : 'Add as new'}
-          </button>
-        )}
-        <button type="button" className="cp-link" onClick={() => setAs(as === 'skip' ? undefined : 'skip')}>
-          {as === 'skip' ? 'Take it' : 'Leave out'}
-        </button>
-      </header>
-      {drawn ? (
-        <LessonBookEntry lesson={drawn} data={preview} compact />
-      ) : (
-        <ul className="cp-item-changes">
-          {item.changes.map((c) => (
-            <ChangeLine key={c.field} change={c} ticked={isTicked(item, c, choices)} disabled={as === 'skip'} onTick={(on) => onChoose({ ticks: { ...choices.ticks, [tickKey(item, c.field)]: on } })} />
-          ))}
-          {item.kind === 'new' && (
-            <li className="cp-item-text" dir="auto">
-              {item.read.title || item.read.body}
-            </li>
-          )}
-        </ul>
-      )}
-      {doubtful.map((n) => {
-        const key = nameKey(n.kind, n.name);
-        const taken = choices.names[key];
-        return (
-          <p key={key} className="cp-item-note">
-            {taken ? `${n.name} is ${entityName(n.like!)}.` : `Is ${n.name} the same as ${entityName(n.like!)}?`}{' '}
-            <button
-              type="button"
-              className="cp-link"
-              onClick={() => {
-                const next = { ...choices.names };
-                if (taken) delete next[key];
-                else next[key] = n.like!.id;
-                onChoose({ names: next });
-              }}
-            >
-              {taken ? 'No, someone else' : 'Yes, the same'}
-            </button>
-          </p>
-        );
-      })}
-      {item.notes.map((n) => (
-        <p key={n} className="cp-item-note">
-          <InfoIcon size={12} /> {n}.
-        </p>
-      ))}
-    </article>
-  );
-}
-
-function namesIn(item: PlanItem): Set<string> {
-  const r = item.read;
-  return new Set([
-    ...[...(r.whoByQuote?.flat() ?? r.who ?? []), ...(r.also ?? [])].map((n) => nameKey('sources', n)),
-    ...(r.from ?? []).map((w) => nameKey('references', w.title)),
-    ...(r.themes ?? []).map((n) => nameKey('themes', n)),
-  ]);
-}
-
-function ChangeLine({ change, ticked, disabled, onTick }: { change: Change; ticked: boolean; disabled: boolean; onTick: (on: boolean) => void }) {
-  const pieces = useMemo(() => diffWords(change.before, change.after), [change.before, change.after]);
-  const star = change.field === 'important';
-  return (
-    <li className={`cp-change ${ticked ? '' : 'off'}`}>
-      <label>
-        <input type="checkbox" checked={ticked} disabled={disabled} onChange={(e) => onTick(e.target.checked)} />
-        <span className="cp-change-field">{FIELD_WORDS[change.field]}</span>
-        <span className="cp-change-words" dir="auto">
-          {star ? (change.after ? 'Starred' : 'Star removed') : pieces.map((p, i) => (p.kind === 'same' ? <span key={i}>{p.text}</span> : p.kind === 'out' ? <del key={i}>{p.text}</del> : <ins key={i}>{p.text}</ins>))}
-          {change.why && <em className="cp-change-why">{change.why}</em>}
-        </span>
-      </label>
-    </li>
   );
 }

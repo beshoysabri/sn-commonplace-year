@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createEmptyYear, createNewLesson, createSampleYear } from './data';
-import { diffWords } from './diff';
+import { diffItems, diffWords } from './diff';
 import { lessonsToText, lessonToText } from './lesson-text';
 import { applyPlan, makePlan, NO_CHOICES, sayApplied, sayTally, tally, tickKey, type Change, type Choices, type Loaded, type Plan } from './plan';
 import { lessonOf } from './reading';
@@ -154,7 +154,8 @@ describe('pasting a list into a year that has lessons', () => {
     expect(item(p, '23#1').changes.map((c) => c.field)).toEqual(['who']);
     expect(p.names).toMatchObject([{ kind: 'sources', name: 'Dr. Johnson', like: { name: 'Samuel Johnson' } }]);
     expect(item(p, '23#06').kind).toBe('new');
-    expect(sayTally(tally(p, NO_CHOICES))).toBe('Add 1 and change 1');
+    // Whether Dr. Johnson is Samuel Johnson is asked first; until then the lesson keeps its name.
+    expect(sayTally(tally(p, NO_CHOICES))).toBe('Add 1 lesson');
     const same = choose({ names: { 'sources|dr johnson': y.sources.find((s) => s.name === 'Samuel Johnson')!.id } });
     expect(says(applyPlan(y, p, same).data, '23#1').who).toEqual(['Samuel Johnson']);
     expect(applyPlan(y, p, same).data.sources).toHaveLength(y.sources.length);
@@ -284,5 +285,14 @@ describe('diffWords', () => {
     ]);
     expect(diffWords('', 'new')).toEqual([{ kind: 'in', text: 'new' }]);
     expect(diffWords('same', 'same')).toEqual([{ kind: 'same', text: 'same' }]);
+  });
+
+  it('a list of names is compared name by name', () => {
+    const say = (a: string, b: string) => diffItems(a, b, ', ').map((p) => (p.kind === 'same' ? p.text : `${p.kind === 'in' ? '+' : '-'}${p.text}`)).join('');
+    expect(say('work', 'work, love')).toBe('work, +love');
+    expect(say('path, letting go', 'letting go')).toBe('-path letting go');
+    expect(say('', 'morning')).toBe('+morning');
+    expect(say('reading', '')).toBe('-reading');
+    expect(say('path, ego', 'path, courage')).toBe('-ego path, +courage');
   });
 });

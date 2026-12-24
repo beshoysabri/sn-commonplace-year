@@ -1,0 +1,303 @@
+/**
+ * The Desk's page as a text: what stands on it, what Tidy makes of it, what
+ * stays after adding, and how his choices stay with their lessons while he
+ * goes on writing.
+ */
+import { readAlike, type Loaded } from './compare';
+import { lessonToText, lostWords, writeAside, writeLesson, writeWho } from './lesson-text';
+import { numberKey } from './numbering';
+import { isLeftOut, lessonsOnPage, makePlan, NO_CHOICES, numberIn, plural, sayApplied, writtenNumber, type Applied, type Choices, type Plan, type PlanItem } from './plan';
+import { readLessons, type ReadLesson } from './reading';
+import { fingerprint, likeness, textKey } from './similar';
+import type { StoreState, YearStore } from './store';
+import type { CommonplaceYear, Draft, Lesson, UUID } from '../types/commonplace';
+
+// ---------------------------------------------------------------
+// Steps
+// ---------------------------------------------------------------
+
+/** What can be done to the page as a whole. Each is a step that Undo takes back. */
+export const PAGE_STEPS = {
+  clear: 'Clear the page',
+  tidy: 'Tidy the page',
+  cells: 'Cells on the page',
+  bring: 'Edit as text',
+} as const;
+const STEPS = new Set<string>(Object.values(PAGE_STEPS));
+export const isPageStep = (label: string | null): boolean => !!label && STEPS.has(label);
+
+/** The texts that steps have left on the page. */
+const leftBySteps = new WeakMap<object, Set<string>>();
+
+export function changePage(store: YearStore, step: keyof typeof PAGE_STEPS, draft: Draft | null, said: string): boolean {
+  if (!store.change(PAGE_STEPS[step], (y) => y, { draft, toast: said })) return false;
+  if (!leftBySteps.has(store)) leftBySteps.set(store, new Set());
+  leftBySteps.get(store)!.add(draft?.text ?? '');
+  return true;
+}
+
+/**
+ * What the arrows may do while he looks at the page. With words on it they act
+ * on the page and on nothing else, and only as long as he wrote nothing since:
+ * then his own Ctrl+Z comes first. (A cleared page comes back above the new one.)
+ */
+export function stepsOnPage(store: YearStore, { draft, undo, redo }: Pick<StoreState, 'draft' | 'undo' | 'redo'>): Pick<StoreState, 'undo' | 'redo'> {
+  if (!draft) return { undo, redo };
+  const untouched = !!leftBySteps.get(store)?.has(draft.text);
+  return {
+    undo: isPageStep(undo) && (untouched || undo === PAGE_STEPS.clear) ? undo : null,
+    redo: isPageStep(redo) ? redo : null,
+  };
+}
+
+export const choicesOf = (draft: Draft | null): Choices => (draft?.choices as Choices | undefined) ?? NO_CHOICES;
+
+// ---------------------------------------------------------------
+// Choices stay with their lesson
+// ---------------------------------------------------------------
+
+interface OnPage {
+  key: string;
+  text: string;
+}
+
+const keyOfTick = (tick: string) => tick.slice(0, tick.lastIndexOf('|'));
+
+/**
+ * A lesson is known by its number and first words, so correcting one of them
+ * gives it another name. What stands before and after the place where he
+ * writes is as it was; so what is in between is the same lesson still.
+ */
+export function followChoices(choices: Choices, before: OnPage[], after: OnPage[]): Choices {
+  const used = new Set([...Object.keys(choices.as), ...Object.keys(choices.ticks).map(keyOfTick)]);
+  let start = 0;
+  while (start < before.length && start < after.length && before[start].key === after[start].key) start += 1;
+  let end = 0;
+  while (end < before.length - start && end < after.length - start && before[before.length - 1 - end].key === after[after.length - 1 - end].key) end += 1;
+  const old = before.slice(start, before.length - end);
+  const fresh = after.slice(start, after.length - end);
+  const stayed = new Set(after.map((x) => x.key));
+  const free = new Set(fresh.filter((x) => !before.some((o) => o.key === x.key)));
+  const names = new Map<string, string>();
+  old.forEach((o, i) => {
+    if (!used.has(o.key) || stayed.has(o.key)) return;
+    const print = fingerprint(o.text);
+    const next =
+      old.length === fresh.length
+        ? fresh[i]
+        : [...free].map((x) => ({ x, score: likeness(print, fingerprint(x.text)) })).filter((c) => c.score >= 0.4).sort((a, b) => b.score - a.score)[0]?.x;
+    if (!next || !free.delete(next)) return;
+    names.set(o.key, next.key);
+  });
+  return renamed(choices, names);
+}
+
+function renamed(choices: Choices, names: Map<string, string>): Choices {
+  if (names.size === 0) return choices;
+  const rename = <T,>(all: Record<string, T>, key: (k: string) => string) => Object.fromEntries(Object.entries(all).map(([k, v]) => [key(k), v]));
+  return {
+    ...choices,
+    as: rename(choices.as, (k) => names.get(k) ?? k),
+    ticks: rename(choices.ticks, (k) => {
+      const next = names.get(keyOfTick(k));
+      return next === undefined ? k : `${next}${k.slice(k.lastIndexOf('|'))}`;
+    }),
+  };
+}
+
+/** Another list in the place of the old one: nothing is left of it at either end. */
+function isAnotherPage(before: string, after: string): boolean {
+  const least = Math.min(before.length, after.length);
+  let start = 0;
+  while (start < least && before[start] === after[start]) start += 1;
+  let end = 0;
+  while (end < least - start && before[before.length - 1 - end] === after[after.length - 1 - end]) end += 1;
+  return start + end < least * 0.2;
+}
+
+/** The page after he wrote on it, with what he decided so far. */
+export function withText(draft: Draft | null, text: string, data: CommonplaceYear): Draft {
+  const choices = choicesOf(draft);
+  const next: Draft = { ...draft, text };
+  if (!draft || choices === NO_CHOICES) return next;
+  if (isAnotherPage(draft.text, text)) {
+    // How the old list was divided says nothing about this one. A lesson that is on both keeps what was decided.
+    const { as, ticks, remove, names } = choices;
+    next.choices = { as, ticks, remove, names };
+  } else if (Object.keys(choices.as).length + Object.keys(choices.ticks).length > 0) {
+    next.choices = followChoices(choices, lessonsOnPage(draft.text, data, choices), lessonsOnPage(text, data, choices));
+  }
+  return next;
+}
+
+// ---------------------------------------------------------------
+// Lessons that are brought in
+// ---------------------------------------------------------------
+
+const texts = new WeakMap<object, Map<UUID, string>>();
+
+/** How the brought-in lessons looked when they were put on the page: as long as the note is open, whatever view he looks at. */
+export function broughtTexts(store: object): Map<UUID, string> {
+  let known = texts.get(store);
+  if (!known) texts.set(store, (known = new Map()));
+  return known;
+}
+
+/** The lessons that were brought onto the page, as they were then. */
+export function loadedOn(draft: Draft | null, data: CommonplaceYear, then: Map<UUID, string>): Loaded[] {
+  const lessons = new Map(data.lessons.map((l) => [l.id, l]));
+  const byNumber = new Map(data.lessons.map((l) => [numberKey(l.number), l]));
+  const kept = new Map([...then].filter(([id]) => lessons.has(id)).map(([id, text]) => [numberKey(numberIn(text)), { id, text }]));
+  return (draft?.loaded ?? []).flatMap((n): Loaded[] => {
+    // The number it had then: in the Table it may have got another one since.
+    const known = kept.get(numberKey(n));
+    if (known) return [known];
+    const l = byNumber.get(numberKey(n));
+    return l ? [{ id: l.id, text: lessonToText(data, l), ...(draft!.since && l.updatedAt > draft!.since ? { movedOn: true } : {}) }] : [];
+  });
+}
+
+export interface Brought {
+  draft: Draft;
+  /** How many were put on the page, or brought up to date there. */
+  put: number;
+  /** The line the first of them stands on. */
+  line: number;
+}
+
+/**
+ * Puts lessons below whatever is on the page already. One that stands there
+ * is left alone when he wrote in it, and brought up to date when he didn't.
+ */
+export function bringOnto(draft: Draft | null, data: CommonplaceYear, lessons: Lesson[], then: Map<UUID, string>): Brought {
+  const here = draft?.text.trimEnd() ?? '';
+  const loadedNow = loadedOn(draft, data, then);
+  // What is remembered of an earlier page would be compared with this one.
+  for (const id of [...then.keys()]) if (!loadedNow.some((l) => l.id === id)) then.delete(id);
+  const items = here ? makePlan(here, data, loadedNow, choicesOf(draft)).items : [];
+  const lines = here ? here.split('\n') : [];
+  const on = new Map(items.flatMap((i) => (i.lesson ?? i.like ? [[(i.lesson ?? i.like)!.id, i] as const] : [])));
+  const fresh: Lesson[] = [];
+  const first: number[] = [];
+  let put = 0;
+  // From the end, so that the lines above keep their places.
+  const there = lessons.filter((l) => on.get(l.id)?.lesson).sort((a, b) => on.get(b.id)!.source.lines[0] - on.get(a.id)!.source.lines[0]);
+  for (const l of lessons) if (!there.includes(l)) fresh.push(l);
+  for (const l of there) {
+    const [from, to] = on.get(l.id)!.source.lines;
+    const now = lessonToText(data, l);
+    const was = then.get(l.id);
+    first.push(from);
+    if (was === undefined || (was !== now && lines.slice(from, to + 1).join('\n').trim() === was.trim())) {
+      if (was !== undefined) {
+        lines.splice(from, to - from + 1, ...now.split('\n'));
+        put += 1;
+      }
+      then.set(l.id, now);
+    }
+  }
+  const text = [lines.join('\n'), ...fresh.map((l) => lessonToText(data, l))].filter(Boolean).join('\n\n');
+  if (fresh.length > 0) first.push(lines.length === 0 ? 0 : lines.length + 1);
+  for (const l of fresh) then.set(l.id, lessonToText(data, l));
+  const loaded = [...new Set([...(draft?.loaded ?? []), ...lessons.map((l) => numberIn(then.get(l.id)!))])];
+  return {
+    draft: { ...draft, text, loaded, since: draft?.since ?? new Date().toISOString() },
+    put: put + fresh.length,
+    line: Math.min(...first),
+  };
+}
+
+// ---------------------------------------------------------------
+// Writing it down
+// ---------------------------------------------------------------
+
+const LABELS = { title: 'Title', who: 'Who', from: 'From', themes: 'Themes', date: 'Date', links: 'See also', original: 'Original', reflection: 'Reflection' } as const;
+
+/** A lesson of the page in our own form, with everything it says there. */
+function write(item: PlanItem, r: ReadLesson, number: string, year: number): string {
+  const notes = [...lostWords(r), ...item.asides].map(writeAside);
+  const emptied = (Object.keys(LABELS) as Array<keyof typeof LABELS>).filter((f) => r.emptied.includes(f)).map((f) => `${LABELS[f]}:`);
+  const add = (text: string, more: string[] = []) => [text, ...emptied, ...more, ...notes].join('\n');
+  const reads = (text: string) => {
+    const back = readLessons(text, { year }).lessons;
+    return back.length === 1 && readAlike(back[0], r, year);
+  };
+  const plain = writeLesson({ ...r, number }, year);
+  if (!r.from?.some((w) => w.author || w.year)) return add(plain);
+  // The author and the year of a book are only said behind a name: "— Augustine, Confessions (398)".
+  const books = r.from.filter((w) => w.author);
+  const names = r.whoByQuote ?? [r.who ?? []];
+  const behind = names.map((slot) => slot.map((name) => {
+    const at = books.findIndex((w) => textKey(w.author!) === textKey(name));
+    const w = at < 0 ? null : books.splice(at, 1)[0];
+    return w ? `${name}, ${w.title}${w.year ? ` (${w.year})` : ''}` : writeWho({ who: [name] });
+  }).join('; ') || '?').join(' / ');
+  const said = plain.split('\n').filter((l) => !l.startsWith('From: ')).map((l) => (/^— /.test(l) ? `— ${behind}` : l)).join('\n');
+  if (books.length === 0 && reads(said)) return add(said);
+  return add(plain, r.from.flatMap((w) => (w.author || w.year ? [writeAside(`${w.title}: ${[w.author, w.year].filter(Boolean).join(', ')}`)] : [])));
+}
+
+const signature = (plan: Plan) =>
+  JSON.stringify([
+    plan.items.map((i) => [i.lesson?.id, i.like?.id, i.twin, i.number, i.changes.map((c) => [c.field, c.before, c.after, c.on]), i.asks]),
+    plan.gone.map((l) => l.id),
+    plan.yearFrom,
+  ]);
+
+/**
+ * The page in our own form: every lesson as it was understood, with the number
+ * that was written, or the one it will get. Lines of no lesson stay, as notes.
+ * Null when it would be read differently afterwards: then it stays as it is.
+ */
+export function tidyPage(text: string, data: CommonplaceYear, loaded: Loaded[], choices: Choices): { text: string; choices: Choices } | null {
+  const plan = makePlan(text, data, loaded, choices);
+  if (plan.whole || plan.items.length === 0) return null;
+  const inYear = { ...data, year: plan.year };
+  const numberOf = (i: PlanItem) => (i.source.number && writtenNumber(i.source.number, inYear, true)) || i.lesson?.number || i.number || '#';
+  const pieces = [
+    ...plan.items.map((i) => ({ n: i.source.lines[0], note: false, text: write(i, i.source, numberOf(i), plan.year) })),
+    ...plan.reading.leftOut.map((l) => ({ n: l.n, note: true, text: writeAside(l.s) })),
+  ].sort((a, b) => a.n - b.n || Number(a.note) - Number(b.note));
+  const { year, theme } = plan.reading;
+  const head = year ? `${year}${theme ? `|${theme}` : ''}\n\n` : '';
+  const tidy =
+    head + pieces.map((p, i) => (i === 0 ? '' : p.note && pieces[i - 1].note && pieces[i - 1].n === p.n - 1 ? '\n' : '\n\n') + p.text).join('');
+  const names = lessonsOnPage(tidy, inYear, { ...choices, split: undefined });
+  if (names.length !== plan.items.length) return null;
+  const next = { ...renamed(choices, new Map(plan.items.map((item, i) => [item.key, names[i].key]))) };
+  // The page has numbers now: it needs no telling how it is divided.
+  delete next.split;
+  return signature(makePlan(tidy, data, loaded, next)) === signature(plan) ? { text: tidy, choices: next } : null;
+}
+
+/** What stays on the page after adding: the lessons he left out, with what they had from the lines above them. */
+export function leftAfterAdding(draft: Draft | null, plan: Plan, choices: Choices, data: CommonplaceYear): Draft | null {
+  const left = plan.items.filter((i) => choices.as[i.key] === 'skip');
+  if (left.length === 0) return null;
+  const inYear = { ...data, year: plan.year };
+  const text = left.map((i) => write(i, i.read, (i.source.number && writtenNumber(i.source.number, inYear, true)) || i.lesson?.number || '#', plan.year)).join('\n\n');
+  const numbers = new Set(left.flatMap((i) => (i.lesson ? [numberKey(i.lesson.number), numberKey(i.read.number ?? '')] : [])));
+  const loaded = (draft?.loaded ?? []).filter((n) => numbers.has(numberKey(n)));
+  return { text, ...(loaded.length > 0 ? { loaded, ...(draft?.since ? { since: draft.since } : {}) } : {}) };
+}
+
+/** "3 lessons added. 1 is left on the page. 2 lines that belonged to no lesson are gone." */
+export function sayAdded(applied: Applied, plan: Plan, choices: Choices): string {
+  const left = plan.items.filter((i) => choices.as[i.key] === 'skip').length;
+  const lost = plan.reading.leftOut.length + plan.items.filter((i) => i.kind === 'none' && !isLeftOut(i, choices)).length;
+  return [
+    `${sayApplied(applied)}.`,
+    left > 0 ? `${plural(left, 'lesson')} left on the page.` : '',
+    lost > 0 ? (lost === 1 ? 'A line that belonged to no lesson is gone.' : `${lost} lines that belonged to no lesson are gone.`) : '',
+  ].filter(Boolean).join(' ');
+}
+
+/** Puts a text in at the caret, with a blank line before and after it. */
+export function insertApart(text: string, from: number, to: number, piece: string): { text: string; caret: number } {
+  const before = text.slice(0, from);
+  const after = text.slice(to);
+  const above = !before.trim() || /\n[ \t]*\n[ \t]*$/.test(before) ? '' : /\n[ \t]*$/.test(before) ? '\n' : '\n\n';
+  const below = !after.trim() || /^[ \t]*\n[ \t]*\n/.test(after) ? '' : /^[ \t]*\n/.test(after) ? '\n' : '\n\n';
+  const head = before + above + piece;
+  return { text: head + below + after, caret: head.length };
+}

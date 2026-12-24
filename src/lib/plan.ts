@@ -6,53 +6,74 @@
  * The rule he can rely on: adding and changing start ticked, taking away
  * never does. A line, or a lesson, that is missing from the page is only
  * offered for removal, because half an answer from a chat, or a list from
- * last month, is missing things without meaning anything by it.
+ * last month, is missing things without meaning anything by it. Which lesson
+ * of the book a text is, is decided in match.ts; what changes in it, in
+ * compare.ts.
  */
-import { splitSynthesis } from './fragments';
-import { lessonToText, readOwn, writeDate, writeWho } from './lesson-text';
+import { compareLesson, everyone, MOVED_ON, readAlike, type Change, type Loaded } from './compare';
+import { isAside, lostWords, readAside } from './lesson-text';
+import { parseMarkdown } from './markdown';
+import { pairUp } from './match';
 import { lastIndex, numberDispenser, numberKey, numberWriter, readNumber } from './numbering';
-import { ensureNamed, insertByNumber, entityName, removeLessons, tidyNames, withBody, withField, withSlots, type Entity, type LinkKind } from './ops';
-import { readLessons, type Field, type ReadLesson, type Reading, type ReadOptions, type Work } from './reading';
+import { entityName, type Entity, type LinkKind } from './ops';
+import { readLessons, type Line, type ReadLesson, type Reading, type ReadOptions } from './reading';
 import { cleanLines } from './reading/text';
-import { fingerprint, holding, likeness, probablySameName, textKey, type Fingerprint } from './similar';
-import { createNewLesson } from './data';
-import type { CommonplaceYear, Lesson, UUID } from '../types/commonplace';
+import { editDistance, probablySameName, textKey, words } from './similar';
+import type { Applied } from './apply';
+import type { CommonplaceYear, Lesson, PageChoices, UUID } from '../types/commonplace';
 
-export interface Change {
-  field: Field | 'number';
-  before: string;
-  after: string;
-  /** Ticked unless he says otherwise. */
-  on: boolean;
-  /** Why it isn't ticked. */
-  why?: string;
-}
+export { applyPlan, linkNumbers, type Applied } from './apply';
+export type { Change, Loaded } from './compare';
 
 export interface PlanItem {
-  /** The same as long as he types elsewhere. */
+  /** The lesson's name on the page; the same as long as its number and first words are. */
   key: string;
-  kind: 'new' | 'changed' | 'same';
+  /** 'none' brings nothing that could be used: a number the book doesn't have, without a text. */
+  kind: 'new' | 'changed' | 'same' | 'none';
+  /** As it was read, and the same with his answers about names put in. */
+  source: ReadLesson;
   read: ReadLesson;
   /** The lesson it is, when there is one. */
   lesson: Lesson | null;
-  /** The number it has, or will get. */
+  /** The lesson it is much like, when that isn't sure. */
+  like: Lesson | null;
+  /** The same words stand further up on the page: not taken unless he says so. */
+  twin: boolean;
+  /** The number it has, or will get; empty while it is left out and has none. */
   number: string;
   changes: Change[];
   /** What he should know before pressing the button. */
   notes: string[];
+  /** Notes to himself that stand under it on the page; they are among `notes`. */
+  asides: string[];
+  /** Questions about its names, by the keys of the plan's `names`. */
+  asks: string[];
 }
 
+/** A new name that is probably a known one, or another new one on the page. */
 export interface NewName {
+  key: string;
   kind: LinkKind;
   name: string;
-  /** An existing entry that is probably the same. */
-  like: Entity | null;
+  like: { name: string };
+  /** What he said; nothing yet when it is missing. */
+  answer?: 'same' | 'other';
+}
+
+/** A year as it was saved, pasted as a whole. */
+export interface WholeYear {
+  year: CommonplaceYear;
+  /** Its letter, theme and details come along. */
+  taken: boolean;
+  /** What of it is not taken, in words. */
+  left: string[];
 }
 
 export interface Plan {
   /** The year these lessons belong to; not the note's when an empty note takes the list's. */
   year: number;
   yearFrom: { year: number; theme?: string; taken: boolean } | null;
+  whole: WholeYear | null;
   items: PlanItem[];
   /** Lessons that were brought onto the page and are no longer there. */
   gone: Lesson[];
@@ -61,43 +82,90 @@ export interface Plan {
 }
 
 /** What he decided, by the keys of the plan. */
-export interface Choices {
-  /** Items to leave out, or to add as new lessons although they are known. */
-  as: Record<string, 'skip' | 'new'>;
-  /** Ticks that differ from the start: `${item.key}|${field}`. */
-  ticks: Record<string, boolean>;
-  /** Lessons to delete because they are gone from the page. */
-  remove: UUID[];
-  /** New names that are somebody known: `${kind}|${name}` → id. */
-  names: Record<string, UUID>;
-  /** Take the year of the list for the note. */
-  takeYear?: boolean;
-  /** Keep numbers of another year as they are written. */
-  keepNumbers?: boolean;
+export interface Choices extends Omit<PageChoices, 'split'> {
   split?: ReadOptions['split'];
 }
 
 export const NO_CHOICES: Choices = { as: {}, ticks: {}, remove: [], names: {} };
 
-/** Lessons that were brought onto the page, and how they looked then. */
-export interface Loaded {
-  id: UUID;
-  text: string;
-  /** Changed on another device since; the page may be the older one. */
-  movedOn?: boolean;
-}
-
 export const nameKey = (kind: LinkKind, name: string) => `${kind}|${textKey(name) || name}`;
-export const tickKey = (item: PlanItem, field: Change['field']) => `${item.key}|${field}`;
-export const isTicked = (item: PlanItem, change: Change, choices: Choices) =>
-  choices.ticks[tickKey(item, change.field)] ?? change.on;
+export const tickKey = (item: Pick<PlanItem, 'key'>, field: Change['field']) => `${item.key}|${field}`;
+export const isTicked = (item: Pick<PlanItem, 'key'>, change: Change, choices: Choices) =>
+  !change.blocked && (choices.ticks[tickKey(item, change.field)] ?? change.on);
+
+/** Left out by him, or because the same words stand on the page already. */
+export function isLeftOut(item: Pick<PlanItem, 'key' | 'twin'>, choices: Choices): boolean {
+  const as = choices.as[item.key];
+  return as === 'skip' || (item.twin && as !== 'new');
+}
 
 /** What happens to an item, with his choices. */
 export function outcome(item: PlanItem, choices: Choices): 'add' | 'change' | 'none' {
-  const as = choices.as[item.key];
-  if (as === 'skip') return 'none';
-  if (item.kind === 'new' || as === 'new') return 'add';
+  if (item.kind === 'none' || isLeftOut(item, choices)) return 'none';
+  if (item.kind === 'new' || choices.as[item.key] === 'new') return 'add';
   return item.changes.some((c) => isTicked(item, c, choices)) ? 'change' : 'none';
+}
+
+// ---------------------------------------------------------------
+// Reading the page
+// ---------------------------------------------------------------
+
+interface Page {
+  reading: Reading;
+  /** The lines of a lesson, without the notes between them. */
+  block: (r: ReadLesson) => string;
+  /** Notes to himself, by the line they stand on. */
+  asides: Line[];
+  lines: string[];
+}
+
+const NOTE_TEXT = /^@(?:lesson|commonplace):/m;
+
+function readPage(text: string, options: ReadOptions): Page {
+  const lines = cleanLines(text).map((l) => l.s);
+  const saved = NOTE_TEXT.test(text);
+  const kept = lines.flatMap((s, n) => (!saved && isAside(s) ? [] : [n]));
+  if (kept.length === lines.length) {
+    return { reading: readLessons(text, options), block: (r) => lines.slice(r.lines[0], r.lines[1] + 1).join('\n'), asides: [], lines };
+  }
+  // The reader never sees the notes; its line numbers are put back to the page's.
+  const reading = readLessons(kept.map((n) => lines[n]).join('\n'), options);
+  const at = (n: number) => kept[n] ?? n;
+  return {
+    reading: {
+      ...reading,
+      lessons: reading.lessons.map((l) => ({ ...l, lines: [at(l.lines[0]), at(l.lines[1])] as [number, number] })),
+      leftOut: reading.leftOut.map((l) => ({ ...l, n: at(l.n) })),
+    },
+    block: (r) => lines.slice(r.lines[0], r.lines[1] + 1).filter((s) => !isAside(s)).join('\n'),
+    asides: lines.flatMap((s, n) => (isAside(s) && readAside(s) ? [{ s: readAside(s), n }] : [])),
+    lines,
+  };
+}
+
+const keyText = (r: ReadLesson) => r.body || (r.title ?? r.original ?? '');
+
+/** Names for the lessons of a page, taken from what stands there and not from the book. */
+export function keysOf(lessons: ReadLesson[]): string[] {
+  const seen = new Map<string, number>();
+  return lessons.map((r) => {
+    const base = `${r.number ?? ''}~${(textKey(keyText(r)) || keyText(r).trim()).slice(0, 60)}`;
+    const n = seen.get(base) ?? 0;
+    seen.set(base, n + 1);
+    return n ? `${base}#${n}` : base;
+  });
+}
+
+const optionsFor = (data: CommonplaceYear, year: number, choices: Choices): ReadOptions => {
+  const people = new Set(data.sources.map((s) => textKey(s.name)));
+  return { year, isKnown: (n) => people.has(textKey(n)), ...(choices.split ? { split: choices.split } : {}) };
+};
+
+/** The lessons of a page as far as his choices know them. */
+export function lessonsOnPage(text: string, data: CommonplaceYear, choices: Choices): Array<{ key: string; text: string }> {
+  const { reading } = readPage(text, optionsFor(data, data.year, choices));
+  const keys = keysOf(reading.lessons);
+  return reading.lessons.map((r, i) => ({ key: keys[i], text: keyText(r) }));
 }
 
 // ---------------------------------------------------------------
@@ -105,39 +173,32 @@ export function outcome(item: PlanItem, choices: Choices): 'add' | 'change' | 'n
 // ---------------------------------------------------------------
 
 export function makePlan(text: string, data: CommonplaceYear, loaded: Loaded[] = [], choices: Choices = NO_CHOICES): Plan {
-  const people = new Set(data.sources.map((s) => textKey(s.name)));
-  const read = (year: number) =>
-    readLessons(text, { year, isKnown: (n) => people.has(textKey(n)), ...(choices.split ? { split: choices.split } : {}) });
-  let reading = read(data.year);
+  let options = optionsFor(data, data.year, choices);
+  let page = readPage(text, options);
 
   // The first list in an empty note brings its year along.
-  const listYear = reading.year ?? yearOfNumbers(reading, data.year);
+  const listYear = page.reading.year ?? yearOfNumbers(page.reading, data.year);
   let yearFrom: Plan['yearFrom'] = null;
   let year = data.year;
   if (listYear && listYear !== data.year) {
     const taken = choices.takeYear ?? data.lessons.length === 0;
-    yearFrom = { year: listYear, ...(reading.theme ? { theme: reading.theme } : {}), taken };
+    const { theme } = page.reading;
+    yearFrom = { year: listYear, ...(theme ? { theme } : {}), taken };
     if (taken) {
       year = listYear;
-      reading = read(year);
+      options = optionsFor(data, year, choices);
+      page = readPage(text, options);
     }
   }
   const inYear = year === data.year ? data : { ...data, year };
+  return { ...planPage(page, inYear, loaded, choices, options), year, yearFrom, whole: wholeYear(text, data, yearFrom) };
+}
+
+/** The same for lessons that were read already. */
+export function planReading(reading: Reading, text: string, data: CommonplaceYear, loaded: Loaded[] = [], choices: Choices = NO_CHOICES): Plan {
   const lines = cleanLines(text).map((l) => l.s);
-  const items = matchAll(reading, lines, inYear, loaded);
-  giveNumbers(items, inYear, reading, choices);
-  const found = new Set(items.flatMap((i) => (i.lesson ? [i.lesson.id] : [])));
-  return {
-    year,
-    yearFrom,
-    items,
-    gone: loaded.flatMap((l) => {
-      const lesson = found.has(l.id) ? null : data.lessons.find((x) => x.id === l.id);
-      return lesson ? [lesson] : [];
-    }),
-    names: newNames(items, inYear),
-    reading,
-  };
+  const page: Page = { reading, block: (r) => lines.slice(r.lines[0], r.lines[1] + 1).join('\n'), asides: [], lines };
+  return { ...planPage(page, data, loaded, choices, optionsFor(data, data.year, choices)), year: data.year, yearFrom: null, whole: null };
 }
 
 function yearOfNumbers(reading: Reading, noteYear: number): number | null {
@@ -151,265 +212,219 @@ function yearOfNumbers(reading: Reading, noteYear: number): number | null {
     : null;
 }
 
-const SIMILAR = 0.5;
-const ALIKE = 0.8;
+function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: Choices, options: ReadOptions): Pick<Plan, 'items' | 'gone' | 'names' | 'reading'> {
+  const { reading } = page;
+  const answer = answers(data, choices);
+  const brought = new Map(loaded.map((l) => [l.id, l]));
+  const keys = keysOf(reading.lessons);
+  const reads = reading.lessons.map(answer);
+  const there = new Set(data.lessons.map((l) => numberKey(l.number)));
+  const numbers = reads.map((r) => (r.number ? writtenNumber(r.number, data, true) : null));
 
-function matchAll(reading: Reading, lines: string[], data: CommonplaceYear, loaded: Loaded[]): PlanItem[] {
-  const broughtIn = new Map(loaded.map((l) => [l.id, l]));
-  const free = new Set(data.lessons);
-  const prints = new Map<Lesson, Fingerprint>();
-  const print = (l: Lesson) => {
-    let p = prints.get(l);
-    if (!p) prints.set(l, (p = fingerprint(l.body || (l.title ?? ''))));
-    return p;
-  };
-  const reads = reading.lessons.map((r) => ({
-    r,
-    print: fingerprint(allText(r)),
-    key: r.number ? numberKey(shortNumber(r.number, data)) : null,
-  }));
-  const matches = new Map<ReadLesson, Lesson>();
-  const pass = (test: (x: (typeof reads)[number], l: Lesson) => boolean) => {
-    for (const x of reads) {
-      if (matches.has(x.r)) continue;
-      for (const l of free) {
-        if (!test(x, l)) continue;
-        matches.set(x.r, l);
-        free.delete(l);
-        break;
-      }
-    }
-  };
-  const byNumber = (x: (typeof reads)[number], l: Lesson) => !!x.key && x.key === numberKey(l.number);
-  /** The names may still stand inside the lesson's text, or inside the pasted one. */
-  const like = (x: (typeof reads)[number], l: Lesson) =>
-    Math.max(likeness(x.print, print(l)), likeness(fingerprint(x.r.body || (x.r.title ?? '')), print(l)));
-  // A short quote that was finished, or a long one cut, is still the lesson of that number.
-  pass((x, l) => byNumber(x, l) && (like(x, l) >= SIMILAR || holding(x.print, print(l)) >= ALIKE));
-  pass((x, l) => x.print.size > 0 && like(x, l) === 1);
-  pass((x, l) => x.print.size > 2 && like(x, l) >= ALIKE);
-  // Brought in to be edited: the number is enough, he rewrote it on purpose.
-  pass((x, l) => broughtIn.has(l.id) && byNumber(x, l));
+  const pairs = pairUp(
+    reads.map((r, i) => {
+      const number = numbers[i] ? numberKey(numbers[i]) : null;
+      const known = !!number && there.has(number);
+      return {
+        // A number of another year is no number here, unless the book has it.
+        number: known || (r.number && writtenNumber(r.number, data, !!choices.keepNumbers)) ? number : null,
+        // A number without a text speaks of the lesson it belongs to.
+        text: r.body || (known ? '' : keyText(r)),
+        raw: withoutNumber(page.block(r), r.number),
+      };
+    }),
+    data.lessons.map((l) => {
+      const mine = brought.get(l.id);
+      return { number: numberKey(mine ? numberIn(mine.text) : l.number), text: l.body || (l.title ?? l.originalText ?? ''), brought: !!mine };
+    }),
+  );
 
-  const keys = new Map<string, number>();
-  return reads.map(({ r }) => {
-    const lesson = matches.get(r) ?? null;
-    const base = lesson ? `=${lesson.id}` : `${r.number ?? ''}~${textKey(r.body || (r.title ?? '')).slice(0, 60)}`;
-    const seen = keys.get(base) ?? 0;
-    keys.set(base, seen + 1);
-    const key = seen ? `${base}#${seen}` : base;
-    if (!lesson) {
-      return { key, kind: 'new', read: r, lesson: null, number: '', changes: [], notes: [...r.checks] };
+  const claimed = new Set<UUID>();
+  const items = reads.map((r, i): PlanItem => {
+    const base = { key: keys[i], source: reading.lessons[i], read: r, twin: false, number: '', changes: [], asides: [], asks: [] };
+    const as = choices.as[keys[i]];
+    let lesson = pairs.lesson[i] === null ? null : data.lessons[pairs.lesson[i]];
+    let like = pairs.like[i] === null ? null : data.lessons[pairs.like[i]];
+    if (lesson && as === 'new') [lesson, like] = [null, lesson];
+    else if (!lesson && like && as === 'that' && !claimed.has(like.id)) [lesson, like] = [like, null];
+    if (lesson) {
+      claimed.add(lesson.id);
+      return { ...base, ...judge(r, lesson), lesson, like: null, number: lesson.number };
     }
-    const page = lines.slice(r.lines[0], r.lines[1] + 1).join('\n');
-    const compared = compare(r, page, lesson, data, broughtIn.get(lesson.id) ?? null, reading);
-    return {
-      key,
-      kind: compared.changes.length > 0 ? 'changed' : 'same',
-      read: compared.read,
-      lesson,
-      number: lesson.number,
-      changes: compared.changes,
-      notes: compared.changes.length > 0 ? [...compared.read.checks] : [],
-    };
+    const nothing = !keyText(r);
+    return { ...base, kind: nothing ? 'none' : 'new', lesson: null, like: like && !claimed.has(like.id) ? like : null, notes: [...r.checks] };
   });
+
+  /** A known lesson against its text: changed or not, and what of the text wasn't used. */
+  function judge(r: ReadLesson, lesson: Lesson): Pick<PlanItem, 'kind' | 'read' | 'changes' | 'notes'> {
+    const { read, changes } = compareLesson(r, page.block(r), lesson, data, brought.get(lesson.id) ?? null, options, answer);
+    // Words that found no place are worth a look also where nothing changes.
+    return { kind: changes.length > 0 ? 'changed' : 'same', read, changes, notes: changes.length > 0 ? [...read.checks] : lostWords(read) };
+  }
+
+  findTwins(items, data.year, judge);
+  const reading2 = { ...reading, leftOut: placeAsides(page, items, reading.leftOut) };
+  giveNumbers(items, data, reading, choices, brought, pairs.believed);
+  for (const item of items) {
+    if (item.changes.some((c) => c.why === MOVED_ON && !(choices.ticks[tickKey(item, c.field)] ?? false))) item.notes.push('Both the page and the book were changed');
+  }
+  const names = askNames(items, data, choices);
+  for (const item of items) if (item.lesson && item.kind !== 'same' && item.changes.length === 0) item.kind = 'same';
+
+  const onPage = new Set(items.flatMap((i) => [i.lesson?.id, choices.as[i.key] === 'new' ? i.like?.id : undefined]));
+  return {
+    items,
+    gone: loaded.flatMap((l) => {
+      const lesson = onPage.has(l.id) ? null : data.lessons.find((x) => x.id === l.id);
+      return lesson ? [lesson] : [];
+    }),
+    names,
+    reading: reading2,
+  };
 }
 
-/** Text and names together, for lists where the name is still part of the text. */
-function allText(r: ReadLesson): string {
-  return r.body || (r.title ?? r.original ?? '');
+/** The number of a lesson as text: the first thing on its first line. */
+export const numberIn = (text: string) => /^\S*/.exec(text)![0];
+
+function withoutNumber(block: string, number?: string): string {
+  const s = block.replace(/^\s*(?:[-*•]\s+)?/, '');
+  return number && s.startsWith(number) ? s.slice(number.length) : s.replace(/^\d{1,3}\s*[.)-]\s+/, '');
 }
 
-/** "7" as this year writes it. */
-function shortNumber(number: string, data: CommonplaceYear): string {
+/** "7" as this year writes it, "26#07" as it stands. Null for a number of another year that doesn't count here. */
+export function writtenNumber(number: string, data: CommonplaceYear, keep: boolean): string | null {
   const n = readNumber(number);
-  return n && n.yy === null ? `${numberWriter(data)(n.index)}${n.suffix}` : number;
+  if (!n) return null;
+  if (n.yy === null) return `${numberWriter(data)(n.index)}${n.suffix}`;
+  return keep || n.yy === data.year % 100 ? number : null;
+}
+
+/** Notes under a lesson belong to it; the others are lines of no lesson. */
+function placeAsides(page: Page, items: PlanItem[], leftOut: Line[]): Line[] {
+  const left = [...leftOut];
+  for (const a of page.asides) {
+    let above = a.n - 1;
+    while (above >= 0 && isAside(page.lines[above])) above -= 1;
+    const item = page.lines[above]?.trim() ? items.find((i) => above >= i.source.lines[0] && above <= i.source.lines[1]) : undefined;
+    if (item) {
+      item.asides.push(a.s);
+      item.notes.push(a.s.replace(/\.$/, ''));
+    } else left.push(a);
+  }
+  return left.sort((a, b) => a.n - b.n);
 }
 
 // ---------------------------------------------------------------
-// One lesson against its text
+// The same words twice on the page
 // ---------------------------------------------------------------
 
-/** The value of a field as one string; two readings are compared by it. */
-function say(r: ReadLesson, field: Field, year: number, exact: boolean): string {
-  const text = (s?: string) => {
-    const lines = (s ?? '').split('\n').map((l) => l.trimEnd()).join('\n').trim();
-    return exact ? lines : lines.replace(/\s+/g, ' ').replace(/[“”„]/g, '"').replace(/[’‘]/g, "'");
-  };
-  switch (field) {
-    case 'title':
-      return text(r.title);
-    case 'important':
-      return r.important ? '★' : '';
-    case 'body':
-      return text(r.body);
-    case 'who': {
-      const who = writeWho(r).replace(/^[?\s/]+$/, '');
-      return [who, ...(r.also ?? [])].filter(Boolean).join('; ');
+function findTwins(items: PlanItem[], year: number, judge: (r: ReadLesson, lesson: Lesson) => Pick<PlanItem, 'kind' | 'read' | 'changes' | 'notes'>) {
+  const first = new Map<string, PlanItem>();
+  for (const item of items) {
+    const words = textKey(item.read.body);
+    const above = words ? first.get(words) : undefined;
+    if (words && !above) first.set(words, item);
+    if (!above || item.lesson) continue;
+    // Two numbers are two lessons, even with the same words.
+    const [one, other] = [above.read.number, item.read.number];
+    if (one && other && numberKey(one) !== numberKey(other)) {
+      item.notes.unshift(`The same words as ${one}`);
+      continue;
     }
-    case 'from':
-      return (r.from ?? []).map((w) => w.title).join('; ');
-    case 'themes':
-      return (r.themes ?? []).join(', ');
-    case 'date':
-      return r.date ? writeDate(r.date, year) : '';
-    case 'reflection':
-      return text(r.reflection);
-    case 'original':
-      return [text(r.original), r.language].filter(Boolean).join(' · ');
-    case 'links':
-      return (r.links ?? []).join(', ');
-    case 'shareable':
-      return r.shareable ? 'yes' : '';
-  }
-}
-
-const NAMES = new Set<Field>(['who', 'from', 'themes', 'links']);
-const TEXTS: Field[] = ['title', 'important', 'body', 'who', 'from', 'themes', 'date', 'reflection', 'original', 'links', 'shareable'];
-
-function sameValue(field: Field, a: string, b: string): boolean {
-  if (a === b) return true;
-  if (!NAMES.has(field)) return false;
-  const parts = (s: string) => {
-    const list = s.split(field === 'who' ? /\s*(?:;|\s\/\s)\s*/ : /\s*[;,]\s*/).map((x) => (field === 'links' ? numberKey(x) : textKey(x) || x));
-    return (field === 'who' ? list : list.sort()).join('|');
-  };
-  return parts(a) === parts(b);
-}
-
-/** Whether the text speaks about a field at all. */
-function speaksOf(r: ReadLesson, field: Field): boolean {
-  switch (field) {
-    case 'who':
-      return !!r.who?.length || !!r.whoByQuote || !!r.also?.length;
-    case 'original':
-      return r.original !== undefined;
-    case 'body':
-      return !!r.body;
-    case 'important':
-    case 'shareable':
-      return !!r[field];
-    default:
-      return r[field] !== undefined;
-  }
-}
-
-function compare(
-  r: ReadLesson,
-  page: string,
-  lesson: Lesson,
-  data: CommonplaceYear,
-  brought: Loaded | null,
-  reading: Reading,
-): { read: ReadLesson; changes: Change[] } {
-  const year = data.year;
-  const own = brought?.text ?? lessonToText(data, lesson);
-  if (page.trim() === own.trim()) return { read: r, changes: [] };
-
-  // How the reader sees the lesson's own text. When it reads something into it
-  // that isn't there (a name inside the text), both are read as written.
-  const seen = readLessons(own, { year }).lessons[0];
-  const written = readOwn(own, year)!;
-  const faithful = !!seen && TEXTS.every((f) => say(seen, f, year, true) === say(written, f, year, true));
-  const literal = !!brought && !faithful && reading.split === 'numbers';
-  const before = literal || !seen ? written : seen;
-  let now = literal ? (readOwn(page, year) ?? r) : r;
-  // An original without its language says nothing about the language.
-  if (now.original && !now.language && before.language) now = { ...now, language: before.language };
-  const exact = !!brought;
-
-  const changes: Change[] = [];
-  const movedOn = brought?.movedOn ?? false;
-  for (const field of TEXTS) {
-    const was = say(before, field, year, exact);
-    const is = say(now, field, year, exact);
-    const speaks = speaksOf(now, field);
-    if (speaks && !sameValue(field, was, is)) {
-      const guessed = now.guessed.includes(field);
-      const short = field === 'body' && isCutShort(was, is);
-      const why = movedOn
-        ? 'Changed on another device since'
-        : guessed
-          ? 'A guess'
-          : short
-            ? 'Much shorter than the lesson'
-            : undefined;
-      changes.push({ field, before: was, after: is, on: !why, ...(why ? { why } : {}) });
-    } else if (!speaks && was) {
-      if (now.emptied.includes(field)) changes.push({ field, before: was, after: '', on: !movedOn, ...(movedOn ? { why: 'Changed on another device since' } : {}) });
-      else if (brought) changes.push({ field, before: was, after: '', on: false, why: 'No longer on the page' });
+    // A second copy of a lesson that is in the book, and says nothing more, is in the book too.
+    const known = above.lesson && judge(item.read, above.lesson);
+    if (known && known.changes.length === 0 && known.notes.length === 0) {
+      Object.assign(item, known, { lesson: above.lesson, number: above.lesson!.number, like: null });
+      continue;
     }
+    item.twin = true;
+    item.like = null;
+    item.notes = [
+      ...(above.lesson ? [`The book has it as ${above.lesson.number}`] : []),
+      ...(readAlike(above.source, item.source, year) ? [] : ['Up there it says something else about it']),
+    ];
   }
-  // When a name was read out of the text on both sides, the text can't change without it.
-  if (!literal && !faithful && changes.some((c) => c.field === 'body' && c.on)) {
-    for (const field of ['who', 'from', 'reflection'] as const) {
-      const is = say(now, field, year, exact);
-      if (is && !changes.some((c) => c.field === field) && !sameValue(field, say(written, field, year, exact), is)) {
-        changes.push({ field, before: say(written, field, year, exact), after: is, on: true });
+}
+
+// ---------------------------------------------------------------
+// Numbers
+// ---------------------------------------------------------------
+
+/**
+ * Every lesson ends with a number of its own. First the lessons of the book
+ * that are renumbered on the page move, as far as the way is free; what they
+ * leave is free for the new ones, what they take is taken.
+ */
+function giveNumbers(items: PlanItem[], data: CommonplaceYear, reading: Reading, choices: Choices, brought: Map<UUID, Loaded>, believed: boolean) {
+  const removed = new Set(choices.remove);
+  const moves = new Map<UUID, { item: PlanItem; change: Change }>();
+  for (const item of items) {
+    if (!item.lesson || !item.read.number || moves.has(item.lesson.id)) continue;
+    const change = renumbered(item.lesson, item.read.number, data, choices, brought.get(item.lesson.id), believed);
+    if (!change) continue;
+    item.changes.unshift(change);
+    item.kind = 'changed';
+    moves.set(item.lesson.id, { item, change });
+  }
+  const goes = (id: UUID) => {
+    const m = moves.get(id);
+    return m && !isLeftOut(m.item, choices) && isTicked(m.item, m.change, choices) ? m : undefined;
+  };
+  for (let again = true; again; ) {
+    again = false;
+    const holders = new Map<string, string>();
+    for (const l of data.lessons) if (!removed.has(l.id) && !goes(l.id)) holders.set(numberKey(l.number), 'book');
+    for (const [id, m] of moves) {
+      if (!goes(id)) continue;
+      const holder = holders.get(numberKey(m.change.after));
+      if (!holder) holders.set(numberKey(m.change.after), 'page');
+      else {
+        const { after } = m.change;
+        Object.assign(m.change, { on: false, blocked: true, why: holder === 'book' ? `${after} is another lesson in the book` : `${after} is on the page twice` });
+        again = true;
       }
     }
   }
-  return { read: now, changes };
-}
 
-/** The new text is only a part of the old one, and little of it. */
-function isCutShort(before: string, after: string): boolean {
-  const a = fingerprint(before);
-  const b = fingerprint(after);
-  if (b.size >= a.size * 0.6) return false;
-  let shared = 0;
-  for (const [w, n] of b.counts) shared += Math.min(n, a.counts.get(w) ?? 0);
-  return shared >= b.size * 0.9;
-}
-
-// ---------------------------------------------------------------
-// Numbers and names
-// ---------------------------------------------------------------
-
-function giveNumbers(items: PlanItem[], data: CommonplaceYear, reading: Reading, choices: Choices) {
-  const numbers = numberDispenser(data);
+  const final: CommonplaceYear = {
+    ...data,
+    lessons: data.lessons.filter((l) => !removed.has(l.id)).map((l) => (goes(l.id) ? { ...l, number: goes(l.id)!.change.after } : l)),
+  };
+  const numbers = numberDispenser(final);
   const write = numberWriter(data);
-  const yy = data.year % 100;
-  const written = new Map<PlanItem, string>();
+  const last = lastIndex(final);
+  const written = (i: PlanItem) => (i.read.number ? writtenNumber(i.read.number, data, !!choices.keepNumbers) : null);
   const count = new Map<string, number>();
-  for (const item of items) {
-    const n = item.read.number ? readNumber(item.read.number) : null;
-    if (!n) continue;
-    const foreign = n.yy !== null && n.yy !== yy;
-    if (foreign && !choices.keepNumbers) continue;
-    const number = n.yy === null ? `${write(n.index)}${n.suffix}` : foreign ? item.read.number! : item.read.number!;
-    written.set(item, number);
-    count.set(numberKey(number), (count.get(numberKey(number)) ?? 0) + 1);
+  for (const i of items) {
+    const key = written(i) && numberKey(written(i)!);
+    if (key) count.set(key, (count.get(key) ?? 0) + 1);
   }
   // Numbers the text asks for are given first, so that nobody else gets them.
   const first = new Set<string>();
-  const later: PlanItem[] = [];
   for (const item of items) {
-    const number = written.get(item);
-    if (item.lesson) {
-      renumbered(item, number, data, items, written);
-      continue;
-    }
+    if (item.lesson) continue;
+    const number = written(item);
     const key = number ? numberKey(number) : null;
-    if (number && key && !numbers.isTaken(number) && !first.has(key)) {
+    if (item.kind === 'none') {
+      item.number = number ?? '';
+      item.notes.unshift(key && items.some((i) => i.lesson && numberKey(i.lesson.number) === key) ? `${number} is on the page twice` : `The book has no ${number ?? 'lesson with this number'}, and here is no text for it`);
+    } else if (isLeftOut(item, choices)) item.number = number ?? '';
+    else if (number && key && !numbers.isTaken(number)) {
       item.number = number;
       first.add(key);
       numbers.take(number);
-    } else {
-      if (number && key) {
-        item.notes.push(first.has(key) && (count.get(key) ?? 0) > 1 ? `${number} is on the page twice` : `${number} is another lesson in the book`);
-      }
-      later.push(item);
+    } else if (number && key && !(item.like && numberKey(item.like.number) === key)) {
+      item.notes.push(first.has(key) && (count.get(key) ?? 0) > 1 ? `${number} is on the page twice` : `${number} is another lesson in the book`);
     }
   }
   // A lone "#" follows the lesson above it, when that number is free.
   let above: string | null = null;
-  const last = lastIndex(data);
   for (const item of items) {
-    if (!item.number && reading.split === 'numbers' && above) {
+    if (item.kind === 'none' || (!item.lesson && isLeftOut(item, choices))) continue;
+    if (!item.number && reading.split === 'numbers' && above && !item.read.number) {
       const n = readNumber(above);
-      const candidate = n ? write(n.index + 1) : null;
-      if (candidate && !item.read.number && n!.index > last - 1 && !numbers.isTaken(candidate)) {
+      const candidate = n && n.index > last - 1 ? write(n.index + 1) : null;
+      if (candidate && !numbers.isTaken(candidate)) {
         item.number = candidate;
         numbers.take(candidate);
       }
@@ -417,225 +432,170 @@ function giveNumbers(items: PlanItem[], data: CommonplaceYear, reading: Reading,
     if (!item.number) item.number = numbers.next();
     above = item.number;
   }
-  void later;
 }
 
 /** A known lesson that stands on the page under another number. */
-function renumbered(
-  item: PlanItem,
-  number: string | undefined,
-  data: CommonplaceYear,
-  items: PlanItem[],
-  written: Map<PlanItem, string>,
-) {
-  const lesson = item.lesson!;
-  if (!number || numberKey(number) === numberKey(lesson.number)) return;
-  const holder = data.lessons.find((l) => l !== lesson && numberKey(l.number) === numberKey(number));
-  // Taken, unless its holder gets another number on this page too.
-  const moves = holder && items.some((i) => i.lesson === holder && written.has(i) && numberKey(written.get(i)!) !== numberKey(holder.number));
-  item.changes.unshift({
-    field: 'number',
-    before: lesson.number,
-    after: number,
-    on: !holder || !!moves,
-    ...(holder && !moves ? { why: `${number} is another lesson in the book` } : {}),
-  });
-  item.kind = 'changed';
+function renumbered(lesson: Lesson, number: string, data: CommonplaceYear, choices: Choices, brought: Loaded | undefined, believed: boolean): Change | null {
+  const after = writtenNumber(number, data, !!choices.keepNumbers || !!brought);
+  if (!after || numberKey(after) === numberKey(lesson.number)) return null;
+  const change = { field: 'number' as const, before: lesson.number, after };
+  if (!brought) return believed ? { ...change, on: true } : null;
+  const then = numberIn(brought.text);
+  if (numberKey(after) === numberKey(then)) return null;
+  return numberKey(then) === numberKey(lesson.number) ? { ...change, on: true } : { ...change, on: false, why: MOVED_ON };
 }
 
-const FIELD_KIND: Partial<Record<Field, LinkKind>> = { who: 'sources', from: 'references', themes: 'themes' };
+// ---------------------------------------------------------------
+// Names
+// ---------------------------------------------------------------
 
-function newNames(items: PlanItem[], data: CommonplaceYear): NewName[] {
-  const out = new Map<string, NewName>();
-  const known = (['sources', 'themes', 'references'] as const).map((kind) => [kind, data[kind] as Entity[]] as const);
-  const lists = new Map(known);
-  const keys = new Map(known.map(([kind, list]) => [kind, new Set(list.map((e) => textKey(entityName(e)) || entityName(e)))]));
-  for (const item of items) {
-    if (item.kind === 'same') continue;
-    const fields = item.kind === 'new' ? (['who', 'from', 'themes'] as const) : item.changes.map((c) => c.field);
-    for (const field of fields) {
-      const kind = FIELD_KIND[field as Field];
-      if (!kind) continue;
-      for (const name of namesOf(item.read, kind)) {
+/** Puts his answers in the place of the names he was asked about. */
+function answers(data: CommonplaceYear, choices: Choices): (r: ReadLesson) => ReadLesson {
+  if (!Object.values(choices.names).some(Boolean)) return (r) => r;
+  const say = (kind: LinkKind) => (name: string) => {
+    const answer = choices.names[nameKey(kind, name)];
+    if (!answer) return name;
+    const known = (data[kind] as Entity[]).find((e) => e.id === answer);
+    return known ? entityName(known) : answer;
+  };
+  const who = say('sources');
+  const work = say('references');
+  return (r) => ({
+    ...r,
+    ...(r.who ? { who: r.who.map(who) } : {}),
+    ...(r.whoByQuote ? { whoByQuote: r.whoByQuote.map((s) => s.map(who)) } : {}),
+    ...(r.also ? { also: r.also.map(who) } : {}),
+    ...(r.from ? { from: r.from.map((w) => ({ ...w, title: work(w.title), ...(w.author ? { author: who(w.author) } : {}) })) } : {}),
+  });
+}
+
+const QUESTION: Partial<Record<LinkKind, Change['field'][]>> = { sources: ['who', 'also'], references: ['from'] };
+const namesOf = (r: ReadLesson, kind: LinkKind) => (kind === 'sources' ? everyone(r) : (r.from ?? []).map((w) => w.title));
+
+/**
+ * New names that are probably known ones, or one name in two spellings on the
+ * page. While a question is open, a lesson of the book keeps the names it has.
+ */
+function askNames(items: PlanItem[], data: CommonplaceYear, choices: Choices): NewName[] {
+  const out: NewName[] = [];
+  for (const kind of ['sources', 'references'] as const) {
+    const known = new Map((data[kind] as Entity[]).map((e) => [textKey(entityName(e)) || entityName(e), entityName(e)]));
+    const alike = kind === 'sources' ? probablySameName : probablySameTitle;
+    const fresh = new Map<string, { key: string; name: string; count: number; items: PlanItem[] }>();
+    for (const item of items) {
+      if (item.kind === 'none' || isLeftOut(item, choices)) continue;
+      const changes = item.changes.filter((c) => QUESTION[kind]!.includes(c.field));
+      const answered = (name: string) => choices.names[nameKey(kind, name)] !== undefined;
+      for (const name of namesOf(item.source, kind)) {
+        if (known.has(textKey(name) || name)) continue;
+        // In a known lesson a name is a question only as long as it would change something.
+        if (item.lesson && !answered(name) && !changes.some((c) => c.on)) continue;
         const key = nameKey(kind, name);
-        if (out.has(key) || keys.get(kind)!.has(textKey(name) || name)) continue;
-        const like = kind === 'themes' ? null : (lists.get(kind)!.find((e) => probablySameName(entityName(e), name)) ?? null);
-        out.set(key, { kind, name, like });
+        const f = fresh.get(key) ?? { key, name, count: 0, items: [] };
+        f.count += 1;
+        if (!f.items.includes(item)) f.items.push(item);
+        fresh.set(key, f);
       }
     }
-  }
-  return [...out.values()];
-}
-
-function namesOf(r: ReadLesson, kind: LinkKind): string[] {
-  if (kind === 'themes') return r.themes ?? [];
-  if (kind === 'references') return (r.from ?? []).map((w) => w.title);
-  return [...(r.whoByQuote?.flat() ?? r.who ?? []), ...(r.also ?? [])];
-}
-
-// ---------------------------------------------------------------
-// Doing it
-// ---------------------------------------------------------------
-
-export interface Applied {
-  data: CommonplaceYear;
-  added: UUID[];
-  changed: UUID[];
-  removed: UUID[];
-}
-
-export function applyPlan(data: CommonplaceYear, plan: Plan, choices: Choices = NO_CHOICES): Applied {
-  let year: CommonplaceYear = data;
-  if (plan.yearFrom?.taken) {
-    year = { ...year, year: plan.yearFrom.year, ...(plan.yearFrom.theme && !year.theme ? { theme: plan.yearFrom.theme } : {}) };
-  }
-  const link = (kind: LinkKind, names: string[]): UUID[] => {
-    const ids: UUID[] = [];
-    for (const name of names) {
-      const chosen = choices.names[nameKey(kind, name)];
-      if (chosen && (year[kind] as Entity[]).some((e) => e.id === chosen)) {
-        if (!ids.includes(chosen)) ids.push(chosen);
+    // Among new spellings the fullest is the name, then the one that is there most often.
+    const full = (name: string) => words(name).filter((w) => w.length > 1).length;
+    const order = [...fresh.values()].sort((a, b) => full(b.name) - full(a.name) || b.count - a.count || b.name.length - a.name.length);
+    const settled: string[] = [];
+    for (const f of order) {
+      const like = [...known.values()].find((n) => alike(n, f.name)) ?? settled.find((n) => alike(n, f.name));
+      if (!like) {
+        settled.push(f.name);
         continue;
       }
-      const made = ensureNamed(year, kind, [name]);
-      year = made.data;
-      for (const id of made.ids) if (!ids.includes(id)) ids.push(id);
-    }
-    return ids;
-  };
-  const works = (list: Work[]): UUID[] => list.map((w) => ensureWork(w, choices)).filter((x): x is UUID => !!x);
-  const ensureWork = (work: Work, { names }: Choices): UUID | null => {
-    const chosen = names[nameKey('references', work.title)];
-    if (chosen) return chosen;
-    const { data: next, id } = findWork(year, work);
-    year = next;
-    return id;
-  };
-
-  const set = (l: Lesson, field: Change['field'], r: ReadLesson, after: string): Lesson => {
-    switch (field) {
-      case 'number':
-        return { ...l, number: after };
-      case 'title':
-        return withField(l, 'title', r.title);
-      case 'important':
-        return { ...l, important: !!r.important };
-      case 'body':
-        return withBody(l, r.body);
-      case 'who': {
-        const also = link('sources', r.also ?? []);
-        if (!r.whoByQuote) return withSlots(l, [], [...link('sources', r.who ?? []), ...also]);
-        const slots = r.whoByQuote.map((names) => link('sources', names));
-        // The names were counted against the text on the page; the lesson may keep another one.
-        return slots.length === splitSynthesis(l.body).length ? withSlots(l, slots, also) : withSlots(l, [], [...slots.flat(), ...also]);
+      const said = choices.names[f.key];
+      out.push({ key: f.key, kind, name: f.name, like: { name: like }, ...(said === undefined ? {} : { answer: said ? 'same' : 'other' }) });
+      for (const item of f.items) {
+        item.asks.push(f.key);
+        if (said !== undefined || !item.lesson) continue;
+        for (const c of item.changes) if (QUESTION[kind]!.includes(c.field)) Object.assign(c, { on: false, why: c.why ?? 'Waits for your answer below' });
       }
-      case 'from':
-        return { ...l, referenceIds: [...new Set(works(r.from ?? []))] };
-      case 'themes':
-        return { ...l, themeIds: link('themes', r.themes ?? []) };
-      case 'date':
-        return withField(l, 'date', r.date);
-      case 'reflection':
-        return withField(l, 'reflection', r.reflection);
-      case 'original':
-        return withField(withField(l, 'originalText', r.original), 'originalLanguage', r.original ? r.language : undefined);
-      case 'links':
-        return l; // when every number is known, below
-      case 'shareable':
-        return { ...l, visibility: r.shareable ? 'shareable' : 'private' };
     }
-  };
-
-  const at = new Date().toISOString();
-  const lessons = new Map<UUID, Lesson>();
-  const added: Lesson[] = [];
-  const links: Array<{ id: UUID; numbers: string[] }> = [];
-  for (const item of plan.items) {
-    const what = outcome(item, choices);
-    if (what === 'none') continue;
-    const r = item.read;
-    if (what === 'add') {
-      const number = item.lesson ? numberDispenser({ ...year, lessons: [...year.lessons, ...added] }).next() : item.number;
-      let l = createNewLesson(number, { body: r.body });
-      for (const field of ['title', 'important', 'who', 'from', 'themes', 'date', 'reflection', 'original', 'shareable'] as const) {
-        if (speaksOf(r, field)) l = set(l, field, r, '');
-      }
-      added.push(l);
-      if (r.links?.length) links.push({ id: l.id, numbers: r.links });
-      continue;
-    }
-    let l = data.lessons.find((x) => x.id === item.lesson!.id);
-    if (!l) continue;
-    const ticked = item.changes.filter((c) => isTicked(item, c, choices));
-    // The text first: names are matched to the quotes it has.
-    for (const c of [...ticked].sort((a, b) => Number(b.field === 'body') - Number(a.field === 'body'))) {
-      l = set(l, c.field, r, c.after);
-      if (c.field === 'links') links.push({ id: l.id, numbers: r.links ?? [] });
-    }
-    lessons.set(l.id, { ...l, updatedAt: at });
   }
-  year = { ...year, lessons: year.lessons.map((l) => lessons.get(l.id) ?? l) };
-  // A lesson with a new number takes its place by it.
-  const moved = [...lessons.values()].filter((l) => data.lessons.find((x) => x.id === l.id)!.number !== l.number);
-  if (moved.length > 0) {
-    const ids = new Set(moved.map((l) => l.id));
-    year = insertByNumber({ ...year, lessons: year.lessons.filter((l) => !ids.has(l.id)) }, moved);
-  }
-  year = insertByNumber(year, added);
-  year = linkNumbers(year, links);
-  const removed = choices.remove.filter((id) => plan.gone.some((l) => l.id === id));
-  year = removeLessons(year, removed);
-  if (added.length + lessons.size + removed.length === 0) return { data, added: [], changed: [], removed: [] };
-  return { data: tidyNames(data, year), added: added.map((l) => l.id), changed: [...lessons.keys()], removed };
+  return out;
 }
 
-/** A work is known by its title and author: there is more than one "Confessions". */
-function findWork(data: CommonplaceYear, work: Work): { data: CommonplaceYear; id: UUID } {
-  const key = textKey(work.title);
-  const same = data.references.filter((r) => r.title === work.title || textKey(r.title) === key);
-  const mine = same.find((r) => !work.author || !r.author || probablySameName(r.author, work.author));
-  if (mine) {
-    if (!work.author || mine.author) return { data, id: mine.id };
-    const filled = { ...mine, author: work.author, ...(mine.year || !work.year ? {} : { year: work.year }) };
-    return { data: { ...data, references: data.references.map((r) => (r === mine ? filled : r)) }, id: mine.id };
-  }
-  const title = same.length > 0 ? `${work.title} (${work.author})` : work.title;
-  const { data: next, ids } = ensureNamed(data, 'references', [title]);
-  return {
-    id: ids[0],
-    data: {
-      ...next,
-      references: next.references.map((r) =>
-        r.id === ids[0] && !data.references.includes(r)
-          ? { ...r, ...(work.author ? { author: work.author } : {}), ...(work.year ? { year: work.year } : {}) }
-          : r,
-      ),
-    },
-  };
+/** "The Meditations" and "Meditations", "Walden" and "Walden; or, Life in the Woods", one letter more or less. */
+function probablySameTitle(a: string, b: string): boolean {
+  const bare = (s: string) => words(s).filter((w, i) => i > 0 || !/^(?:the|a|an|la|le|el|il|der|die|das)$/.test(w)).join(' ').replace(/^ال/, '');
+  const [x, y] = [bare(a), bare(b)];
+  if (!x || !y) return false;
+  if (x === y) return true;
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  if (long.toLowerCase().startsWith(short.toLowerCase()) && /^\s*[:;,(–—-]/.test(long.slice(short.length))) return true;
+  const longest = Math.max(x.length, y.length);
+  return longest >= 6 && editDistance(x, y, 2) <= (longest >= 12 ? 2 : 1);
 }
 
-/** "See also" by number: lessons of this note, and numbers of others as written. */
-export function linkNumbers(data: CommonplaceYear, links: Array<{ id: UUID; numbers: string[] }>): CommonplaceYear {
-  if (links.length === 0) return data;
-  const byNumber = new Map(data.lessons.map((l) => [numberKey(l.number), l.id]));
-  const wanted = new Map(links.map((l) => [l.id, l.numbers]));
-  return {
-    ...data,
-    lessons: data.lessons.map((l) => {
-      const numbers = wanted.get(l.id);
-      if (!numbers) return l;
-      const next: Lesson = { ...l, linkedLessonIds: [] };
-      const elsewhere: string[] = [];
-      for (const n of numbers) {
-        const id = byNumber.get(numberKey(n));
-        if (id && id !== l.id) next.linkedLessonIds.push(id);
-        else if (!id) elsewhere.push(n);
-      }
-      if (elsewhere.length > 0) next.linkedElsewhere = elsewhere;
-      else delete next.linkedElsewhere;
-      return next;
-    }),
+// ---------------------------------------------------------------
+// A whole saved year
+// ---------------------------------------------------------------
+
+function wholeYear(text: string, data: CommonplaceYear, yearFrom: Plan['yearFrom']): WholeYear | null {
+  const start = text.search(/^@commonplace:/m);
+  if (start < 0) return null;
+  const { draft, ...year } = parseMarkdown(text.slice(start));
+  const taken = data.lessons.length === 0 && (yearFrom?.taken ?? true);
+  /** Entries that say more than a name, and more than this book has already. */
+  const more = (kind: LinkKind) => {
+    const here = new Map((data[kind] as Entity[]).map((e) => [entityName(e), JSON.stringify(saysAbout(e))]));
+    return (year[kind] as Entity[]).filter((e) => Object.keys(saysAbout(e)).length > 0 && here.get(entityName(e)) !== JSON.stringify(saysAbout(e))).length;
   };
+  const left = [
+    year.summary && year.summary !== data.summary && (!taken || data.summary) ? 'the letter of the year' : '',
+    year.theme && year.theme !== data.theme && (!taken || data.theme) ? 'its theme' : '',
+    ...(taken
+      ? []
+      : ([['sources', 'person', 'people'], ['references', 'book', 'books'], ['themes', 'theme', 'themes']] as const).map(([kind, one, many]) => {
+          const n = more(kind);
+          return n > 0 ? `what it says about ${n} ${n === 1 ? one : many}` : '';
+        })),
+    draft?.text.trim() ? 'its unfinished page' : '',
+  ].filter(Boolean);
+  return { year, taken, left };
+}
+
+const NOT_SAID = new Set(['id', 'name', 'title', 'kind', 'color', 'createdAt', 'updatedAt']);
+const saysAbout = (e: Entity) => Object.fromEntries(Object.entries(e).filter(([k, v]) => !NOT_SAID.has(k) && v !== undefined && v !== ''));
+
+// ---------------------------------------------------------------
+// What has to be looked at, and what happens, in words
+// ---------------------------------------------------------------
+
+/** The cards as they stand below each other: what changes in the book, then what is new or was not used. */
+export function cardsOf(plan: Plan): PlanItem[] {
+  const says = (i: PlanItem) => i.kind === 'changed' || i.notes.length > 0;
+  return [...plan.items.filter((i) => i.lesson && says(i)), ...plan.items.filter((i) => !i.lesson)];
+}
+
+export interface Check {
+  /** The card it stands on. */
+  item: string;
+  /** The question about a name; else the card has something to say. */
+  name?: string;
+}
+
+/** Open questions, each once, and cards with a word of warning, in the order they are shown. */
+export function toCheck(plan: Plan, choices: Choices): Check[] {
+  const open = new Set(plan.names.filter((n) => !n.answer).map((n) => n.key));
+  const out: Check[] = [];
+  for (const item of cardsOf(plan)) {
+    if (choices.as[item.key] === 'skip') continue;
+    for (const key of item.asks) if (open.delete(key)) out.push({ item: item.key, name: key });
+    // The same words once more, and nothing else, need no look.
+    const news = item.twin ? item.notes.some((n) => !n.startsWith('The book has it')) : item.notes.length > 0;
+    if (news || (item.like && choices.as[item.key] !== 'new')) out.push({ item: item.key });
+  }
+  return out;
+}
+
+export function sayChecks(checks: Check[]): string {
+  const names = checks.length > 0 && checks.every((c) => c.name);
+  return names ? `${plural(checks.length, 'name')} to check` : `${checks.length} to check`;
 }
 
 export interface Tally {
@@ -649,13 +609,13 @@ export function tally(plan: Plan, choices: Choices): Tally {
   const out: Tally = { add: 0, change: 0, remove: choices.remove.filter((id) => plan.gone.some((l) => l.id === id)).length, same: 0 };
   for (const item of plan.items) {
     const what = outcome(item, choices);
-    if (what === 'none') out.same += choices.as[item.key] === 'skip' ? 0 : 1;
-    else out[what] += 1;
+    if (what !== 'none') out[what] += 1;
+    else if (item.lesson && !isLeftOut(item, choices)) out.same += 1;
   }
   return out;
 }
 
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+export const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /** What the button says: "Add 9 and change 3". */
 export function sayTally({ add, change, remove }: Tally): string {
@@ -670,7 +630,7 @@ export function sayTally({ add, change, remove }: Tally): string {
 }
 
 /** What happened, for the message afterwards. */
-export function sayApplied({ added, changed, removed }: Applied): string {
+export function sayApplied({ added, changed, removed }: Pick<Applied, 'added' | 'changed' | 'removed'>): string {
   const parts = [
     added.length ? `${plural(added.length, 'lesson')} added` : '',
     changed.length ? `${changed.length} changed` : '',
