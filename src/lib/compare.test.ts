@@ -1,7 +1,7 @@
 /** One lesson against its text on the page: what is offered, what is ticked, and that exactly this is written. */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createEmptyYear } from './data';
-import { diffWords } from './diff';
+import { diffItems, diffWords } from './diff';
 import { applyPlan, makePlan, NO_CHOICES, planReading, tickOf } from './plan';
 import type { Reading } from './reading';
 import { demoYear } from '../sample/demo';
@@ -81,6 +81,21 @@ describe('taking away never starts ticked', () => {
     // Another one in the place of one is a change, and so is one more.
     expect(listed(makePlan('26#30\nOne thought, said twice.\nThemes: method, patience', book))).toEqual([['themes', 'path, method', 'method, patience', true]]);
     expect(listed(makePlan('26#30\nOne thought, said twice.\nThemes: path, method, patience', book))).toEqual([['themes', 'path, method', 'path, method, patience', true]]);
+  });
+
+  it('a theme with a comma in it is one theme, and the card shows it so', () => {
+    const book = after(y, '26#30\nOne thought.\nThemes: "fear, trembling", path');
+    const [c] = makePlan('26#30\nOne thought.\nThemes: fear, trembling, path', book).items[0].changes;
+    expect([c.before, c.after]).toEqual(['"fear, trembling", path', 'fear, trembling, path']);
+    expect(diffItems(c.before, c.after, ', ')).toEqual([
+      { kind: 'out', text: '"fear, trembling"' },
+      { kind: 'same', text: ' ' },
+      { kind: 'in', text: 'fear' },
+      { kind: 'same', text: ', ' },
+      { kind: 'in', text: 'trembling' },
+      { kind: 'same', text: ', ' },
+      { kind: 'same', text: 'path' },
+    ]);
   });
 
   it('in a lesson he brought in, he took it away himself', () => {

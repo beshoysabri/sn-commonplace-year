@@ -14,7 +14,7 @@
  * What is shown is what will be written, to the letter.
  */
 import { splitSynthesis } from './fragments';
-import { lessonToText, readOwn, writeDate, writeWho } from './lesson-text';
+import { joinItems, lessonToText, readOwn, writeDate, writeWho } from './lesson-text';
 import { takesAway } from './match';
 import { mend } from './mend';
 import { numberKey } from './numbering';
@@ -85,7 +85,7 @@ function valueOf(r: ReadLesson, field: Part, year: number, exact: boolean): Valu
     const shown = lined(s ?? '');
     return { shown, key: exact ? shown : loose(shown) };
   };
-  const names = (list: string[], sign: string): Value => ({ shown: list.join(sign), key: inAnyOrder(list.map(keyOf)) });
+  const names = (list: string[], sign: ',' | ';'): Value => ({ shown: joinItems(list, sign), key: inAnyOrder(list.map(keyOf)) });
   switch (field) {
     case 'title':
       return text(r.title);
@@ -104,11 +104,11 @@ function valueOf(r: ReadLesson, field: Part, year: number, exact: boolean): Valu
       };
     }
     case 'also':
-      return names(plainNames(r).also ?? [], '; ');
+      return names(plainNames(r).also ?? [], ';');
     case 'from':
-      return names((r.from ?? []).map((w) => w.title), '; ');
+      return names((r.from ?? []).map((w) => w.title), ';');
     case 'themes':
-      return names(r.themes ?? [], ', ');
+      return names(r.themes ?? [], ',');
     case 'date':
       return { shown: r.date ? writeDate(r.date, year) : '', key: r.date ?? '' };
     case 'reflection':
