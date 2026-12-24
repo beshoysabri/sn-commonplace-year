@@ -31,6 +31,12 @@ export interface Mark {
   weak: boolean;
 }
 
+/**
+ * Stands on a page in the place of a lesson that needs no reading. What is above
+ * it and what is below it are two texts; it is never seen on the page itself.
+ */
+export const GAP = '\u{e011}';
+
 /** Stands in front of a line that begins with the same picture as its neighbours; never seen outside the reader. */
 const PICTURE = '\u{e010}';
 /** Pictures that chats use for nothing but this. Any other is his, and stays in the text. */

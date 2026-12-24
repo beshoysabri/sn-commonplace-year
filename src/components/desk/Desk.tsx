@@ -153,32 +153,29 @@ export function Desk({ store, state, page, onPage, searchQuery, showImportantOnl
   const missesSome = data.lessons.length > 0 && (draft ? !draft.whole : bare);
 
   if (page === 'write') {
-    const write = (
-      <Write
-        store={store}
-        data={data}
-        draft={draft}
-        locked={locked}
-        startAt={startAt}
-        bare={bare}
-        onBare={setBare}
-        onAll={missesSome ? bringAll : undefined}
-        onClose={() => onPage('table')}
-        onShow={showInTable}
-      />
-    );
-    return narrow ? (
-      <div className="cp-desk cp-desk-writing">{write}</div>
-    ) : (
-      <div className="cp-desk">
-        <Head page={page} onPage={onPage} state={{ ...state, ...stepsOnPage(store, state) }} store={store}>
-          {missesSome && !locked && (
-            <button type="button" className="cp-link" onClick={bringAll}>
-              Bring in all {data.lessons.length} lessons
-            </button>
-          )}
-        </Head>
-        {write}
+    return (
+      <div className={narrow ? 'cp-desk cp-desk-writing' : 'cp-desk'}>
+        {!narrow && (
+          <Head page={page} onPage={onPage} state={{ ...state, ...stepsOnPage(state) }} store={store}>
+            {missesSome && !locked && (
+              <button type="button" className="cp-link" onClick={bringAll}>
+                Bring in all {data.lessons.length} lessons
+              </button>
+            )}
+          </Head>
+        )}
+        <Write
+          store={store}
+          data={data}
+          draft={draft}
+          locked={locked}
+          startAt={startAt}
+          bare={bare}
+          onBare={setBare}
+          onAll={missesSome ? bringAll : undefined}
+          onClose={() => onPage('table')}
+          onShow={showInTable}
+        />
       </div>
     );
   }

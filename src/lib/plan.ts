@@ -19,8 +19,9 @@ import { pairUp, type BookLesson } from './match';
 import { lastIndex, numberDispenser, numberKey, numberWriter, readNumber } from './numbering';
 import { entityName, type Entity, type LinkKind } from './ops';
 import { knownIn, readLessons, type Line, type ReadLesson, type Reading, type ReadOptions } from './reading';
+import { GAP } from './reading/marks';
 import { ownNumbers } from './reading/numbers';
-import { cleanLines } from './reading/text';
+import { cleanLines, normalizeBreaks } from './reading/text';
 import { editDistance, probablySameName, textKey, words } from './similar';
 import type { Applied } from './apply';
 import type { Work } from './reading/types';
@@ -141,6 +142,8 @@ interface Page {
   /** Notes to himself, by the line they stand on. */
   asides: Line[];
   lines: string[];
+  /** Made of several texts, each read by itself, a list of another year with that year. */
+  apart?: boolean;
 }
 
 const NOTE_TEXT = /^@(?:lesson|commonplace):/m;
@@ -153,9 +156,66 @@ function pageOf(text: string, data: CommonplaceYear, year: number, choices: Choi
   const last = lastPages.get(data) ?? [];
   const known = last.find((p) => p.id === id);
   if (known) return known.page;
-  const page = readPage(text, optionsFor(data, year, choices));
+  const page = text.includes(GAP) ? readApart(text, data, year, choices) : readPage(text, optionsFor(data, year, choices));
   lastPages.set(data, [{ id, page }, ...last.slice(0, 3)]);
   return page;
+}
+
+const lastTexts = new WeakMap<CommonplaceYear, Map<string, Page>>();
+
+/**
+ * A page with lessons on it that he left alone. What he has written between two
+ * of them is a text by itself: nothing in it goes on from what stands further
+ * up, no heading reaches over them, and a list in it may have a year of its own.
+ */
+function readApart(text: string, data: CommonplaceYear, year: number, choices: Choices): Page {
+  const known = lastTexts.get(data) ?? new Map<string, Page>();
+  if (known.size > 500) known.clear();
+  lastTexts.set(data, known);
+  const options = optionsFor(data, year, choices);
+  const read = (own: string): Page => {
+    const id = `${year} ${choices.split ?? ''} ${own}`;
+    let page = known.get(id);
+    if (!page) {
+      page = readPage(own, options);
+      const listYear = yearOf(page.reading, data.year);
+      if (listYear && listYear !== year) {
+        page = readPage(own, optionsFor(data, listYear, choices));
+        page = { ...page, reading: { ...page.reading, year: listYear } };
+      }
+      known.set(id, page);
+    }
+    return page;
+  };
+  const raw = normalizeBreaks(text).split('\n');
+  const pages: Array<{ from: number; page: Page }> = [];
+  let from = 0;
+  for (let n = 0; n <= raw.length; n++) {
+    if (n < raw.length && raw[n] !== GAP) continue;
+    const own = raw.slice(from, n);
+    if (own.some((s) => s.trim())) pages.push({ from, page: read(own.join('\n')) });
+    from = n + 1;
+  }
+  const readings = pages.map((p) => movedBy(p.page.reading, (n) => n + p.from));
+  const ofYear = readings.find((r) => r.year && r.year !== data.year) ?? readings.find((r) => r.year);
+  const splits = [...new Set(readings.flatMap((r) => (r.lessons.length > 0 ? (r.splits ?? [r.split]) : [])))];
+  return {
+    reading: {
+      ...(ofYear ? { year: ofYear.year, ...(ofYear.theme ? { theme: ofYear.theme } : {}) } : {}),
+      lessons: readings.flatMap((r) => r.lessons),
+      leftOut: readings.flatMap((r) => r.leftOut),
+      above: readings.flatMap((r) => r.above ?? []),
+      split: splits.includes('numbers') ? 'numbers' : (splits[0] ?? 'one'),
+      splits,
+    },
+    block: (r) => {
+      const { from: at, page } = pages.filter((p) => p.from <= r.lines[0]).at(-1)!;
+      return page.block({ ...r, lines: [r.lines[0] - at, r.lines[1] - at] });
+    },
+    asides: pages.flatMap(({ from: at, page }) => page.asides.map((a) => ({ ...a, n: a.n + at }))),
+    lines: cleanLines(text).map((l) => l.s),
+    apart: true,
+  };
 }
 
 function readPage(text: string, options: ReadOptions): Page {
@@ -167,18 +227,21 @@ function readPage(text: string, options: ReadOptions): Page {
   }
   // The reader never sees the notes; its line numbers are put back to the page's.
   const reading = readLessons(kept.map((n) => lines[n]).join('\n'), options);
-  const at = (n: number) => kept[n] ?? n;
   return {
-    reading: {
-      ...reading,
-      lessons: reading.lessons.map((l) => ({ ...l, lines: [at(l.lines[0]), at(l.lines[1])] as [number, number] })),
-      leftOut: reading.leftOut.map((l) => ({ ...l, n: at(l.n) })),
-    },
+    reading: movedBy(reading, (n) => kept[n] ?? n),
     block: (r) => lines.slice(r.lines[0], r.lines[1] + 1).filter((s) => !isAside(s)).join('\n'),
     asides: lines.flatMap((s, n) => (isAside(s) && readAside(s) ? [{ s: readAside(s), n }] : [])),
     lines,
   };
 }
+
+/** The same, on other lines. */
+const movedBy = (reading: Reading, at: (n: number) => number): Reading => ({
+  ...reading,
+  lessons: reading.lessons.map((l) => ({ ...l, lines: [at(l.lines[0]), at(l.lines[1])] as [number, number] })),
+  leftOut: reading.leftOut.map((l) => ({ ...l, n: at(l.n) })),
+  ...(reading.above ? { above: reading.above.map(({ line, by }) => ({ line: { ...line, n: at(line.n) }, by: by.map(at) })) } : {}),
+});
 
 /**
  * A lesson that was brought in ends where it ended then, however the reader
@@ -287,7 +350,7 @@ export function makePlan(text: string, data: CommonplaceYear, loaded: Loaded[] =
   let page = asBrought(pageOf(text, data, data.year, choices), loaded, data);
 
   // The first list in an empty note brings its year along.
-  const listYear = page.reading.year ?? yearOfNumbers(page.reading, data.year);
+  const listYear = yearOf(page.reading, data.year);
   let yearFrom: Plan['yearFrom'] = null;
   let year = data.year;
   if (listYear && listYear !== data.year) {
@@ -295,14 +358,14 @@ export function makePlan(text: string, data: CommonplaceYear, loaded: Loaded[] =
     const { theme } = page.reading;
     yearFrom = { year: listYear, ...(theme ? { theme } : {}), taken };
     // "28 Dec" on a list of 2026 is a day of 2026, in whatever book it goes.
-    page = pageOf(text, data, listYear, choices);
+    if (!page.apart) page = pageOf(text, data, listYear, choices);
     if (taken) {
       year = listYear;
       options = optionsFor(data, year, choices);
     } else page = asBrought(page, loaded, data);
   }
   const inYear = year === data.year ? data : { ...data, year };
-  return { ...planPage(page, inYear, loaded, choices, options), year, yearFrom, whole: wholeYear(text, data, yearFrom) };
+  return { ...planPage(page, inYear, loaded, choices, options), year, yearFrom, whole: wholeYear(text.replaceAll(GAP, ''), data, yearFrom) };
 }
 
 /** The same for lessons that were read already. */
@@ -311,6 +374,9 @@ export function planReading(reading: Reading, text: string, data: CommonplaceYea
   const page = asBrought({ reading, block: (r) => lines.slice(r.lines[0], r.lines[1] + 1).join('\n'), asides: [], lines }, loaded, data);
   return { ...planPage(page, data, loaded, choices, optionsFor(data, data.year, choices)), year: data.year, yearFrom: null, whole: null };
 }
+
+/** The year of a list, as it says itself or as its numbers do. */
+const yearOf = (reading: Reading, noteYear: number): number | null => reading.year ?? yearOfNumbers(reading, noteYear);
 
 function yearOfNumbers(reading: Reading, noteYear: number): number | null {
   const years = reading.lessons.flatMap((l) => {
@@ -351,12 +417,17 @@ function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: 
   );
 
   // Labels on top of the page speak of the lessons that are new on it, not of those brought in.
+  let forNone: Line[] = [];
   if (brought.size > 0 && hasLabelsAbove(page)) {
+    const apart = new Set<number>();
     pairs.lesson.forEach((l, i) => {
       if (l === null || !brought.has(data.lessons[l].id)) return;
       sources[i] = byItself(sources[i], page, data, options);
+      if (sources[i] !== reading.lessons[i]) apart.add(sources[i].lines[0]);
       reads[i] = answer(sources[i]);
     });
+    // Those that only stand above such are of no use, and he is told.
+    forNone = (reading.above ?? []).filter(({ by }) => by.every((n) => apart.has(n))).map(({ line }) => line);
   }
 
   const claimed = new Set<UUID>();
@@ -389,7 +460,7 @@ function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: 
   }
 
   findTwins(items, data.year, judge);
-  const reading2 = { ...reading, leftOut: placeAsides(page, items, reading.leftOut) };
+  const reading2 = { ...reading, leftOut: placeAsides(page, items, [...reading.leftOut, ...forNone]) };
   // One or two numbers that are taken are said on their cards; a whole list of them is said once.
   const ownCount = !pairs.believed && pairs.astray > 2;
 
@@ -418,7 +489,7 @@ function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: 
 function hasLabelsAbove({ reading, asides, lines }: Page): boolean {
   const known = new Set([...reading.leftOut, ...asides].map((l) => l.n));
   for (const { lines: [from, to] } of reading.lessons) for (let n = from; n <= to; n++) known.add(n);
-  return lines.some((s, n) => s.trim() && !known.has(n));
+  return lines.some((s, n) => s.trim() && s !== GAP && !known.has(n));
 }
 
 const alone = new WeakMap<CommonplaceYear, Map<string, ReadLesson[]>>();

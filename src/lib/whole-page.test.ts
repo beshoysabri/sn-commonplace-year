@@ -273,7 +273,7 @@ describe('the book changes while the page is unfinished', () => {
   it('an empty year fills up', () => {
     const empty = createEmptyYear(2026);
     const first = write(empty, () => 'Bread is a slow teacher.');
-    expect(first).toEqual({ text: 'Bread is a slow teacher.', since: expect.any(String), whole: true });
+    expect(first).toEqual({ text: 'Bread is a slow teacher.', whole: true });
     const later = add(empty, '26#1', 'From the phone.');
     expect(followBook(first, empty, later)!.text).toBe('26#1\nFrom the phone.\n\nBread is a slow teacher.');
   });

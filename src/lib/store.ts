@@ -12,6 +12,7 @@ import { adoptIdentity, mergeFields, mergeYears, NOTHING, sameContent, sameYear,
 import { isFromOldCopy, lostLines, parseMarkdown, serializeMarkdown } from './markdown';
 import { mergePage } from './merge-text';
 import { numberDispenser } from './numbering';
+import { isClearing, isPageStep } from './page';
 import type { BridgeState, OpenNote, StandardNotesBridge } from './sn-bridge';
 import type { CommonplaceYear, Draft } from '../types/commonplace';
 import { baseOf, joinSigns, knows, newEditor, printOf, readSigns, sameSign, sign, withVersion, writeSigns, type Sign, type Version } from './versions';
@@ -42,6 +43,8 @@ export interface StoreState {
   /** What Undo and Redo would take back; null when there is nothing. */
   undo: string | null;
   redo: string | null;
+  /** Whether that step took the Desk's page along, and the page is still as the step left it: "3 lessons added". */
+  withPage: { undo: boolean; redo: boolean };
   toast: Toast | null;
   /** Small synced settings of the Desk (columns, row height…). */
   prefs: Record<string, unknown>;
@@ -146,6 +149,7 @@ export class YearStore {
       unsaved: false,
       undo: null,
       redo: null,
+      withPage: { undo: false, redo: false },
       toast: null,
       prefs: {},
     };
@@ -256,7 +260,7 @@ export class YearStore {
     this.savedAt = 0;
     this.answers = 0;
     this.answering = false;
-    this.set({ ...read, noteId, locked, unsaved: false, undo: null, redo: null, toast: null });
+    this.show({ ...read, noteId, locked, unsaved: false, toast: null });
     if (homeless > 0) this.toast(`${homeless === 1 ? 'One line' : `${homeless} lines`} of this note had no place in the year. Look on the Write page of the Desk.`);
   }
 
@@ -313,7 +317,7 @@ export class YearStore {
     this.dirty = ours;
     this.answering = ours && !waiting;
     // Undo stays: it is applied to what is there now (see `revert`).
-    this.set({ data: ours ? data : theirs, draft, unsaved: ours && this.state.unsaved });
+    this.show({ data: ours ? data : theirs, draft, unsaved: ours && this.state.unsaved });
     if (ours && waiting) this.saveSoon();
     else if (ours && this.answers < MOST_ANSWERS) this.saveSoon(crossed ? TYPING_DELAY : QUIET + Math.random() * 10_000);
     else if (this.timer) clearTimeout(this.timer);
@@ -342,7 +346,7 @@ export class YearStore {
     this.future = [];
     this.keep(text, { year: after, draft, signs });
     this.dirty = false;
-    this.set({ data: after, draft, unsaved: false, undo: step.label, redo: null });
+    this.show({ data: after, draft, unsaved: false });
     this.toast('An older version of this note was brought back.', { label: 'Undo', run: () => this.undoStep(step) }, true);
   }
 
@@ -426,7 +430,7 @@ export class YearStore {
     this.future = [];
     // The message below speaks of the last change: this one takes its place.
     const message = this.state.toast?.stays ? this.state.toast : null;
-    this.set({ data: after, draft: drafts ? drafts.after : followBook(this.state.draft, before, after), undo: label, redo: null, toast: message });
+    this.show({ data: after, draft: drafts ? drafts.after : followBook(this.state.draft, before, after), toast: message });
     this.dirty = true;
     this.answers = 0;
     this.answering = false;
@@ -435,13 +439,34 @@ export class YearStore {
     return true;
   }
 
+  /**
+   * The step that Undo takes back, or that Redo does again. One that changed
+   * the Desk's page is passed over as long as something else stands there than
+   * it has left: what he has written since is in the middle of it. (What was
+   * cleared comes back beside that.)
+   */
+  private next(steps: Step[], left: 'before' | 'after', now: Pick<StoreState, 'draft' | 'data'> = this.state): Step | undefined {
+    for (let i = steps.length - 1; i >= 0; i--) {
+      const step = steps[i];
+      if (!isPageStep(step.label) || (left === 'after' && isClearing(step.label)) || asLeft(step, left, now)) return step;
+    }
+    return undefined;
+  }
+
+  /** The book and the page as they are now, and which steps come next. */
+  private show(now: Pick<StoreState, 'data' | 'draft'> & Partial<StoreState>) {
+    const [undo, redo] = [this.next(this.past, 'after', now), this.next(this.future, 'before', now)];
+    this.set({ ...now, undo: undo?.label ?? null, redo: redo?.label ?? null, withPage: { undo: asLeft(undo, 'after', now), redo: asLeft(redo, 'before', now) } });
+  }
+
   undo() {
-    this.undoStep(this.past[this.past.length - 1]);
+    this.undoStep(this.next(this.past, 'after'));
   }
 
   redo() {
-    if (this.future.length === 0 || this.refuse()) return;
-    const step = this.future.pop()!;
+    const step = this.next(this.future, 'before');
+    if (!step || this.refuse()) return;
+    this.future.splice(this.future.indexOf(step), 1);
     this.past.push(step);
     this.revert(step.before, step.after, step.draft && [step.draft.before, step.draft.after]);
     this.toast(`Done again: ${lowerFirst(step.label)}`, { label: 'Undo', run: () => this.undoStep(step) });
@@ -465,14 +490,8 @@ export class YearStore {
   private revert(from: CommonplaceYear, to: CommonplaceYear, draft?: [Draft | null, Draft | null]) {
     const now = this.state.data;
     const data = now === from ? to : settleNumbers(mergeYears(from, to, now, 'now'), now);
-    const label = (steps: Step[]) => steps[steps.length - 1]?.label ?? null;
     const page = followBook(this.state.draft, now, data);
-    this.set({
-      data,
-      draft: draft ? mergeDrafts(followBook(draft[0], from, data), followBook(draft[1], to, data), page, data) : page,
-      undo: label(this.past),
-      redo: label(this.future),
-    });
+    this.show({ data, draft: draft ? mergeDrafts(followBook(draft[0], from, data), followBook(draft[1], to, data), page, data) : page });
     this.dirty = true;
     this.answers = 0;
     this.answering = false;
@@ -482,7 +501,7 @@ export class YearStore {
   /** Keeps the Desk's unfinished text in the note. */
   setDraft(draft: Draft | null) {
     if (this.state.kind !== 'year' || this.refuse()) return;
-    this.set({ draft: draft?.text.trim() ? draft : null });
+    this.show({ data: this.state.data, draft: draft?.text.trim() ? draft : null });
     this.answers = 0;
     this.answering = false;
     this.since ??= Date.now();
@@ -525,6 +544,10 @@ export class YearStore {
     }
   }
 }
+
+/** Whether the step took the page along, and the page says what it said then. */
+const asLeft = (step: Step | undefined, side: 'before' | 'after', { draft, data }: Pick<StoreState, 'draft' | 'data'>): boolean =>
+  !!step?.draft && wordsOn(step.draft[side], data) === wordsOn(draft, data);
 
 const lowerFirst = (s: string) => (/^\p{Lu}\p{Ll}/u.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
 

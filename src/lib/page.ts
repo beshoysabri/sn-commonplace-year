@@ -31,28 +31,17 @@ export const isPageStep = (label: string | null): boolean => !!label && STEPS.ha
 /** All that was on it is gone from the page, and comes back beside whatever he has written since. */
 export const isClearing = (label: string | null): boolean => label === PAGE_STEPS.clear || label === PAGE_STEPS.discard;
 
-/** The texts that steps have left on the page. */
-const leftBySteps = new WeakMap<object, Set<string>>();
-
-export function changePage(store: YearStore, step: keyof typeof PAGE_STEPS, draft: Draft | null, said?: string, note?: string | null): boolean {
-  if (!store.change(PAGE_STEPS[step], (y) => y, { draft, ...(said ? { toast: said } : {}), ...(note === undefined ? {} : { note }) })) return false;
-  if (!leftBySteps.has(store)) leftBySteps.set(store, new Set());
-  leftBySteps.get(store)!.add(draft?.text ?? '');
-  return true;
-}
+export const changePage = (store: YearStore, step: keyof typeof PAGE_STEPS, draft: Draft | null, said?: string, note?: string | null): boolean =>
+  store.change(PAGE_STEPS[step], (y) => y, { draft, ...(said ? { toast: said } : {}), ...(note === undefined ? {} : { note }) });
 
 /**
  * What the arrows may do while he looks at the page. With words on it they act
- * on the page and on nothing else, and only as long as he wrote nothing since:
- * then his own Ctrl+Z comes first. (A cleared page comes back above the new one.)
+ * on nothing else: they take back what was done to the page, or what has just
+ * gone from it into the book, as long as he has written nothing since.
  */
-export function stepsOnPage(store: YearStore, { draft, undo, redo }: Pick<StoreState, 'draft' | 'undo' | 'redo'>): Pick<StoreState, 'undo' | 'redo'> {
-  if (!draft) return { undo, redo };
-  const untouched = !!leftBySteps.get(store)?.has(draft.text);
-  return {
-    undo: isPageStep(undo) && (untouched || isClearing(undo)) ? undo : null,
-    redo: isPageStep(redo) ? redo : null,
-  };
+export function stepsOnPage({ draft, undo, redo, withPage }: Pick<StoreState, 'draft' | 'undo' | 'redo' | 'withPage'>): Pick<StoreState, 'undo' | 'redo'> {
+  const onIt = (step: string | null, took: boolean) => (!draft || took || isPageStep(step) ? step : null);
+  return { undo: onIt(undo, withPage.undo), redo: onIt(redo, withPage.redo) };
 }
 
 const whole = new WeakMap<PageChoices, Choices>();
@@ -245,6 +234,13 @@ export function loadedOn(draft: Draft | null, data: CommonplaceYear, then: Map<U
   });
 }
 
+/**
+ * When a page is made it knows all that was changed in the book until then. That
+ * is the last change there is, and not the time on the clock: what another
+ * device has written a moment before may not have come yet.
+ */
+export const lastChange = (data: CommonplaceYear): string | undefined => data.lessons.map((l) => l.updatedAt).sort().at(-1);
+
 export interface Brought {
   draft: Draft;
   /** How many were put on the page, or brought up to date there. */
@@ -268,6 +264,8 @@ export function bringOnto(draft: Draft | null, data: CommonplaceYear, lessons: L
   const fresh: Lesson[] = [];
   const first: number[] = [];
   let put = 0;
+  // How these looked when they were brought is not known any more, only that the book has changed them since.
+  const older = new Set(loadedNow.flatMap((l) => (l.movedOn && !then.has(l.id) ? [l.id] : [])));
   // From the end, so that the lines above keep their places.
   const there = lessons.filter((l) => on.get(l.id)?.lesson).sort((a, b) => on.get(b.id)!.source.lines[0] - on.get(a.id)!.source.lines[0]);
   for (const l of lessons) if (!there.includes(l)) fresh.push(l);
@@ -276,6 +274,7 @@ export function bringOnto(draft: Draft | null, data: CommonplaceYear, lessons: L
     const now = lessonToText(data, l);
     const was = then.get(l.id);
     first.push(from);
+    if (older.has(l.id)) continue;
     if (was === undefined || (was !== now && lines.slice(from, to + 1).join('\n').trim() === was.trim())) {
       if (was !== undefined) {
         lines.splice(from, to - from + 1, ...now.split('\n'));
@@ -296,9 +295,10 @@ export function bringOnto(draft: Draft | null, data: CommonplaceYear, lessons: L
   const text = below(above);
   if (fresh.length > 0) first.push(above ? above.split('\n').length + 1 : 0);
   for (const l of fresh) then.set(l.id, lessonToText(data, l));
-  const loaded = [...new Set([...(draft?.loaded ?? []), ...lessons.map((l) => numberIn(then.get(l.id)!, data))])];
+  const loaded = [...new Set([...(draft?.loaded ?? []), ...lessons.flatMap((l) => (then.has(l.id) ? [numberIn(then.get(l.id)!, data)] : []))])];
+  const since = draft?.since ?? lastChange(data);
   return {
-    draft: { ...draft, text, ...(choices ? { choices } : {}), loaded, since: draft?.since ?? new Date().toISOString() },
+    draft: { ...draft, text, ...(choices ? { choices } : {}), loaded, ...(since ? { since } : {}) },
     put: put + fresh.length,
     line: Math.min(...first),
   };

@@ -9,9 +9,10 @@
 import { lessonToText } from './lesson-text';
 import { numberKey } from './numbering';
 import { lessonOf } from './reading';
+import { GAP } from './reading/marks';
 import { nameLine } from './reading/names';
 import { ownNumbers } from './reading/numbers';
-import { readLabel } from './reading/text';
+import { isTagLine, readDate, readLabel } from './reading/text';
 import type { CommonplaceYear, Draft, Lesson, UUID } from '../types/commonplace';
 
 export interface YearPage {
@@ -78,7 +79,7 @@ export function untouched(lines: string[], texts: Map<UUID, string>): Standing[]
 }
 
 export interface HisPart {
-  /** The page with blank lines in the place of the lessons he left alone; every other line is where it was. */
+  /** The page with a gap in the place of each lesson he left alone; every other line is where it was. */
   text: string;
   /** Those lessons. */
   alone: Standing[];
@@ -93,10 +94,16 @@ export function hisPart(text: string, data: CommonplaceYear): HisPart {
   const known = last.find((x) => x.text === text);
   if (known) return known.part;
   const lines = text.split('\n');
-  // A label or a name below it, after a blank line, is meant for that lesson: then it is not left alone.
-  const goesOn = (s: string | undefined) => !!s && (!!readLabel(s.trim()) || !!nameLine(s.trim()));
+  // A label, a name or a day below it, after a blank line, is meant for that lesson: then it is not left alone.
+  const goesOn = (line: string | undefined) => {
+    const s = line?.trim();
+    return !!s && (!!readLabel(s) || !!nameLine(s) || isTagLine(s) || !!readDate(s, data.year));
+  };
   const alone = untouched(lines, page.texts).filter(({ lines: [, to] }) => !goesOn(lines.slice(to + 1).find((s) => s.trim())));
-  for (const { lines: [from, to] } of alone) lines.fill('', from, to + 1);
+  for (const { lines: [from, to] } of alone) {
+    lines.fill('', from, to + 1);
+    lines[from] = GAP;
+  }
   const part = { text: lines.join('\n'), alone };
   lately.set(page, [{ text, part }, ...last.slice(0, 3)]);
   return part;

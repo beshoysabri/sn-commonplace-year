@@ -38,8 +38,16 @@ const ONLY_DIGITS = new RegExp(`^${DIGIT}{1,3}\\s*$`);
 /** "26-06", "2024-1", with nothing behind it but a star: "24-7 is a lie" is a sentence. "26.1" too, when others follow. */
 const DASHED = new RegExp(`^\\s*(?:[-*•●]\\s+)?(?:#{1,6}\\s+|\\*{1,3})?((?:20|٢٠)?${DIGIT}{2})([-.])(${DIGIT}{1,3})\\*{0,3}[.:)]?\\s*((?:[★⭐☆🌟].*?)?)\\*{0,3}\\s*$`, 'u');
 
+/** A star in front of the number says what one behind it says. */
+const STAR_IN_FRONT = /^\s*([★⭐☆🌟]\u{fe0f}?)\s*(?=\S)/u;
+
 /** A line that starts a lesson with its number. */
 export function readNumberLine(s: string, own?: OwnNumber): NumberLine | null {
+  const star = STAR_IN_FRONT.exec(s);
+  if (star) {
+    const line = readNumberLine(s.slice(star[0].length), own);
+    return line && { ...line, head: `${star[1]} ${line.head}`.trimEnd() };
+  }
   const label = NUMBER_LABEL.exec(s);
   const line = label ? s.slice(label[0].length) : s;
   const mine = own?.(line);

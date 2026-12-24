@@ -501,6 +501,7 @@
 /* -------- Write -------- */
 .cp-write { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .cp-write-two { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 0.85fr); border-top: 1px solid var(--cp-border); }
+.cp-write-one { display: contents; }
 .cp-write-page { min-height: 0; display: flex; }
 .cp-write-text {
   flex: 1;

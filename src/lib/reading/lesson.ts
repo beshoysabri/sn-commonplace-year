@@ -42,6 +42,8 @@ export interface Above {
   check?: string;
   /** Some lesson took it. Else the line is not part of any. */
   used?: boolean;
+  /** Those that did. */
+  by?: ReadLesson[];
   /** It belongs to this lesson alone: the day of a message, the book of a clipping. */
   own?: boolean;
 }
@@ -152,6 +154,7 @@ function takeFromAbove(out: ReadLesson, above: Above) {
   if (date && !out.date) took.date = out.date = date;
   if (Object.keys(took).length === 0) return;
   above.used = true;
+  above.by = [...(above.by ?? []), out];
   if (!above.own) out.inherited = { ...out.inherited, ...took, ...(out.inherited?.themes ? { themes: [...out.inherited.themes, ...(took.themes ?? [])] } : {}) };
   if (!above.check) return;
   out.checks.push(above.check);

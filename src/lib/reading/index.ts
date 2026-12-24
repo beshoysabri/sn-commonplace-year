@@ -13,7 +13,7 @@ import { ownNumbers } from './numbers';
 import { readReadable } from './readable';
 import { findSaved, readSaved, withoutOthers } from './saved';
 import { cleanLines, normalizeBreaks } from './text';
-import type { Line, ReadOptions, Reading, Split } from './types';
+import type { Line, ReadLesson, ReadOptions, Reading, Split } from './types';
 
 export { isDivider } from './marks';
 export { isNumberLine } from './numbers';
@@ -100,6 +100,7 @@ function readLines(lines: Line[], written: string[], options: ReadOptions): Read
   const page = divide(lines, options, written);
   const reading: Reading = { ...(page.year ? { year: page.year } : {}), ...(page.theme ? { theme: page.theme } : {}), lessons: [], leftOut: [...page.left], split: 'one', splits: [] };
   const count = new Map<Split, number>();
+  const lessons = new Map<ReadLesson, ReadLesson>();
   for (const found of page.found) {
     const read = 'lesson' in found ? found.lesson : readBlock(found.block, options);
     const lesson = page.pictures ? asWritten(read) : read;
@@ -111,8 +112,14 @@ function readLines(lines: Line[], written: string[], options: ReadOptions): Read
     const split = 'lesson' in found ? found.split : (found.block.split ?? 'one');
     count.set(split, (count.get(split) ?? 0) + 1);
     reading.lessons.push(lesson);
+    if (read) lessons.set(read, lesson);
   }
   reading.leftOut.push(...page.tops.filter((a) => !a.used).map((a) => a.line));
+  const above = page.tops.flatMap(({ line, by = [] }) => {
+    const starts = by.flatMap((l) => lessons.get(l)?.lines[0] ?? []);
+    return starts.length > 0 ? [{ line, by: starts }] : [];
+  });
+  if (above.length > 0) reading.above = above;
   reading.lessons.sort((a, b) => a.lines[0] - b.lines[0]);
   return withSplit(withLeftOut(reading, lines), count, page.found.length > 0);
 }

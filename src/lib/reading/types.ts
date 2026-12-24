@@ -90,6 +90,8 @@ export interface Reading {
   lessons: ReadLesson[];
   /** Lines that ended up in no lesson. */
   leftOut: Line[];
+  /** Headings and labels on top that say something about lessons below them, and the lines on which those begin. */
+  above?: Array<{ line: Line; by: number[] }>;
   /** How the text was divided: by numbers when any lesson was, else the way that made the most lessons. */
   split: Split;
   /** All the ways, in the order of the page: it may hold several kinds of lists. */
