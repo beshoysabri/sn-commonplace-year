@@ -28,8 +28,10 @@ export interface Live<T> {
   flush: () => void;
   /** Forgets what is waiting: the thing itself is being deleted. */
   drop: () => void;
-  /** Another change to the year that belongs to the same step. */
-  change: (label: string, update: (y: CommonplaceYear) => CommonplaceYear) => void;
+  /** Another change to the year: part of the same step, or, with a message, one of its own. */
+  change: (label: string, update: (y: CommonplaceYear) => CommonplaceYear, toast?: string) => void;
+  /** The note this window was opened in. */
+  note: string | null;
 }
 
 /**
@@ -63,9 +65,8 @@ export function useLive<T extends object>({ store, data, locked, read, start, pu
     timer.current = null;
     live.current.waits = false;
   });
-  const change = useEvent((said: string, update: (y: CommonplaceYear) => CommonplaceYear) => {
-    // Another note was opened in the meantime: this window's words don't belong there.
-    if (store.getSnapshot().noteId === note) store.change(said, update, { key: session });
+  const change = useEvent((said: string, update: (y: CommonplaceYear) => CommonplaceYear, toast?: string) => {
+    store.change(said, update, toast ? { toast, note } : { key: session, note });
   });
   const write = useEvent(() => {
     drop();
@@ -89,21 +90,14 @@ export function useLive<T extends object>({ store, data, locked, read, start, pu
     else timer.current = setTimeout(write, SAVE_DELAY);
   });
 
-  // The last letters too, when the app is left or the window goes.
+  // The last letters too, when the app is left, another note is opened, or the window goes.
   useEffect(() => {
-    const hidden = () => {
-      if (document.visibilityState === 'hidden') flush();
-    };
-    window.addEventListener('blur', flush);
-    window.addEventListener('pagehide', flush);
-    document.addEventListener('visibilitychange', hidden);
+    const done = store.onLastCall(flush);
     return () => {
-      window.removeEventListener('blur', flush);
-      window.removeEventListener('pagehide', flush);
-      document.removeEventListener('visibilitychange', hidden);
+      done();
       flush();
     };
-  }, [flush]);
+  }, [store, flush]);
 
-  return { form, set, flush, drop, change };
+  return { form, set, flush, drop, change, note };
 }

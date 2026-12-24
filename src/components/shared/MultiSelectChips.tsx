@@ -58,7 +58,13 @@ export function MultiSelectChips({ label, options, selectedIds, onChange, onCrea
       .sort((a, b) => begins(a) - begins(b))
       .slice(0, 12);
   }, [options, selectedIds, q]);
-  const isNew = !!onCreate && q.length > 0 && !options.some((o) => textKey(o.label) === textKey(input) || o.label === input.trim());
+  /** The one with this name, however it is spelled. A name that is only a picture is just itself. */
+  const same = (typed: string) => {
+    const name = typed.trim();
+    const key = textKey(name);
+    return options.find((o) => o.label === name) ?? (key ? options.find((o) => textKey(o.label) === key) : undefined);
+  };
+  const isNew = !!onCreate && q.length > 0 && !same(input);
   const count = found.length + (isNew ? 1 : 0);
   const shown = open && !disabled && count > 0;
 
@@ -78,9 +84,8 @@ export function MultiSelectChips({ label, options, selectedIds, onChange, onCrea
   /** The name that was meant, or a new one; null where none can be made. */
   const idOf = (typed: string): string | null => {
     const name = typed.trim();
-    const key = textKey(name);
-    const same = options.find((o) => o.label === name) ?? (key ? options.find((o) => textKey(o.label) === key) : undefined);
-    if (same) return same.id;
+    const known = same(name);
+    if (known) return known.id;
     const starting = options.filter((o) => fold(o.label).startsWith(fold(name)));
     if (starting.length === 1) return starting[0].id;
     return onCreate?.(name) ?? null;
