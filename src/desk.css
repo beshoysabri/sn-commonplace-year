@@ -186,20 +186,7 @@
   line-height: 1.5;
   outline: none;
 }
-.cp-table-catcher {
-  display: block;
-  position: sticky;
-  left: 0;
-  top: 0;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: 0 0 -1px;
-  border: 0;
-  opacity: 0;
-  resize: none;
-  pointer-events: none;
-}
+.cp-table-door { height: 0; outline: none; }
 .cp-tr {
   display: grid;
   grid-template-columns: var(--cp-columns);
@@ -256,56 +243,86 @@
 .cp-tr.starred { box-shadow: inset 2px 0 var(--cp-star); }
 .cp-tr.starred > .cp-td.cp-td-number { box-shadow: inset 2px 0 var(--cp-star); }
 .cp-tr.starred span.cp-td-number { color: var(--cp-star); }
-.cp-td-number .cp-star { position: absolute; left: 20px; top: 29px; opacity: 0; }
-.cp-td-number .cp-star.on { opacity: 1; }
+/* Under the number: the star, and the way into the lesson's window. Never on his words. With a
+ * mouse they come with the row; what can't be seen doesn't react either. */
+.cp-td-number .cp-star { position: absolute; left: 20px; top: 28px; opacity: 0; pointer-events: none; }
 .cp-check { accent-color: var(--cp-accent); margin: 0; cursor: pointer; }
-.cp-td-number .cp-check { position: absolute; left: 5px; top: 13px; width: 13px; height: 13px; opacity: 0; }
-.cp-table-selecting .cp-check, .cp-check:checked, .cp-check:focus-visible { opacity: 1; }
+.cp-td-number .cp-check { position: absolute; left: 5px; top: 13px; width: 13px; height: 13px; opacity: 0; pointer-events: none; }
 .cp-td-open {
   position: absolute;
-  right: 6px;
-  bottom: 6px;
-  opacity: 0;
-  padding: 2px 8px;
+  left: 43px;
+  top: 29px;
+  padding: 0 3px;
   font: inherit;
   font-size: 0.75rem;
-  color: var(--cp-fg);
-  background: var(--cp-bg);
-  border: 1px solid var(--cp-border);
-  border-radius: 6px;
+  line-height: 18px;
+  color: var(--cp-muted);
+  background: none;
+  border: none;
+  border-radius: 4px;
+  text-decoration: underline;
+  text-decoration-color: var(--cp-border);
+  text-underline-offset: 3px;
   cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
 }
+.cp-td-open:hover { color: var(--cp-fg); text-decoration-color: currentColor; }
+.cp-td-number .cp-star.on, .cp-table-selecting .cp-check, .cp-td-number .cp-check:checked, .cp-td-number .cp-check:focus-visible { opacity: 1; pointer-events: auto; }
 @media (hover: hover) {
-  .cp-tr:hover .cp-star, .cp-tr:hover .cp-check, .cp-tr:hover .cp-td-open { opacity: 1; }
+  .cp-tr:hover :is(.cp-star, .cp-check, .cp-td-open) { opacity: 1; pointer-events: auto; }
+}
+/* A finger: the number opens the window, the star below it is always there, and ticks come with
+ * "Select". Everything it can press is seen, and high enough. */
+@media (pointer: coarse) {
+  .cp-tr > .cp-td.cp-td-number { min-height: 82px; }
+  .cp-td-open, .cp-td-number .cp-check { display: none; }
+  .cp-td-number .cp-star { left: 10px; top: 38px; width: 40px; height: 40px; align-items: center; justify-content: center; opacity: 1; pointer-events: auto; }
+  .cp-table-selecting .cp-check { display: block; left: 24px; top: 38px; width: 22px; height: 22px; }
 }
 .cp-tr.selected, .cp-tr.selected > .cp-td, .cp-tr > .cp-td.in { background: color-mix(in srgb, var(--cp-accent) 13%, var(--cp-page)); }
 .cp-td.at { box-shadow: inset 0 0 0 1.5px var(--cp-accent); z-index: 4; }
 .cp-tr.starred > .cp-td.cp-td-number.at { box-shadow: inset 0 0 0 1.5px var(--cp-accent); }
-.cp-td.live { z-index: 8; overflow: visible; }
-.cp-cell-editor {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  min-width: 100%;
-  min-height: 100%;
-  margin: 0;
-  padding: 10px;
-  font: inherit;
-  color: var(--cp-fg);
+/* The field of the marked cell. Until it opens it lies unseen over the cell, for the keys. */
+.cp-cell-box { position: absolute; inset: 0; overflow: hidden; opacity: 0; pointer-events: none; }
+.cp-table-catcher { display: block; width: 100%; height: 100%; margin: 0; padding: 10px; border: 0; font: inherit; resize: none; outline: none; overflow: hidden; }
+/* A word that is still being composed is seen where it will go. */
+.cp-cell-box.word { opacity: 1; background: var(--cp-bg); }
+.cp-cell-box.word .cp-table-catcher { color: var(--cp-fg); background: none; }
+/* Open, it stands in the cell on top of the words it changes. They keep the row as high as it was,
+ * and the row grows with what he writes: nothing below moves for having been looked at. */
+.cp-td.live { z-index: 8; overflow: visible; display: grid; box-shadow: none !important; }
+.cp-td.live > * { grid-area: 1 / 1; min-width: 0; }
+.cp-td.live > :not(.cp-cell-box) { visibility: hidden; }
+.cp-cell-box.open {
+  position: relative;
+  inset: auto;
+  margin: -10px;
+  overflow: visible;
+  opacity: 1;
+  pointer-events: auto;
   background: var(--cp-bg);
   border: 1.5px solid var(--cp-accent);
   border-radius: 4px;
   box-shadow: var(--cp-shadow-md);
+}
+.cp-cell-editor {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 8.5px;
+  font: inherit;
+  color: var(--cp-fg);
+  background: none;
+  border: 0;
   outline: none;
   resize: none;
   overflow: hidden;
   letter-spacing: 0;
   white-space: pre-wrap;
 }
-.cp-cell-editor-text, .cp-cell-editor-reflection, .cp-cell-editor-original { width: max(100%, 380px); }
-.cp-cell-editor-text, .cp-cell-editor-title, .cp-cell-editor-original { font-family: var(--font-serif); font-size: 1rem; line-height: 1.6; }
-.cp-cell-editor-number { padding-left: 24px; }
+.cp-cell-editor-text, .cp-cell-editor-title, .cp-cell-editor-original { font-family: var(--font-serif); font-size: 0.9375rem; line-height: 1.5; }
+.cp-cell-editor-number { padding-left: 22.5px; }
 .cp-tr-add .cp-td { min-height: 44px; }
 .cp-tr-add-hint { font-family: var(--font-serif); font-style: italic; font-size: 0.9375rem; color: var(--cp-muted); }
 

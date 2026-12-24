@@ -115,7 +115,7 @@ export function setCell(data: CommonplaceYear, id: UUID, column: ColumnId, raw: 
     case 'number': {
       if (!text) return { data, problem: 'A lesson needs a number' };
       if (text === lesson.number) return { data };
-      const holder = data.lessons.find((l) => l.id !== id && numberKey(l.number) === numberKey(text));
+      const holder = numberHolder(data, id, text);
       if (holder) return { data, problem: `${text} is another lesson` };
       const next = one((l) => ({ ...l, number: text })).data;
       const moved = next.lessons.find((l) => l.id === id)!;
@@ -143,6 +143,11 @@ export function setCell(data: CommonplaceYear, id: UUID, column: ColumnId, raw: 
       return { ...one((l) => withSlots(l, slots ?? [], all), year), ...(read.mismatch ? { problem: read.mismatch } : {}) };
     }
   }
+}
+
+/** Another lesson that has this number already. */
+export function numberHolder(data: CommonplaceYear, id: UUID, typed: string): Lesson | undefined {
+  return data.lessons.find((l) => l.id !== id && numberKey(l.number) === numberKey(typed));
 }
 
 /** Two lessons exchange their numbers, and their places. */

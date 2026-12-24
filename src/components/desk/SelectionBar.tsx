@@ -1,30 +1,33 @@
 import { useRef, useState } from 'react';
-import { copyText, useDismiss, useMedia, NARROW } from '../../lib/hooks';
+import { copyText, useMedia, useMenu, NARROW } from '../../lib/hooks';
 import { CloseIcon, StarFilledIcon, StarOutlineIcon } from '../../lib/icons';
 import { lessonsToText } from '../../lib/lesson-text';
-import { ensureNamed, removeLessons, renumber, setField, setImportant, setLink, setVisibility, tidyNames, type Entity, type LinkKind } from '../../lib/ops';
+import { removeLessons, renumber, setField, setImportant, setVisibility, tidyNames, type LinkKind } from '../../lib/ops';
 import { readDate } from '../../lib/reading/text';
 import type { YearStore } from '../../lib/store';
 import { COLUMNS, copyBlock } from '../../lib/table';
 import type { CommonplaceYear, UUID } from '../../types/commonplace';
-import { KIND_WORDS } from './kinds';
+import { KIND_WORDS, lessonsWord, link } from './kinds';
 import { Picker } from './Picker';
 
 interface SelectionBarProps {
+  ref?: React.Ref<HTMLDivElement>;
   store: YearStore;
   data: CommonplaceYear;
   /** In the order they are shown. */
   ids: UUID[];
   onClear: () => void;
+  /** The keys go back to the table; false when it does not want them. */
+  onBack: () => boolean;
   onEditAsText: (ids: UUID[]) => void;
 }
 
-const lessonsWord = (n: number) => `${n} lesson${n === 1 ? '' : 's'}`;
-
 /** What can be done with several lessons at once. */
-export function SelectionBar({ store, data, ids, onClear, onEditAsText }: SelectionBarProps) {
-  const [picking, setPicking] = useState<{ kind: LinkKind; anchor: DOMRect } | null>(null);
+export function SelectionBar({ ref, store, data, ids, onClear, onBack, onEditAsText }: SelectionBarProps) {
+  const [picking, setPicking] = useState<LinkKind | null>(null);
   const [more, setMore] = useState(false);
+  /** The button the names were opened with: they stand beside it, and it gets the keys back. */
+  const opener = useRef<HTMLButtonElement | null>(null);
   const narrow = useMedia(NARROW);
   const chosen = new Set(ids);
   const lessons = data.lessons.filter((l) => chosen.has(l.id));
@@ -32,17 +35,6 @@ export function SelectionBar({ store, data, ids, onClear, onEditAsText }: Select
   const shareable = lessons.length > 0 && lessons.every((l) => l.visibility === 'shareable');
   const n = lessonsWord(ids.length);
 
-  const pick = (kind: LinkKind, entity: Entity | string, on: boolean) => {
-    const name = typeof entity === 'string' ? entity : 'title' in entity ? entity.title : entity.name;
-    store.change(
-      `“${name}” ${on ? 'on' : 'off'} ${n}`,
-      (y) => {
-        const made = typeof entity === 'string' ? ensureNamed(y, kind, [entity]) : { data: y, ids: [entity.id] };
-        return tidyNames(y, setLink(made.data, ids, kind, made.ids[0], on));
-      },
-      { toast: on ? `“${name}” on ${n}.` : `“${name}” taken off ${n}.` },
-    );
-  };
   const copy = (what: 'text' | 'cells') => {
     setMore(false);
     const cells = what === 'cells' ? copyBlock(data, { rows: ids, columns: COLUMNS.map((c) => c.id) }, true) : null;
@@ -51,10 +43,30 @@ export function SelectionBar({ store, data, ids, onClear, onEditAsText }: Select
   };
 
   return (
-    <div className="cp-selbar" role="toolbar" aria-label="Selected lessons">
+    <div
+      ref={ref}
+      className="cp-selbar"
+      role="toolbar"
+      aria-label="Selected lessons"
+      onKeyDown={(e) => {
+        if (picking || more || (e.key !== 'F6' && e.key !== 'Escape')) return;
+        if (!onBack()) return;
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+    >
       <span className="cp-selbar-count">{n}</span>
       {(['themes', 'sources', 'references'] as const).map((kind) => (
-        <button key={kind} type="button" onClick={(e) => setPicking({ kind, anchor: e.currentTarget.getBoundingClientRect() })}>
+        <button
+          key={kind}
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={picking === kind}
+          onClick={(e) => {
+            opener.current = e.currentTarget;
+            setPicking(picking === kind ? null : kind);
+          }}
+        >
           {KIND_WORDS[kind].title}
         </button>
       ))}
@@ -74,18 +86,23 @@ export function SelectionBar({ store, data, ids, onClear, onEditAsText }: Select
       </button>
       {picking && (
         <Picker
-          kind={picking.kind}
+          key={picking}
+          kind={picking}
           data={data}
           lessons={lessons}
-          anchor={picking.anchor}
-          onToggle={(entity, on) => pick(picking.kind, entity, on)}
-          onClose={() => setPicking(null)}
+          anchor={() => opener.current?.getBoundingClientRect() ?? null}
+          onPick={(names, on) => link(store, picking, ids, names, on)}
+          onClose={() => {
+            setPicking(null);
+            if (!onBack()) opener.current?.focus({ preventScroll: true });
+          }}
         />
       )}
       {more && (
         <MoreMenu
           narrow={narrow}
           onClose={() => setMore(false)}
+          onBack={onBack}
           onDate={(text) => {
             const date = text.trim() ? readDate(text, data.year, true) : undefined;
             if (date === null) {
@@ -153,12 +170,20 @@ function numberIn(year: CommonplaceYear, ids: UUID[]): CommonplaceYear {
   return lessons.every((l, i) => l === year.lessons[i]) ? year : { ...year, lessons };
 }
 
-function MoreMenu({ narrow, items, onDate, onClose }: { narrow: boolean; items: Array<{ label: string; run: () => void; danger?: boolean }>; onDate: (text: string) => void; onClose: () => void }) {
+interface MoreMenuProps {
+  narrow: boolean;
+  items: Array<{ label: string; run: () => void; danger?: boolean }>;
+  onDate: (text: string) => void;
+  onClose: () => void;
+  onBack: () => boolean;
+}
+
+function MoreMenu({ narrow, items, onDate, onClose, onBack }: MoreMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [date, setDate] = useState('');
-  useDismiss(ref, onClose);
+  useMenu(ref, onClose, onBack);
   return (
-    <div ref={ref} className={`cp-menu cp-selbar-menu ${narrow ? 'cp-menu-wide' : ''}`} role="menu">
+    <div ref={ref} className={`cp-menu cp-selbar-menu ${narrow ? 'cp-menu-wide' : ''}`} role="menu" aria-label="More" data-takes-keys="">
       <form
         className="cp-menu-date"
         onSubmit={(e) => {

@@ -10,7 +10,7 @@ import type { UUID } from '../../types/commonplace';
 import { Cards } from './Cards';
 import { Replace } from './Replace';
 import { SelectionBar } from './SelectionBar';
-import { Table } from './Table';
+import { Table, type TableHandle } from './Table';
 import { Write } from './Write';
 
 export type DeskPage = 'write' | 'table';
@@ -43,6 +43,9 @@ export function Desk({ store, state, page, onPage, searchQuery, showImportantOnl
   const [selecting, setSelecting] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const [asLoaded] = useState(() => new Map<UUID, string>());
+  const touch = useMedia('(pointer: coarse)');
+  const table = useRef<TableHandle>(null);
+  const bar = useRef<HTMLDivElement>(null);
 
   const prefs = (state.prefs.desk ?? {}) as { columns?: ColumnId[]; full?: boolean };
   const columns = useMemo(() => {
@@ -197,11 +200,14 @@ export function Desk({ store, state, page, onPage, searchQuery, showImportantOnl
               <Cards store={store} data={data} rows={rows} fill={filter.missing} selecting={selecting || selected.size > 0} selected={selected} onSelect={setSelected} onOpen={(id) => onOpenLesson(id, shown.ids)} />
             ) : (
               <Table
+                ref={table}
                 store={store}
                 data={data}
                 rows={rows}
                 columns={columns}
                 full={!!prefs.full}
+                locked={locked}
+                selecting={touch && (selecting || selected.size > 0)}
                 selected={selected}
                 onSelect={setSelected}
                 onBlock={onBlock}
@@ -211,12 +217,26 @@ export function Desk({ store, state, page, onPage, searchQuery, showImportantOnl
                   store.toast('These cells carry lesson numbers, so they are matched by them. Look before they go in.');
                   onPage('write');
                 }}
+                onBar={() => bar.current?.querySelector('button')?.focus()}
                 startIn={filter.missing ? columnOf(filter.missing) : undefined}
                 canAdd={!narrowed && !locked}
               />
             )}
           </div>
-          {chosen.length > 0 && <SelectionBar store={store} data={data} ids={chosen} onClear={() => { clear(); setBlockRows([]); }} onEditAsText={bring} />}
+          {chosen.length > 0 && (
+            <SelectionBar
+              ref={bar}
+              store={store}
+              data={data}
+              ids={chosen}
+              onClear={() => {
+                clear();
+                table.current?.unmark();
+              }}
+              onBack={() => table.current?.focus() ?? false}
+              onEditAsText={bring}
+            />
+          )}
         </>
       )}
       {replacing && <Replace store={store} data={data} lessons={rows} find={searchQuery.trim()} onClose={() => setReplacing(false)} />}
