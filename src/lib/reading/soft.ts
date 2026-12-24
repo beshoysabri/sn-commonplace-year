@@ -100,7 +100,8 @@ function holdsForAll(page: Page, groups: Group[]): boolean {
 /** What stands above a list: right above it, or as the last paragraph before it. */
 function headingAbove(page: Page, list: List, waiting: Group[]): Above[] {
   const { intro } = list;
-  const named = list.items.every((x) => look(page, x.lines).name);
+  // Under somebody's name nobody else is named.
+  const named = list.items.some((x) => look(page, x.lines).name);
   const read = (line: Line, _: number, beside: Line[]): Above[] => {
     const label = readLabel(line.s) ? readTopLabel(line, page.options, beside) : null;
     const heading = label ? { above: [label] } : readLabel(line.s) ? null : headingOf(page, line, named);

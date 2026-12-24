@@ -707,10 +707,10 @@ function nameAlone(quote: Quote, pieces: Piece[], at: number, block: Block, { is
   return quotation && words(line).length <= 4 && (isArabic(line) || isHomely(line)) ? 'perhaps' : null;
 }
 
-/** His words stand below a blank line, and nothing but their place says that they are his. */
+/** Some of his words stand below a blank line, and nothing but their place says that they are his. */
 function standsApart(pieces: Piece[], thought: string[]): boolean {
   const first = pieces.findIndex((p) => p.s && unmark(p.s) === thought.find(Boolean));
-  return first > 0 && !pieces[first - 1].s && !pieces[first].indented;
+  return first > 0 && pieces.some((p, i) => i >= first && p.s && !p.indented && !pieces[i - 1].s);
 }
 
 function writeQuotes(out: ReadLesson, quotes: Quote[], options: ReadOptions) {
