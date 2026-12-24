@@ -180,6 +180,16 @@ describe('a name that stands on the page stays with the lesson', () => {
     expect(says(after, '26#05')).toMatchObject({ body: expect.stringMatching(/^“What/), whoByQuote: [['Marcus Aurelius'], ['Friedrich Nietzsche']] });
   });
 
+  it('one word more in a quote leaves the names as they are, in their order', () => {
+    const l = lesson(y, '26#05');
+    const book = update(y, '26#05', { sourceIds: [...l.sourceIds].reverse() });
+    const text = textOf(book, '26#05').replace('makes me stronger', 'makes me much stronger');
+    const p = makePlan(text, book, bring(book, '26#05'));
+    expect(listed(p).map((c) => c[0])).toEqual(['body']);
+    const next = lesson(applyPlan(book, p).data, '26#05');
+    expect([next.sourceIds, next.bodyAttributions]).toEqual([[...l.sourceIds].reverse(), l.bodyAttributions]);
+  });
+
   it('names given to their quotes are a change', () => {
     const book = with1('26#29\n“Festina lente.” /\n“Simplify, simplify.”\n— Augustus; Henry David Thoreau');
     const p = makePlan(textOf(book, '26#29').replace('Augustus; Henry', 'Augustus / Henry'), book, bring(book, '26#29'));

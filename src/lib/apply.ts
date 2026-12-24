@@ -114,7 +114,10 @@ export function applyPlan(data: CommonplaceYear, plan: Plan, choices: Choices = 
     if (ticked.some((c) => c.field === 'body')) {
       l = set(l, 'body', r, '');
       // Names the page repeats unchanged stand at its quotes, not where the old ones went.
-      if (plainNames(r).whoByQuote && !item.changes.some((c) => c.field === 'who')) l = withNames(l, r);
+      if (plainNames(r).whoByQuote && !item.changes.some((c) => c.field === 'who')) {
+        const placed = withNames(l, r);
+        if (saidBy(placed) !== saidBy(l)) l = placed;
+      }
     }
     for (const c of ticked) {
       if (c.field !== 'body') l = set(l, c.field, r, c.after);
@@ -151,6 +154,9 @@ export function drawItem(data: CommonplaceYear, item: PlanItem, choices: Choices
 /** A field he unticked before he chose to add the lesson as a new one. */
 const isRefused = (item: PlanItem, field: Change['field'], choices: Choices) => choices.ticks[`${item.key}|${field}`] === false;
 
+/** Who said which quote, and who belongs to none: in whatever order it is kept. */
+const saidBy = (l: Lesson) => JSON.stringify([(l.bodyAttributions ?? []).map((s) => [...s].sort()), alsoOf(l).sort()]);
+
 const alsoOf = (l: Lesson): UUID[] => {
   const credited = new Set(l.bodyAttributions?.flat());
   return l.sourceIds.filter((id) => !credited.has(id));
@@ -164,7 +170,9 @@ const alsoOf = (l: Lesson): UUID[] => {
 function withText(l: Lesson, body: string): Lesson {
   const next = withBody(l, body);
   const lost = l.sourceIds.filter((id) => !next.sourceIds.includes(id));
-  return lost.length > 0 ? withSlots(next, next.bodyAttributions ?? [], [...alsoOf(next), ...lost]) : next;
+  if (lost.length > 0) return withSlots(next, next.bodyAttributions ?? [], [...alsoOf(next), ...lost]);
+  // The same people, in the order they had.
+  return next.sourceIds.length === l.sourceIds.length ? { ...next, sourceIds: l.sourceIds } : next;
 }
 
 /** A work is known by its title and author: there is more than one "Confessions". */
