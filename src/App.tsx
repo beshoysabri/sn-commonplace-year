@@ -75,6 +75,8 @@ function App({ store: given }: { store?: YearStore }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [otdDismissed, setOtdDismissed] = useState(false);
+  /** Whose page is open in People. */
+  const [person, setPerson] = useState<UUID | null>(null);
   const [waitingSeen, setWaitingSeen] = useState(false);
   const [slow, setSlow] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -92,6 +94,7 @@ function App({ store: given }: { store?: YearStore }) {
     setShowImportantOnly(false);
     setOtdDismissed(false);
     setWaitingSeen(false);
+    setPerson(null);
   }
 
   useEffect(() => {
@@ -275,7 +278,7 @@ function App({ store: given }: { store?: YearStore }) {
         )}
         {view === 'calendar' && <CalendarView data={data} onOpenLesson={openFromView} showImportantOnly={showImportantOnly} searchQuery={searchQuery} />}
         {view === 'people' && (
-          <PeopleView data={data} onOpenLesson={openFromView} onOpenSource={(source) => openEntity('sources', source.id)} onNewSource={() => openEntity('sources', null)} />
+          <PeopleView data={data} selectedId={person} onSelect={setPerson} onOpenLesson={openFromView} onOpenSource={(source) => openEntity('sources', source.id)} onNewSource={() => openEntity('sources', null)} />
         )}
         {view === 'themes' && (
           <ThemesView data={data} onOpenLesson={openFromView} onOpenTheme={(theme) => openEntity('themes', theme.id)} onNewTheme={() => openEntity('themes', null)} />
@@ -315,7 +318,10 @@ function App({ store: given }: { store?: YearStore }) {
           kind={dialog.list}
           id={dialog.id}
           start={dialog.start}
-          onClose={() => setDialog(null)}
+          onClose={(id) => {
+            setDialog(null);
+            if (id && dialog.list === 'sources') setPerson(id);
+          }}
           onAgain={(start) => openEntity(dialog.list, null, start)}
         />
       )}

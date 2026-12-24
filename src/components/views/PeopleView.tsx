@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { CommonplaceYear, Lesson, Source } from '../../types/commonplace';
+import type { CommonplaceYear, Lesson, Source, UUID } from '../../types/commonplace';
 import { EmptyState } from '../shared/EmptyState';
 import { clip } from '../shared/clip';
 import { LessonNumberBadge } from '../shared/LessonNumberBadge';
@@ -18,6 +18,9 @@ import { fold } from '../../lib/similar';
 
 interface PeopleViewProps {
   data: CommonplaceYear;
+  /** Whose page is open; kept outside, for a new person and for one that was merged. */
+  selectedId: UUID | null;
+  onSelect: (id: UUID) => void;
   onOpenLesson: (lesson: Lesson) => void;
   onOpenSource: (source: Source) => void;
   onNewSource: () => void;
@@ -27,14 +30,13 @@ type SortKey = 'name' | 'citations' | 'reverence';
 
 export function PeopleView({
   data,
+  selectedId,
+  onSelect,
   onOpenLesson,
   onOpenSource,
   onNewSource,
 }: PeopleViewProps) {
   const [sort, setSort] = useState<SortKey>('citations');
-  const [selectedId, setSelectedId] = useState<string | null>(
-    data.sources[0]?.id ?? null,
-  );
   const [query, setQuery] = useState('');
 
   // citationCount map — counts lessons where sourceIds includes s.id.
@@ -151,7 +153,7 @@ export function PeopleView({
                   type="button"
                   className={`cp-people-item ${isActive ? 'active' : ''}`}
                   aria-current={isActive || undefined}
-                  onClick={() => setSelectedId(s.id)}
+                  onClick={() => onSelect(s.id)}
                 >
                   <span
                     className="cp-people-avatar"
@@ -181,9 +183,7 @@ export function PeopleView({
             lessons={lessonsForSelected}
             coCitations={coCitations}
             onOpenLesson={onOpenLesson}
-            onOpenSource={(s) => {
-              setSelectedId(s.id);
-            }}
+            onOpenSource={(s) => onSelect(s.id)}
             onEditSource={() => onOpenSource(selected)}
           />
         ) : (

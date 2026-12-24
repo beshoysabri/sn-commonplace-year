@@ -46,7 +46,8 @@ interface EntityWindowProps {
   id: UUID | null;
   /** What a new one starts with: it was typed before, and had no name. */
   start?: Entity;
-  onClose: () => void;
+  /** With the entry that is left: this one, or the one it was merged into. */
+  onClose: (id?: UUID) => void;
   onAgain: (start: Entity) => void;
 }
 
@@ -93,12 +94,14 @@ export function EntityWindow({ store, data, locked, kind, id, start, onClose, on
     if (taken && !id) {
       if (typedIn(opened, form).length > 0) merge(taken);
       else store.toast(`${entityName(taken)} is there already.`);
-    } else if (taken) {
+      return onClose(taken.id);
+    }
+    if (taken) {
       store.toast(`${entityName(taken)} is there already, so this one is still ${entityName(saved ?? opened)}.`, { label: 'Merge them', run: () => merge(taken) });
     } else if (!name && !id && typedIn(opened, form).length > 0) {
       store.toast(`A ${words.one} without a name is not kept.`, { label: 'Open it again', run: () => onAgain(form) });
     }
-    onClose();
+    onClose(own);
   };
   const remove = () => {
     drop();
@@ -123,7 +126,7 @@ export function EntityWindow({ store, data, locked, kind, id, start, onClose, on
                 className="cp-link"
                 onClick={() => {
                   merge(twin);
-                  onClose();
+                  onClose(twin.id);
                 }}
               >
                 Merge into {entityName(twin)}
@@ -141,7 +144,7 @@ export function EntityWindow({ store, data, locked, kind, id, start, onClose, on
               others={list.filter((e) => e.id !== own)}
               onMerge={(into) => {
                 merge(into);
-                onClose();
+                onClose(into.id);
               }}
             />
             <div className="cp-window-foot">

@@ -36,6 +36,7 @@ describe('the windows for the year, a person, a theme and a book', () => {
     ['the year', 'Edit year', 'Letter to your future self', (y) => y.summary, (user) => view(user, 'Edit year')],
     ['a person', 'Marcus Aurelius', 'Notes', (y) => y.sources[0].notes, async (user) => {
       await view(user, 'People');
+      await user.click(screen.getByRole('button', { name: /Marcus Aurelius/ }));
       await user.click(screen.getByRole('button', { name: 'Edit' }));
     }],
     ['a theme', 'path', 'Description', (y) => y.themes[0].description, async (user) => {
@@ -129,6 +130,7 @@ describe('the windows for the year, a person, a theme and a book', () => {
       await user.type(within(box).getByRole('textbox', { name: 'Notes' }), 'Typed just now.');
       await user.click(within(box).getByRole('button', { name: 'Merge into C. S. Lewis' }));
       expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.getByRole('heading', { name: 'C. S. Lewis' })).toBeInTheDocument();
       const y = saved()!;
       expect(y.sources.map((s) => s.name)).toEqual(['C. S. Lewis']);
       expect(y.sources[0]).toMatchObject({ role: 'author of Narnia', notes: 'Typed just now.' });

@@ -68,7 +68,7 @@ function putLesson(y: CommonplaceYear, was: Lesson, form: Lesson, begun: boolean
 /** Another number, and the place that goes with it. */
 function withNumber(y: CommonplaceYear, id: UUID, number: string): CommonplaceYear {
   const lesson = y.lessons.find((l) => l.id === id);
-  if (!lesson) return y;
+  if (!lesson || lesson.number === number) return y;
   return insertByNumber({ ...y, lessons: y.lessons.filter((l) => l !== lesson) }, [{ ...lesson, number, updatedAt: new Date().toISOString() }]);
 }
 
@@ -100,7 +100,7 @@ export function LessonWindow({ store, data, locked, id, seed, among, onGo, onClo
 
   const toPage = (list: { text: string; count: number }, toast?: string) => {
     const page = store.getSnapshot().draft;
-    store.change(`Put ${list.count} lessons on the page`, (y) => y, {
+    store.change('A list on the page', (y) => y, {
       draft: { ...page, text: [page?.text.trimEnd(), list.text].filter(Boolean).join('\n\n') },
       ...(toast ? { toast } : {}),
     });

@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { useMedia } from '../../lib/hooks';
 import type { Rating } from '../../types/commonplace';
 
 interface FieldProps {
@@ -38,6 +39,7 @@ export function LateField({ label, className, value, locked, placeholder, inputM
     setSeen(value);
     setText(value);
   }
+  const touch = useMedia('(pointer: coarse)');
   const commit = () => {
     if (text.trim() !== value && !onCommit(text.trim())) setText(value);
   };
@@ -53,7 +55,12 @@ export function LateField({ label, className, value, locked, placeholder, inputM
         enterKeyHint="done"
         onChange={(e) => setText(e.target.value)}
         onBlur={commit}
-        onKeyDown={(e) => e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.nativeEvent.isComposing && commit()}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.nativeEvent.isComposing) return;
+          // On a phone, Enter also puts the keyboard away.
+          if (touch) e.currentTarget.blur();
+          else commit();
+        }}
       />
     </Field>
   );
