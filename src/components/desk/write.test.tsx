@@ -405,6 +405,15 @@ describe('while he writes and decides quickly', () => {
 });
 
 describe('the cards', () => {
+  it('of a pasted list are looked through from the first; the one he writes in comes into sight', async () => {
+    const { user } = await writing('One thing.\n\nAnother thing.');
+    expect(document.querySelectorAll('.cp-item')).toHaveLength(2);
+    // The caret stands at the end of what was pasted.
+    expect(document.querySelector('.cp-item.current')).toBeNull();
+    await user.keyboard(' More');
+    await waitFor(() => expect(card('Another thing. More')).toHaveClass('current'));
+  });
+
   it('"Add as new" shows the lesson with its own number and text', async () => {
     const { user, saved } = await writing('Answer the message you have been avoiding all week.\nThemes: work\n\nA wholly different thought about bread.');
     const first = () => card(/all week/);
