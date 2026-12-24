@@ -3,37 +3,70 @@
  * it makes new ones. When the note changes on another device, `adoptIdentity`
  * gives the freshly read year the ids its lessons, people, themes and books
  * had before: open windows, selections and unfinished text stay valid.
- * `mergeYears` then keeps what was changed here and not yet saved.
+ * `mergeYears` then puts what was changed here on top of what they have.
  */
 import type { CommonplaceYear, Lesson, UUID } from '../types/commonplace';
-import { numberDispenser, numberKey } from './numbering';
+import { splitSynthesis } from './fragments';
+import { mergeText } from './merge-text';
+import { compareNumbers, numberDispenser, numberKey } from './numbering';
 import { fingerprint, likeness, type Fingerprint } from './similar';
 
-export function adoptIdentity(
-  before: CommonplaceYear,
-  next: CommonplaceYear,
-): CommonplaceYear {
-  const ids = new Map<UUID, UUID>();
-  const pair = <T extends { id: UUID }>(old: T[], fresh: T[], name: (x: T) => string) => {
-    const free = new Map<string, T[]>();
-    for (const x of old) free.set(name(x), [...(free.get(name(x)) ?? []), x]);
-    for (const x of fresh) {
-      const match = free.get(name(x))?.shift();
-      if (match) ids.set(x.id, match.id);
+interface Entry {
+  id: UUID;
+}
+type Kind = 'lessons' | 'sources' | 'themes' | 'references';
+const KINDS: readonly Kind[] = ['lessons', 'sources', 'themes', 'references'];
+type Lists = Pick<CommonplaceYear, Kind>;
+const nameOf = (x: Entry): string => ('title' in x ? String(x.title) : 'name' in x ? String(x.name) : '');
+
+/** `all` and whoever and whatever is new in `year`: one that comes back is still the same one. */
+export function withAll(all: Lists, year: Lists): Lists {
+  const more = <T extends Entry>(known: T[], now: T[]): T[] => {
+    const have = new Map(known.map((x) => [x.id, x]));
+    const size = have.size;
+    let changed = false;
+    for (const x of now) {
+      if (have.get(x.id) === x) continue;
+      have.set(x.id, x);
+      changed = true;
     }
+    return changed || have.size !== size ? [...have.values()] : known;
   };
-  pair(before.sources, next.sources, (s) => s.name);
-  pair(before.themes, next.themes, (t) => t.name);
-  pair(before.references, next.references, (r) => r.title);
-  for (const [fresh, old] of matchLessons(next.lessons, before.lessons)) ids.set(fresh, old);
+  return { lessons: more(all.lessons, year.lessons), sources: more(all.sources, year.sources), themes: more(all.themes, year.themes), references: more(all.references, year.references) };
+}
+
+/**
+ * `next` with the ids we know. It was written from `base`, so that comes
+ * first; then what is here `now`, and `all` that ever was. What did not change
+ * stays the very same object.
+ */
+export function adoptIdentity(now: CommonplaceYear, next: CommonplaceYear, base: Lists = now, all: Lists = now): CommonplaceYear {
+  const known = [...new Set([base, now, all])];
+  const ids = new Map<UUID, UUID>();
+  for (const kind of ['sources', 'themes', 'references'] as const) matchNames(next[kind], known.map((y) => y[kind]), ids);
+  const used = new Set<UUID>();
+  for (const year of known) {
+    const fresh = next.lessons.filter((l) => !ids.has(l.id));
+    const old = year.lessons.filter((l) => !used.has(l.id));
+    for (const [a, b] of matchLessons(fresh, old)) {
+      ids.set(a, b);
+      used.add(b);
+    }
+  }
 
   const id = (x: UUID) => ids.get(x) ?? x;
+  const same = <T extends Entry>(of: (y: Lists) => T[], fresh: T[]): T[] => {
+    const lists = [now, base, all].map(of);
+    const byId = lists.map((list) => new Map(list.map((x) => [x.id, x])));
+    const out = fresh.map((x) => byId.map((m) => m.get(x.id)).find((o) => o && isSame(o, x)) ?? x);
+    return lists.find((list) => list.length === out.length && out.every((x, i) => x === list[i])) ?? out;
+  };
   return {
     ...next,
-    sources: next.sources.map((s) => ({ ...s, id: id(s.id) })),
-    themes: next.themes.map((t) => ({ ...t, id: id(t.id) })),
-    references: next.references.map((r) => ({ ...r, id: id(r.id) })),
-    lessons: next.lessons.map((l) => ({
+    sources: same((y) => y.sources, next.sources.map((s) => ({ ...s, id: id(s.id) }))),
+    themes: same((y) => y.themes, next.themes.map((t) => ({ ...t, id: id(t.id) }))),
+    references: same((y) => y.references, next.references.map((r) => ({ ...r, id: id(r.id) }))),
+    lessons: same((y) => y.lessons, next.lessons.map((l) => ({
       ...l,
       id: id(l.id),
       sourceIds: l.sourceIds.map(id),
@@ -43,13 +76,43 @@ export function adoptIdentity(
       ...(l.bodyAttributions
         ? { bodyAttributions: l.bodyAttributions.map((slot) => slot.map(id)) }
         : {}),
-    })),
+    }))),
   };
+}
+
+/** The same content; a lesson has its times in the note, the others get new ones at every reading. */
+const isSame = (old: Entry, fresh: Entry): boolean =>
+  sameContent(old, fresh) && (!('number' in old) || (old as Lesson).updatedAt === (fresh as Lesson).updatedAt);
+
+/** People, themes and books by their names. */
+function matchNames(fresh: Entry[], known: Entry[][], ids: Map<UUID, UUID>) {
+  const used = new Set<UUID>();
+  const pair = (x: Entry, old: Entry | undefined) => {
+    if (!old) return;
+    ids.set(x.id, old.id);
+    used.add(old.id);
+  };
+  for (const list of known) {
+    const free = new Map<string, Entry[]>();
+    for (const old of list) if (!used.has(old.id)) free.set(nameOf(old), [...(free.get(nameOf(old)) ?? []), old]);
+    for (const x of fresh) if (!ids.has(x.id)) pair(x, free.get(nameOf(x))?.shift());
+  }
+  // Another name, and all the rest as it was in the same place: renamed there.
+  const was = known[0];
+  if (was.length !== fresh.length) return;
+  fresh.forEach((x, i) => {
+    const old = was[i];
+    const field = 'title' in old ? 'title' : 'name';
+    if (!ids.has(x.id) && !used.has(old.id) && sameContent({ ...old, id: x.id, [field]: '' }, { ...x, [field]: '' })) pair(x, old);
+  });
 }
 
 /**
  * Pairs of [fresh id, old id]. The text comes first: lessons added together
- * share their time of birth, and numbers move when a list is renumbered.
+ * share their time of birth, and numbers move when a list is renumbered. A
+ * text that was changed is known by its time of birth. A number and some of the
+ * words are not enough: the number of the last lesson is given again when that
+ * one is deleted, and two devices give the same one to two new lessons.
  */
 function matchLessons(fresh: Lesson[], old: Lesson[]): Map<UUID, UUID> {
   const pairs = new Map<UUID, UUID>();
@@ -79,38 +142,186 @@ function matchLessons(fresh: Lesson[], old: Lesson[]): Map<UUID, UUID> {
   pass((a, b) => sameText(a, b) && print(a).size > 0);
   pass((a, b) => a.number === b.number && a.createdAt === b.createdAt && alike(a, b, 0.5));
   pass((a, b) => a.createdAt === b.createdAt && alike(a, b, 0.5));
-  pass((a, b) => a.number === b.number && alike(a, b, 0.5));
-  pass((a, b) => alike(a, b, 0.8));
+  pass((a, b) => a.createdAt === b.createdAt && a.number === b.number);
+  const alone = (list: Iterable<Lesson>, at: string) => [...list].filter((l) => l.createdAt === at && !pairs.has(l.id)).length === 1;
+  pass((a, b) => a.createdAt === b.createdAt && alone(fresh, a.createdAt) && alone(left, a.createdAt));
   return pairs;
 }
 
+// ---------------------------------------------------------------
+// The same?
+// ---------------------------------------------------------------
+
 const TIMES = new Set(['createdAt', 'updatedAt']);
+
+const equal = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
 /** The same content, whatever the order of the fields; times don't count. */
 export function sameContent(a: object, b: object): boolean {
   const x = a as Record<string, unknown>;
   const y = b as Record<string, unknown>;
   for (const key of new Set([...Object.keys(x), ...Object.keys(y)])) {
-    if (TIMES.has(key) || x[key] === y[key]) continue;
-    if (JSON.stringify(x[key]) !== JSON.stringify(y[key])) return false;
+    if (!TIMES.has(key) && !equal(x[key], y[key])) return false;
   }
   return true;
 }
 
-/** Field by field: what was changed here wins, everything else is theirs. */
-export function mergeFields<T extends object>(was: T, mine: T, theirs: T): T {
+const headOf = ({ lessons, sources, themes, references, ...head }: CommonplaceYear) => {
+  void [lessons, sources, themes, references];
+  return head;
+};
+
+/** Whether two years that share ids say the same, in the same order. */
+export function sameYear(a: CommonplaceYear, b: CommonplaceYear): boolean {
+  if (a === b) return true;
+  const list = (x: Entry[], y: Entry[]) => x === y || (x.length === y.length && x.every((e, i) => e === y[i] || sameContent(e, y[i])));
+  return KINDS.every((kind) => list(a[kind], b[kind])) && sameContent(headOf(a), headOf(b));
+}
+
+// ---------------------------------------------------------------
+// Merging
+// ---------------------------------------------------------------
+
+/** Lists of names: each side adds and takes away its own. */
+const NAMES = new Set(['sourceIds', 'themeIds', 'referenceIds', 'linkedLessonIds', 'linkedElsewhere', 'loaded']);
+/** Those that are only there when they hold something. */
+const MAY_BE_MISSING = new Set(['linkedElsewhere', 'loaded']);
+
+function mergeNames(was: string[] = [], mine: string[] = [], theirs: string[] = []): string[] {
+  const left = theirs.filter((x) => mine.includes(x) || !was.includes(x));
+  return [...left, ...mine.filter((x) => !was.includes(x) && !left.includes(x))];
+}
+
+/** Texts long enough for two changes in different places. */
+const TEXTS = new Set(['body', 'reflection', 'originalText', 'notes', 'description', 'summary']);
+const isGroup = (x: unknown): x is object => typeof x === 'object' && x !== null && !Array.isArray(x);
+const textOf = (x: unknown) => (typeof x === 'string' ? x : '');
+
+type Side = 'mine' | 'theirs';
+/** Which side's value stands where both changed a field, each in its own way. */
+export type Decide = (field: string, mine: unknown, theirs: unknown) => Side;
+
+/** Field by field: what was changed here, on top of what they have. */
+export function mergeFields<T extends object>(was: T, mine: T, theirs: T, decide: Decide = () => 'mine'): T {
   const out = { ...theirs } as Record<string, unknown>;
   const w = was as Record<string, unknown>;
   const m = mine as Record<string, unknown>;
+  const t = theirs as Record<string, unknown>;
   for (const key of new Set([...Object.keys(w), ...Object.keys(m)])) {
-    if (JSON.stringify(w[key]) === JSON.stringify(m[key])) continue;
-    if (m[key] === undefined) delete out[key];
-    else out[key] = m[key];
+    if (equal(w[key], m[key]) || equal(m[key], t[key])) continue;
+    let value = m[key];
+    if (!equal(w[key], t[key])) {
+      if (TIMES.has(key)) value = String(m[key] ?? '') > String(t[key] ?? '') ? m[key] : t[key];
+      else if (NAMES.has(key)) value = mergeNames(w[key] as string[], m[key] as string[], t[key] as string[]);
+      else if (isGroup(w[key]) && isGroup(m[key]) && isGroup(t[key])) value = mergeFields(w[key], m[key], t[key], decide);
+      else {
+        const together = TEXTS.has(key) && textOf(m[key]) && textOf(t[key]) ? mergeText(textOf(w[key]), textOf(m[key]), textOf(t[key])) : null;
+        if (together?.trim()) value = together;
+        else if (decide(key, m[key], t[key]) === 'theirs') value = t[key];
+      }
+    }
+    if (value === undefined || (MAY_BE_MISSING.has(key) && equal(value, []))) delete out[key];
+    else out[key] = value;
   }
+  if ('bodyAttributions' in out) matchQuotes(w, m, t, out);
   return out as T;
 }
 
-function mergeList<T extends { id: UUID }>(base: T[], mine: T[], theirs: T[]): T[] {
+/**
+ * The names of single quotes go by place, so they stay with the text they were
+ * given to; whoever is named there is one of the lesson's people.
+ */
+function matchQuotes(w: Record<string, unknown>, m: Record<string, unknown>, t: Record<string, unknown>, out: Record<string, unknown>) {
+  const [was, mine, theirs] = [w, m, t].map((x) => x.bodyAttributions as UUID[][] | undefined);
+  if (!equal(was, mine) && !equal(was, theirs) && !equal(mine, theirs)) {
+    const quotes = splitSynthesis(textOf(out.body)).length;
+    const fits = (slots: UUID[][] | undefined, body: unknown) => !!slots && (equal(body, out.body) || slots.length === quotes);
+    if (equal(m.body, t.body) && mine && theirs) out.bodyAttributions = Array.from({ length: Math.max(mine.length, theirs.length) }, (_, i) => mergeNames(was?.[i], mine[i], theirs[i]));
+    else out.bodyAttributions = fits(mine, m.body) ? mine : fits(theirs, t.body) ? theirs : undefined;
+    if (!out.bodyAttributions) delete out.bodyAttributions;
+  }
+  const people = (out.sourceIds as UUID[] | undefined) ?? [];
+  const named = [...new Set(((out.bodyAttributions as UUID[][] | undefined) ?? []).flat())].filter((id) => !people.includes(id));
+  if (named.length > 0) out.sourceIds = [...people, ...named];
+}
+
+/** A field that was changed on both sides: what stands now, and what the other side had. */
+export interface Clash {
+  kind: Kind | 'year';
+  id: UUID | null;
+  field: string;
+  kept: unknown;
+  other: unknown;
+}
+
+/** Where both changed a field: the later words, or what stands there now (for Undo). */
+export type Rule = 'later' | 'now';
+
+/**
+ * The same on both devices, whichever of the two is asking: words that hold
+ * the other's, then the later ones. Otherwise two open editors could go on
+ * correcting each other for ever.
+ */
+function laterOf(mine: unknown, theirs: unknown, mineAt: string, theirsAt: string): Side {
+  const [a, b] = [mine, theirs].map((x) => (x === undefined ? '' : x));
+  if (typeof a === 'string' && typeof b === 'string') {
+    if (b.includes(a)) return 'theirs';
+    if (a.includes(b)) return 'mine';
+  }
+  if (mineAt !== theirsAt) return mineAt > theirsAt ? 'mine' : 'theirs';
+  return JSON.stringify(a) > JSON.stringify(b) ? 'mine' : 'theirs';
+}
+
+const holds = (a: unknown, b: unknown) => typeof a === 'string' && a.includes(typeof b === 'string' ? b : '');
+
+/** To merge without knowing what both came from: all that is in either of them. */
+export const NOTHING = { lessons: [], sources: [], themes: [], references: [] } as unknown as CommonplaceYear;
+
+/**
+ * A three-way merge of years that share ids (see adoptIdentity): what changed
+ * from `base` to `mine`, on top of `theirs`.
+ */
+export function mergeYears(
+  base: CommonplaceYear,
+  mine: CommonplaceYear,
+  theirs: CommonplaceYear,
+  rule: Rule = 'later',
+  onClash?: (c: Clash) => void,
+): CommonplaceYear {
+  const decide = (kind: Clash['kind'], a: object, b: object): Decide => (field, x, y) => {
+    if (rule === 'now') return 'theirs';
+    // Only a lesson has its own time in the note. Numbers belong together: those of one side.
+    const [mineAt, theirsAt] = kind === 'lessons' ? [(a as Lesson).updatedAt, (b as Lesson).updatedAt] : [mine.updatedAt, theirs.updatedAt];
+    const side = field === 'number' ? 'theirs' : laterOf(x, y, mineAt, theirsAt);
+    const [kept, other] = side === 'mine' ? [x, y] : [y, x];
+    if (!holds(kept, other)) onClash?.({ kind, id: 'id' in a ? (a.id as UUID) : null, field, kept, other });
+    return side;
+  };
+  const list = <T extends Entry>(kind: Kind) => {
+    const [was, here, there] = [base, mine, theirs].map((y) => y[kind] as unknown as T[]);
+    if (here === was) return there;
+    if (there === was) return here;
+    const merged = mergeList(was, here, there, rule, (a, b) => decide(kind, a, b));
+    const moved = inNewOrder(was, here) && (!inNewOrder(was, there) || (rule === 'later' && mine.updatedAt > theirs.updatedAt));
+    return moved ? inOrderOf(here, merged) : merged;
+  };
+  const merged = {
+    ...mergeFields(headOf(base), headOf(mine), headOf(theirs), decide('year', mine, theirs)),
+    ...Object.fromEntries(KINDS.map((kind) => [kind, list(kind)])),
+  } as CommonplaceYear;
+  return withCited(merged, [mine, theirs, base]);
+}
+
+const WORDS = ['title', 'body', 'reflection', 'originalText', 'notes', 'description', 'name'];
+
+/** Whether something was written on it since. */
+function written(before: object, now: object): boolean {
+  const b = before as Record<string, unknown>;
+  const n = now as Record<string, unknown>;
+  return WORDS.some((key) => typeof n[key] === 'string' && !!(n[key] as string).trim() && !equal(b[key], n[key]));
+}
+
+function mergeList<T extends Entry>(base: T[], mine: T[], theirs: T[], rule: Rule, decide: (a: T, b: T) => Decide): T[] {
   const was = new Map(base.map((x) => [x.id, x]));
   const here = new Map(mine.map((x) => [x.id, x]));
   const there = new Set(theirs.map((x) => x.id));
@@ -118,9 +329,10 @@ function mergeList<T extends { id: UUID }>(base: T[], mine: T[], theirs: T[]): T
   for (const x of theirs) {
     const before = was.get(x.id);
     const local = here.get(x.id);
-    if (local) out.push(before ? mergeFields(before, local, x) : local);
-    // Removed here: gone, unless it was changed there in the meantime.
-    else if (!before || !sameContent(before, x)) out.push(x);
+    if (local) out.push(local === x || local === before ? x : mergeFields<object>(before ?? { id: x.id }, local, x, decide(local, x)) as T);
+    // Removed here: gone, unless it was changed there in the meantime. An Undo
+    // that takes back an added lesson spares it only when words were written on it.
+    else if (!before || (rule === 'now' ? written(before, x) : !sameContent(before, x))) out.push(x);
   }
   mine.forEach((x, i) => {
     if (there.has(x.id)) return;
@@ -129,35 +341,44 @@ function mergeList<T extends { id: UUID }>(base: T[], mine: T[], theirs: T[]): T
     if (before && sameContent(before, x)) return;
     let at = 0;
     for (let k = i - 1; k >= 0 && at === 0; k--) at = out.findIndex((o) => o.id === mine[k].id) + 1;
-    if (i === 0) out.unshift(x);
-    else out.splice(at || out.length, 0, x);
+    if (at === 0 && i > 0) at = out.length;
+    // What came to the same place there goes first, lessons by their numbers.
+    while (at < out.length && !was.has(out[at].id) && !here.has(out[at].id) && !comesAfter(out[at], x)) at += 1;
+    out.splice(at, 0, x);
   });
   return out;
 }
 
-/** A three-way merge of years that share ids (see adoptIdentity). */
-export function mergeYears(
-  base: CommonplaceYear,
-  mine: CommonplaceYear,
-  theirs: CommonplaceYear,
-): CommonplaceYear {
-  const head = ({ lessons, sources, themes, references, ...rest }: CommonplaceYear) => {
-    void [lessons, sources, themes, references];
-    return rest;
-  };
-  const merged: CommonplaceYear = {
-    ...mergeFields(head(base), head(mine), head(theirs)),
-    lessons: mergeList(base.lessons, mine.lessons, theirs.lessons),
-    sources: mergeList(base.sources, mine.sources, theirs.sources),
-    themes: mergeList(base.themes, mine.themes, theirs.themes),
-    references: mergeList(base.references, mine.references, theirs.references),
-  };
-  return withCited(merged, [mine, theirs, base]);
+const comesAfter = (a: Entry, b: Entry): boolean => 'number' in a && 'number' in b && compareNumbers(String(a.number), String(b.number)) > 0;
+
+/** Whether what both have stands in another order now. */
+function inNewOrder(base: Entry[], now: Entry[]): boolean {
+  const place = new Map(base.map((x, i) => [x.id, i]));
+  let last = -1;
+  for (const x of now) {
+    const at = place.get(x.id) ?? last;
+    if (at < last) return true;
+    last = at;
+  }
+  return false;
+}
+
+/** `list` in the order of `model`; what that one doesn't know stays at the end, or behind its neighbour. */
+function inOrderOf<T extends Entry>(model: T[], list: T[]): T[] {
+  const place = new Map(model.map((x, i) => [x.id, i]));
+  const out = list.filter((x) => place.has(x.id)).sort((a, b) => place.get(a.id)! - place.get(b.id)!);
+  const end = list.length - [...list].reverse().findIndex((x) => place.has(x.id));
+  list.forEach((x, i) => {
+    if (place.has(x.id)) return;
+    if (i >= end) out.push(x);
+    else out.splice(i === 0 ? 0 : out.findIndex((o) => o.id === list[i - 1].id) + 1, 0, x);
+  });
+  return out;
 }
 
 /** Brings back every person, theme and book that a lesson still names. */
 function withCited(year: CommonplaceYear, known: CommonplaceYear[]): CommonplaceYear {
-  const bring = <T extends { id: UUID }>(list: T[], cited: Iterable<UUID>, from: (y: CommonplaceYear) => T[]): T[] => {
+  const bring = <T extends Entry>(list: T[], cited: Iterable<UUID>, from: (y: CommonplaceYear) => T[]): T[] => {
     const have = new Set(list.map((x) => x.id));
     const back: T[] = [];
     for (const id of new Set(cited)) {
@@ -176,14 +397,23 @@ function withCited(year: CommonplaceYear, known: CommonplaceYear[]): Commonplace
 }
 
 /**
- * Two devices that add a lesson at the same time give it the same number.
- * The lesson only this device has moves on to the next free one.
+ * Two devices that add a lesson at the same time give it the same number, and
+ * so does a lesson that comes back after its number was given to another. The
+ * one that is not `there`, or had another number there, takes the next free one.
  */
-export function settleNumbers(year: CommonplaceYear, theirs: CommonplaceYear): CommonplaceYear {
-  const there = new Set(theirs.lessons.map((l) => l.id));
-  const taken = new Set(theirs.lessons.map((l) => numberKey(l.number)));
-  const clash = (l: Lesson) => !there.has(l.id) && taken.has(numberKey(l.number));
+export function settleNumbers(year: CommonplaceYear, there: CommonplaceYear): CommonplaceYear {
+  const theirs = new Map(there.lessons.map((l) => [l.id, numberKey(l.number)]));
+  const times = new Map<string, number>();
+  for (const l of year.lessons) times.set(numberKey(l.number), (times.get(numberKey(l.number)) ?? 0) + 1);
+  const clash = (l: Lesson) => times.get(numberKey(l.number))! > 1 && theirs.get(l.id) !== numberKey(l.number);
   if (!year.lessons.some(clash)) return year;
   const numbers = numberDispenser(year);
-  return { ...year, lessons: year.lessons.map((l) => (clash(l) ? { ...l, number: numbers.next() } : l)) };
+  return {
+    ...year,
+    lessons: year.lessons.map((l) => {
+      if (!clash(l)) return l;
+      times.set(numberKey(l.number), times.get(numberKey(l.number))! - 1);
+      return { ...l, number: numbers.next() };
+    }),
+  };
 }

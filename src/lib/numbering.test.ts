@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareNumbers, nextNumber, numberDispenser, numberKey, readNumber } from './numbering';
+import { compareNumbers, nextNumber, numberDispenser, numberKey, readNumber, typedNumber } from './numbering';
 import { DEFAULT_SETTINGS } from '../types/commonplace';
 
 const year = (numbers: string[], numberFormat = 'YY#N') => ({
@@ -43,6 +43,12 @@ describe('lesson numbers', () => {
     expect(nextNumber(year([], 'YYYY.N'))).toBe('2024.1');
     expect(nextNumber(year([], 'L-YY-NNN'))).toBe('L-24-001');
     expect(nextNumber(year([], 'nonsense'))).toBe('24#1');
+  });
+
+  it('takes a number as it is typed', () => {
+    const y = year(['24#01', '24#02']);
+    expect(['7', '#7', '٧', '24#7', ' 24#07-2 ', '2024.12'].map((t) => typedNumber(y, t))).toEqual(['24#07', '24#07', '24#07', '24#7', '24#07-2', '2024.12']);
+    expect(['', 'first', '#', '24#'].map((t) => typedNumber(y, t))).toEqual([null, null, null, null]);
   });
 
   it('hands out free numbers only', () => {

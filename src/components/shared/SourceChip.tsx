@@ -1,5 +1,5 @@
 import type { Source } from '../../types/commonplace';
-import { asInk, asLine, hexToRgba } from '../../lib/colors';
+import { asFill, asInk, asLine, hexToRgba } from '../../lib/colors';
 
 interface SourceChipProps {
   source: Source;
@@ -36,7 +36,7 @@ export function SourceChip({ source, onClick, variant = 'quiet' }: SourceChipPro
       {variant === 'quiet' && (
         <span
           className="cp-source-chip-dot"
-          style={{ background: source.color }}
+          style={{ background: asFill(source.color) }}
           aria-hidden="true"
         />
       )}

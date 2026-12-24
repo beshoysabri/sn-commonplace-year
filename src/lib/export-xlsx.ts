@@ -1,4 +1,4 @@
-import { utils, writeFile } from 'xlsx';
+import { utils, writeFile, type WorkBook } from 'xlsx';
 import type { CommonplaceYear } from '../types/commonplace';
 import { scopeSuffix, yearFor, type Scope } from './scope';
 
@@ -6,10 +6,23 @@ export interface XlsxExportOptions {
   scope: Scope;
 }
 
-export function exportXlsx(
-  whole: CommonplaceYear,
-  options: XlsxExportOptions = { scope: 'all' },
-) {
+/** Excel holds no more in one cell, and refuses the whole file. */
+const LONGEST = 32767;
+const CUT = '… [cut here: a cell in Excel holds no more]';
+
+function fit<T>(value: T): T | string {
+  if (typeof value !== 'string' || value.length <= LONGEST) return value;
+  return value.slice(0, LONGEST - CUT.length).replace(/[\uD800-\uDBFF]$/, '') + CUT;
+}
+
+const sheetOf = (rows: Array<Record<string, string | number>>) =>
+  utils.json_to_sheet(rows.map((row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, fit(v)]))));
+
+export function exportXlsx(whole: CommonplaceYear, options: XlsxExportOptions = { scope: 'all' }) {
+  writeFile(makeWorkbook(whole, options), `commonplace-${whole.year}${scopeSuffix(options.scope)}.xlsx`);
+}
+
+export function makeWorkbook(whole: CommonplaceYear, options: XlsxExportOptions): WorkBook {
   const data = yearFor(whole, options.scope);
   const sourceById = new Map(data.sources.map((s) => [s.id, s]));
   const themeById = new Map(data.themes.map((t) => [t.id, t]));
@@ -34,7 +47,7 @@ export function exportXlsx(
     ['Scope (this export)', options.scope],
     ['Exported at', new Date().toISOString()],
   ];
-  const coverSheet = utils.aoa_to_sheet(cover);
+  const coverSheet = utils.aoa_to_sheet(cover.map((row) => row.map(fit)));
   utils.book_append_sheet(wb, coverSheet, 'Cover');
 
   // Sheet 2: Lessons
@@ -66,7 +79,7 @@ export function exportXlsx(
     CreatedAt: l.createdAt,
     UpdatedAt: l.updatedAt,
   }));
-  utils.book_append_sheet(wb, utils.json_to_sheet(lessonRows), 'Lessons');
+  utils.book_append_sheet(wb, sheetOf(lessonRows), 'Lessons');
 
   // Sheet 3: Sources (with citation counts)
   const citationCount = new Map<string, number>();
@@ -85,7 +98,7 @@ export function exportXlsx(
     Citations: citationCount.get(s.id) ?? 0,
     Notes: s.notes ?? '',
   }));
-  utils.book_append_sheet(wb, utils.json_to_sheet(sourceRows), 'Sources');
+  utils.book_append_sheet(wb, sheetOf(sourceRows), 'Sources');
 
   // Sheet 4: References
   const refCount = new Map<string, number>();
@@ -105,7 +118,7 @@ export function exportXlsx(
     Citations: refCount.get(r.id) ?? 0,
     Notes: r.notes ?? '',
   }));
-  utils.book_append_sheet(wb, utils.json_to_sheet(refRows), 'References');
+  utils.book_append_sheet(wb, sheetOf(refRows), 'References');
 
   // Sheet 5: Themes
   const themeCount = new Map<string, number>();
@@ -120,7 +133,7 @@ export function exportXlsx(
     Description: t.description ?? '',
     Citations: themeCount.get(t.id) ?? 0,
   }));
-  utils.book_append_sheet(wb, utils.json_to_sheet(themeRows), 'Themes');
+  utils.book_append_sheet(wb, sheetOf(themeRows), 'Themes');
 
-  writeFile(wb, `commonplace-${data.year}${scopeSuffix(options.scope)}.xlsx`);
+  return wb;
 }

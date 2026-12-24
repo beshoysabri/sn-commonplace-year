@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { editDistance, fingerprint, fold, likeness, probablySameName, textKey } from './similar';
+import { editDistance, fingerprint, fold, isRespelled, likeness, probablySameName, textKey } from './similar';
 
 const like = (a: string, b: string) => likeness(fingerprint(a), fingerprint(b));
 
@@ -73,5 +73,24 @@ describe('probablySameName', () => {
     ['', 'Rumi'],
   ])('not %s and %s', (a, b) => {
     expect(probablySameName(a, b)).toBe(false);
+  });
+});
+
+describe('isRespelled', () => {
+  it('is sure of itself or says no', () => {
+    for (const [a, b] of [['Alan Watts', 'Allan Watts'], ['Søren Kierkegaard', 'Soren Kierkegard'], ['simone weil', 'Simone Weil'], ['C G Jung', 'C. G. Jung'], ['The Road Less Traveled', 'The Road Less Travelled'], ['محمود درويش', 'محمود درويــش'], ['مارقوس اوريليوس', 'ماركوس اوريليوس']]) {
+      expect(isRespelled(a, b), `${a} / ${b}`).toBe(true);
+    }
+    for (const [a, b] of [['Jung', 'Emma Jung'], ['Jung', 'Jungk'], ['living', 'loving'], ['John Smith', 'Joan Smith'], ['Volume 1', 'Volume 2'], ['Emma Jung', 'Carl Jung'], ['أحمد شوقي', 'أحمد رامي'], ['', ''], ['?', '!']]) {
+      expect(isRespelled(a, b), `${a} / ${b}`).toBe(false);
+    }
+  });
+});
+
+describe('fold', () => {
+  it('sees through marks that nobody sees', () => {
+    const word = `Philo${String.fromCodePoint(0xad)}so${String.fromCodePoint(0x200b)}phy`;
+    expect(fold(word)).toBe('philosophy');
+    expect(textKey(`${String.fromCodePoint(0x200f)}الصبر`)).toBe(textKey('الصبر'));
   });
 });

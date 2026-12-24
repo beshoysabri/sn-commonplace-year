@@ -59,10 +59,10 @@ export const LessonBookEntry = forwardRef<HTMLElement, LessonBookEntryProps>(
         onClick={onOpen}
         onFocus={onFocus}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && onOpen) {
-            e.preventDefault();
-            onOpen();
-          }
+          // Pressed on the star, they are the star's.
+          if (!onOpen || e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+          e.preventDefault();
+          onOpen();
         }}
       >
         {showNumbers && (

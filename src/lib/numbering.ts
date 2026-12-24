@@ -4,6 +4,7 @@
  * numbers look like the ones already there, else like the number format.
  */
 import type { CommonplaceYear, Lesson } from '../types/commonplace';
+import { western } from './reading/text';
 
 export interface NumberParts {
   /** What stands before the index: "24#", "2024.", "L-24-". */
@@ -106,4 +107,11 @@ export function numberDispenser(data: Numbered): { next: () => string; take: (nu
 
 export function nextNumber(data: Numbered): string {
   return numberDispenser(data).next();
+}
+
+/** A number as he types it: “7” and “٧” are the seventh of this year. Null for what holds none. */
+export function typedNumber(data: Numbered, text: string): string | null {
+  const number = western(text).trim();
+  if (/^#?\d+$/.test(number)) return numberWriter(data)(Number(number.replace('#', '')));
+  return readNumber(number) ? number : null;
 }

@@ -1,10 +1,9 @@
 import { useMemo, useState } from 'react';
 import type { CommonplaceYear, Lesson, Theme } from '../../types/commonplace';
 import { EmptyState } from '../shared/EmptyState';
-import { LessonNumberBadge } from '../shared/LessonNumberBadge';
-import { PriorityToggle } from '../shared/PriorityToggle';
+import { LessonRow } from '../shared/LessonRow';
 import { TagIcon, PlusIcon, EditIcon } from '../../lib/icons';
-import { asInk, asLine } from '../../lib/colors';
+import { asFill, asInk, asLine } from '../../lib/colors';
 
 interface ThemesViewProps {
   data: CommonplaceYear;
@@ -13,7 +12,7 @@ interface ThemesViewProps {
   onNewTheme: () => void;
 }
 
-const UNTAGGED_KEY = '__untagged__';
+const NO_THEME = '';
 
 export function ThemesView({
   data,
@@ -27,8 +26,8 @@ export function ThemesView({
     const m = new Map<string, Lesson[]>();
     for (const l of data.lessons) {
       if (l.themeIds.length === 0) {
-        if (!m.has(UNTAGGED_KEY)) m.set(UNTAGGED_KEY, []);
-        m.get(UNTAGGED_KEY)!.push(l);
+        if (!m.has(NO_THEME)) m.set(NO_THEME, []);
+        m.get(NO_THEME)!.push(l);
       } else {
         for (const t of l.themeIds) {
           if (!m.has(t)) m.set(t, []);
@@ -48,13 +47,13 @@ export function ThemesView({
     );
   }, [data.themes, lessonsByTheme]);
 
-  if (data.themes.length === 0 && !lessonsByTheme.has(UNTAGGED_KEY)) {
+  if (data.themes.length === 0 && !lessonsByTheme.has(NO_THEME)) {
     return (
       <div className="cp-themes-view cp-themes-empty">
         <EmptyState
           icon={<TagIcon size={32} />}
           title="No themes yet"
-          description="Themes are the through-lines of your year. Tag lessons as you write."
+          description="Give a lesson a theme, and everything on it comes together here."
           action={
             <button className="cp-btn cp-btn-primary" onClick={onNewTheme}>
               <PlusIcon size={14} /> New theme
@@ -65,7 +64,7 @@ export function ThemesView({
     );
   }
 
-  const untagged = lessonsByTheme.get(UNTAGGED_KEY);
+  const without = lessonsByTheme.get(NO_THEME);
 
   return (
     <div className="cp-themes-view">
@@ -81,35 +80,37 @@ export function ThemesView({
             >
               <div
                 className="cp-theme-band"
-                style={{ background: asInk(t.color, 80) }}
+                style={{ background: asFill(t.color) }}
                 aria-hidden="true"
               />
-              <header
-                className="cp-theme-card-head"
-                onClick={() => setExpandedId(isOpen ? null : t.id)}
-              >
-                <div>
-                  <h3 className="cp-theme-card-name" style={{ color: asInk(t.color) }}>
-                    {t.name}
-                  </h3>
-                  {t.description && (
-                    <p className="cp-theme-card-desc" dir="auto">{t.description}</p>
-                  )}
-                </div>
-                <div className="cp-theme-card-actions">
-                  <span className="cp-theme-card-count">{ls.length}</span>
+              <header className="cp-theme-card-head">
+                <h3>
                   <button
                     type="button"
-                    className="cp-btn cp-btn-ghost cp-btn-icon"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onOpenTheme(t);
-                    }}
-                    aria-label="Edit theme"
+                    className="cp-theme-card-open"
+                    aria-expanded={isOpen}
+                    onClick={() => setExpandedId(isOpen ? null : t.id)}
                   >
-                    <EditIcon size={12} />
+                    <span className="cp-theme-card-words">
+                      <span className="cp-theme-card-name" style={{ color: asInk(t.color) }} dir="auto">
+                        {t.name}
+                      </span>
+                      {t.description && (
+                        <span className="cp-theme-card-desc" dir="auto">{t.description}</span>
+                      )}
+                    </span>
+                    <span className="cp-theme-card-count">{ls.length}</span>
                   </button>
-                </div>
+                </h3>
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-ghost cp-btn-icon"
+                  onClick={() => onOpenTheme(t)}
+                  aria-label={`Edit theme ${t.name}`}
+                  title="Edit theme"
+                >
+                  <EditIcon size={12} />
+                </button>
               </header>
               {isOpen && (
                 <ThemeLessonList lessons={ls} onOpenLesson={onOpenLesson} />
@@ -117,28 +118,26 @@ export function ThemesView({
             </article>
           );
         })}
-        {untagged && untagged.length > 0 && (
+        {without && without.length > 0 && (
           <article className="cp-theme-card cp-theme-card-untagged">
-            <header
-              className="cp-theme-card-head"
-              onClick={() =>
-                setExpandedId(
-                  expandedId === UNTAGGED_KEY ? null : UNTAGGED_KEY,
-                )
-              }
-            >
-              <div>
-                <h3 className="cp-theme-card-name cp-theme-card-untagged-name">
-                  Untagged
-                </h3>
-                <p className="cp-theme-card-desc">
-                  Lessons without a theme. Your end-of-year review list.
-                </p>
-              </div>
-              <span className="cp-theme-card-count">{untagged.length}</span>
+            <header className="cp-theme-card-head">
+              <h3>
+                <button
+                  type="button"
+                  className="cp-theme-card-open"
+                  aria-expanded={expandedId === NO_THEME}
+                  onClick={() => setExpandedId(expandedId === NO_THEME ? null : NO_THEME)}
+                >
+                  <span className="cp-theme-card-words">
+                    <span className="cp-theme-card-name cp-theme-card-untagged-name">Without a theme</span>
+                    <span className="cp-theme-card-desc">Still waiting for one.</span>
+                  </span>
+                  <span className="cp-theme-card-count">{without.length}</span>
+                </button>
+              </h3>
             </header>
-            {expandedId === UNTAGGED_KEY && (
-              <ThemeLessonList lessons={untagged} onOpenLesson={onOpenLesson} />
+            {expandedId === NO_THEME && (
+              <ThemeLessonList lessons={without} onOpenLesson={onOpenLesson} />
             )}
           </article>
         )}
@@ -157,29 +156,8 @@ function ThemeLessonList({
   return (
     <ul className="cp-theme-lessons">
       {lessons.map((l) => (
-        <li
-          key={l.id}
-          className="cp-theme-lesson"
-          onClick={() => onOpenLesson(l)}
-        >
-          <LessonNumberBadge number={l.number} />
-          <span className="cp-theme-lesson-body" dir="auto">
-            {truncate(l.title ?? l.body, 180)}
-          </span>
-          <PriorityToggle
-            important={l.important}
-            onToggle={() => {
-              /* viewing only — edits happen in the lesson modal */
-            }}
-            aria-label={l.important ? 'Important' : 'Not important'}
-          />
-        </li>
+        <LessonRow key={l.id} lesson={l} onOpen={onOpenLesson} />
       ))}
     </ul>
   );
-}
-
-function truncate(s: string, n: number): string {
-  const flat = s.replace(/\s+/g, ' ').trim();
-  return flat.length > n ? flat.slice(0, n - 1) + '…' : flat;
 }

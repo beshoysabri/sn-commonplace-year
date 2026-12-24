@@ -7,9 +7,9 @@
 import { colorFromString } from './colors';
 import { createNewReference, createNewSource, createNewTheme } from './data';
 import { splitSynthesis } from './fragments';
-import { sameContent } from './identity';
+import { mergeFields, sameContent } from './identity';
 import { compareNumbers, numberWriter } from './numbering';
-import { fingerprint, likeness, probablySameName, textKey } from './similar';
+import { cleanName, fingerprint, isRespelled, likeness, textKey } from './similar';
 import type {
   CommonplaceYear,
   Lesson,
@@ -78,7 +78,7 @@ export function ensureNamed(
   const made: Entity[] = [];
   const ids: UUID[] = [];
   for (const raw of names) {
-    const name = raw.replace(/\s+/g, ' ').trim();
+    const name = cleanName(raw);
     if (!name) continue;
     const key = textKey(name);
     let id = exact.get(name) ?? (key ? loose.get(key) : undefined);
@@ -201,19 +201,22 @@ export function renumber(data: CommonplaceYear, order: UUID[], from = 1): Common
 /**
  * New text for a lesson. Names belong to quotes by position, so when a quote
  * is added, removed or moved the names move with the quotes they were for;
- * a name that was only there for a removed quote goes with it.
+ * a name that was only there for a removed quote goes with it. Whoever said
+ * the only quote said that one, also when another comes beside it.
  */
 export function withBody(lesson: Lesson, body: string): Lesson {
   if (body === lesson.body) return lesson;
   const next: Lesson = { ...lesson, body };
-  const slots = lesson.bodyAttributions;
-  if (!slots?.some((s) => s.length > 0)) {
+  const before = splitSynthesis(lesson.body);
+  const after = splitSynthesis(body);
+  const alone = before.length < 2 && after.length > 1 && lesson.sourceIds.length > 0;
+  const slots = lesson.bodyAttributions?.some((s) => s.length > 0) ? lesson.bodyAttributions : alone ? [lesson.sourceIds] : null;
+  if (!slots) {
     delete next.bodyAttributions;
     return next;
   }
-  const before = splitSynthesis(lesson.body);
-  const after = splitSynthesis(body);
   const moved = alignSlots(before, after, slots);
+  if (alone && !moved.some((s) => s.length > 0)) moved[0] = lesson.sourceIds;
   const also = lesson.sourceIds.filter((id) => !slots.some((s) => s.includes(id)));
   return withSlots(next, moved, also);
 }
@@ -262,12 +265,64 @@ export function removeEntity(data: CommonplaceYear, kind: LinkKind, id: UUID): C
   return { ...cleaned, [kind]: list.filter((e) => e.id !== id) };
 }
 
-/** Two entries for one person, theme or book become one; empty details are filled in. */
+/** Another entry that goes by this name, however it is spelled: the two would be one. */
+export function twinOf(data: CommonplaceYear, kind: LinkKind, id: UUID, name: string): Entity | null {
+  const others = (data[kind] as Entity[]).filter((e) => e.id !== id);
+  const key = textKey(name);
+  return others.find((e) => entityName(e) === name) ?? (key ? others.find((e) => textKey(entityName(e)) === key) : null) ?? null;
+}
+
+/**
+ * The entry whose name this one can't take. Two that share a name already, as
+ * an old note may have them, can still be corrected, only not made the same.
+ */
+export function nameTaken(data: CommonplaceYear, kind: LinkKind, id: UUID, name: string): Entity | null {
+  const twin = twinOf(data, kind, id, name);
+  const now = (data[kind] as Entity[]).find((e) => e.id === id);
+  const shared = !!now && textKey(entityName(now)) === textKey(name) && !!twin && entityName(twin) !== name;
+  return shared ? null : twin;
+}
+
+const named = (e: Entity, name: string): Entity => ('title' in e ? { ...e, title: name } : { ...e, name });
+
+/**
+ * What was changed in the window of a person, a theme or a book: the fields
+ * where `form` differs from `was`. Its name is taken over once it is one, and
+ * nobody else's; the rest is kept all the same. One that was `begun` there is
+ * in the year from the first letter that makes a name, and out again when the
+ * name is gone and there is nothing else.
+ */
+export function putEntity(data: CommonplaceYear, kind: LinkKind, was: Entity, form: Entity, begun: boolean): CommonplaceYear {
+  const list = data[kind] as Entity[];
+  const there = list.find((e) => e.id === form.id);
+  const name = cleanName(entityName(form));
+  const free = !!name && !nameTaken(data, kind, form.id, name);
+  if (!there) {
+    // Removed on another device in the meantime: back, if something was changed here.
+    if (!free || (!begun && sameContent(was, form))) return data;
+    return { ...data, [kind]: [...list, { ...withoutBlank(named(form, name)), updatedAt: now() }] };
+  }
+  const next = withoutBlank(named(mergeFields(was, form, there), free ? name : entityName(there)));
+  if (begun && !free && isBare(next)) return { ...data, [kind]: list.filter((e) => e !== there) };
+  if (sameContent(next, there)) return data;
+  return { ...data, [kind]: list.map((e) => (e === there ? { ...next, updatedAt: now() } : e)) };
+}
+
+/** An empty field is a missing one. */
+function withoutBlank<T extends object>(x: T): T {
+  return Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined && !(typeof v === 'string' && !v.trim()))) as T;
+}
+
+/**
+ * Two entries for one person, theme or book become one; empty details are
+ * filled in. What was `typed` a moment ago counts more than what stood there.
+ */
 export function mergeEntities(
   data: CommonplaceYear,
   kind: LinkKind,
   from: UUID,
   into: UUID,
+  typed: string[] = [],
 ): CommonplaceYear {
   const list: Entity[] = data[kind];
   const gone = list.find((e) => e.id === from);
@@ -286,7 +341,8 @@ export function mergeEntities(
         }
       : l,
   );
-  const filled = { ...gone, ...withoutEmpty(kept), ...joinedNotes(kept, gone), updatedAt: now() } as Entity;
+  const mine = Object.fromEntries(Object.entries(withoutBlank(gone)).filter(([k]) => typed.includes(k)));
+  const filled = named({ ...gone, ...withoutBlank(kept), ...mine, ...joinedNotes(kept, gone), id: kept.id, updatedAt: now() } as Entity, entityName(kept));
   return {
     ...moved,
     [kind]: list.filter((e) => e.id !== from).map((e) => (e.id === into ? filled : e)),
@@ -297,17 +353,15 @@ export function mergeEntities(
 function joinedNotes(kept: Entity, gone: Entity): object {
   const field = 'title' in kept || 'kind' in kept ? 'notes' : 'description';
   const [a, b] = [kept, gone].map((e) => (e as unknown as Record<string, string | undefined>)[field]?.trim());
-  return a && b && a !== b ? { [field]: `${a}\n\n${b}` } : {};
-}
-
-function withoutEmpty<T extends object>(x: T): Partial<T> {
-  return Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined && v !== '')) as Partial<T>;
+  if (!a || !b) return {};
+  return { [field]: a.includes(b) ? a : b.includes(a) ? b : `${a}\n\n${b}` };
 }
 
 /**
  * After names were changed on lessons: a corrected spelling keeps the page of
- * the person, theme or book it was; an entry that was nothing but a name goes
- * with its last lesson.
+ * the person or book it was; an entry that was nothing but a name goes with its
+ * last lesson. Any other that has something written on its page stays, without
+ * a lesson: whether the two are one is his to say.
  */
 export function tidyNames(before: CommonplaceYear, after: CommonplaceYear): CommonplaceYear {
   let year = after;
@@ -325,7 +379,7 @@ export function tidyNames(before: CommonplaceYear, after: CommonplaceYear): Comm
           !known.has(e.id) &&
           lessons.length > 0 &&
           lessons.every((id) => has.get(e.id)?.has(id)) &&
-          probablySameName(entityName(e), entityName(old)),
+          (kind === 'themes' ? textKey(entityName(e)) === textKey(entityName(old)) : isRespelled(entityName(e), entityName(old))),
       );
       if (corrected) {
         const name = entityName(corrected);

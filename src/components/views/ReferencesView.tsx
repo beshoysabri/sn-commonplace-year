@@ -7,7 +7,7 @@ import type {
 } from '../../types/commonplace';
 import { REFERENCE_KINDS } from '../../types/commonplace';
 import { EmptyState } from '../shared/EmptyState';
-import { LessonNumberBadge } from '../shared/LessonNumberBadge';
+import { LessonRow } from '../shared/LessonRow';
 import {
   BookmarkIcon,
   ChevronRightIcon,
@@ -79,11 +79,11 @@ export function ReferencesView({
       <div className="cp-references-view cp-references-empty">
         <EmptyState
           icon={<BookmarkIcon size={32} />}
-          title="No references yet"
-          description="Add books, articles, lectures, and conversations as you draw from them."
+          title="No books yet"
+          description="Books, articles, lectures and talks stand here, each with the lessons you took from it."
           action={
             <button className="cp-btn cp-btn-primary" onClick={onNewReference}>
-              <PlusIcon size={14} /> New reference
+              <PlusIcon size={14} /> New book
             </button>
           }
         />
@@ -131,60 +131,60 @@ export function ReferencesView({
           const isOpen = expandedId === r.id;
           return (
             <li key={r.id} className="cp-reference-row">
-              <div
-                className="cp-reference-head"
-                onClick={() =>
-                  setExpandedId(isOpen ? null : r.id)
-                }
-              >
-                <span className="cp-reference-chev">
-                  {isOpen ? (
-                    <ChevronDownIcon size={12} />
+              <div className="cp-reference-head">
+                <button
+                  type="button"
+                  className="cp-reference-open"
+                  aria-expanded={isOpen}
+                  onClick={() => setExpandedId(isOpen ? null : r.id)}
+                >
+                  <span className="cp-reference-chev">
+                    {isOpen ? (
+                      <ChevronDownIcon size={12} />
+                    ) : (
+                      <ChevronRightIcon size={12} />
+                    )}
+                  </span>
+                  {r.coverUrl ? (
+                    <img
+                      src={r.coverUrl}
+                      alt=""
+                      className="cp-reference-cover"
+                      aria-hidden="true"
+                      loading="lazy"
+                    />
                   ) : (
-                    <ChevronRightIcon size={12} />
+                    <span className="cp-reference-cover cp-reference-cover-blank" />
                   )}
-                </span>
-                {r.coverUrl ? (
-                  <img
-                    src={r.coverUrl}
-                    alt=""
-                    className="cp-reference-cover"
-                    aria-hidden="true"
-                    loading="lazy"
-                  />
-                ) : (
-                  <span className="cp-reference-cover cp-reference-cover-blank" />
-                )}
-                <div className="cp-reference-titles">
-                  <div className="cp-reference-title">{r.title}</div>
-                  <div className="cp-reference-meta">
-                    <span>{[r.author, r.year, r.kind].filter(Boolean).join(' · ')}</span>
-                    {r.status && (
-                      <span className={`cp-reference-status cp-reference-status-${r.status}`}>
-                        {r.status}
-                      </span>
-                    )}
-                    {r.rating && (
-                      <span className="cp-reference-rating">
-                        {'★'.repeat(r.rating)}
-                        <span className="cp-reference-rating-empty">
-                          {'★'.repeat(5 - r.rating)}
+                  <span className="cp-reference-titles">
+                    <span className="cp-reference-title" dir="auto">{r.title}</span>
+                    <span className="cp-reference-meta">
+                      <span dir="auto">{[r.author, r.year, r.kind].filter(Boolean).join(' · ')}</span>
+                      {r.status && (
+                        <span className={`cp-reference-status cp-reference-status-${r.status}`}>
+                          {r.status}
                         </span>
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <span className="cp-reference-count">
-                  {ls.length} lesson{ls.length === 1 ? '' : 's'}
-                </span>
+                      )}
+                      {r.rating && (
+                        <span className="cp-reference-rating" role="img" aria-label={`${r.rating} of 5`}>
+                          {'★'.repeat(r.rating)}
+                          <span className="cp-reference-rating-empty">
+                            {'☆'.repeat(5 - r.rating)}
+                          </span>
+                        </span>
+                      )}
+                    </span>
+                  </span>
+                  <span className="cp-reference-count">
+                    {ls.length} lesson{ls.length === 1 ? '' : 's'}
+                  </span>
+                </button>
                 <button
                   type="button"
                   className="cp-btn cp-btn-ghost cp-btn-icon"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onOpenReference(r);
-                  }}
-                  aria-label="Edit reference"
+                  onClick={() => onOpenReference(r)}
+                  aria-label={`Edit ${r.title}`}
+                  title="Edit"
                 >
                   <EditIcon size={12} />
                 </button>
@@ -206,21 +206,12 @@ export function ReferencesView({
                   )}
                   {ls.length === 0 ? (
                     <p className="cp-reference-empty">
-                      No lessons link to this reference yet.
+                      No lesson is from it yet.
                     </p>
                   ) : (
                     <ul className="cp-reference-lessons">
                       {ls.map((l) => (
-                        <li
-                          key={l.id}
-                          className="cp-reference-lesson"
-                          onClick={() => onOpenLesson(l)}
-                        >
-                          <LessonNumberBadge number={l.number} />
-                          <span className="cp-reference-lesson-body" dir="auto">
-                            {truncate(l.title ?? l.body, 180)}
-                          </span>
-                        </li>
+                        <LessonRow key={l.id} lesson={l} onOpen={onOpenLesson} />
                       ))}
                     </ul>
                   )}
@@ -232,9 +223,4 @@ export function ReferencesView({
       </ul>
     </div>
   );
-}
-
-function truncate(s: string, n: number): string {
-  const flat = s.replace(/\s+/g, ' ').trim();
-  return flat.length > n ? flat.slice(0, n - 1) + '…' : flat;
 }

@@ -5,6 +5,7 @@ import {
   CalendarIcon,
   DownloadIcon,
   KeyboardIcon,
+  MenuIcon,
   PlusIcon,
   QuillIcon,
   SearchIcon,
@@ -12,7 +13,6 @@ import {
   StarFilledIcon,
   TagIcon,
   UndoIcon,
-  QuoteIcon,
   UserSilhouetteIcon,
   InfoIcon,
   BookmarkIcon,
@@ -47,13 +47,14 @@ interface HeaderProps {
   enabledViews?: readonly ViewMode[];
 }
 
+/** The Desk has the sign of the List whose place it took, and Quotes the feather it always had. */
 const VIEW_META: Record<
   ViewMode,
   { label: string; Icon: React.FC<{ size?: number }>; shortcut: string }
 > = {
   book:       { label: 'Book',       Icon: BookOpenIcon,        shortcut: '1' },
-  desk:       { label: 'Desk',       Icon: QuillIcon,           shortcut: '2' },
-  quotes:     { label: 'Quotes',     Icon: QuoteIcon,           shortcut: '3' },
+  desk:       { label: 'Desk',       Icon: MenuIcon,            shortcut: '2' },
+  quotes:     { label: 'Quotes',     Icon: QuillIcon,           shortcut: '3' },
   calendar:   { label: 'Calendar',   Icon: CalendarIcon,        shortcut: '4' },
   people:     { label: 'People',     Icon: UserSilhouetteIcon,  shortcut: '5' },
   themes:     { label: 'Themes',     Icon: TagIcon,             shortcut: '6' },
@@ -181,10 +182,8 @@ export const Header = forwardRef<HTMLElement, HeaderProps>(function Header(
           type="button"
           className={`cp-btn cp-btn-ghost cp-btn-icon cp-hdr-important ${showImportantOnly ? 'active' : ''}`}
           onClick={onToggleImportant}
-          title={
-            showImportantOnly ? 'Showing important only' : 'Show important only'
-          }
-          aria-label="Important only"
+          title={showImportantOnly ? 'Only starred lessons are shown (i)' : 'Starred only (i)'}
+          aria-label="Starred only"
           aria-pressed={showImportantOnly}
         >
           {showImportantOnly ? (
@@ -197,7 +196,7 @@ export const Header = forwardRef<HTMLElement, HeaderProps>(function Header(
           type="button"
           className={`cp-btn cp-btn-ghost cp-btn-icon cp-hdr-paper ${paperMode ? 'active' : ''}`}
           onClick={onTogglePaperMode}
-          title={paperMode ? 'Paper mode on' : 'Paper mode'}
+          title={paperMode ? 'Paper mode is on (p)' : 'Paper mode (p)'}
           aria-label="Paper mode"
           aria-pressed={paperMode}
         >

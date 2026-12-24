@@ -6,12 +6,15 @@ import { PriorityToggle } from '../shared/PriorityToggle';
 import { DatePill } from '../shared/DatePill';
 import { ThemeChip } from '../shared/ThemeChip';
 import { QuillIcon } from '../../lib/icons';
-import { splitSynthesis } from '../../lib/fragments';
+import { sourcesOfTheWhole, splitSynthesis } from '../../lib/fragments';
+import { compareNumbers } from '../../lib/numbering';
 import { filterLessons } from '../../lib/search';
+import { fold } from '../../lib/similar';
+import { pressable } from '../shared/pressable';
 
 interface QuotesViewProps {
   data: CommonplaceYear;
-  onChange: (next: CommonplaceYear) => void;
+  onStar: (lesson: Lesson) => void;
   onOpenLesson: (lesson: Lesson) => void;
   showImportantOnly: boolean;
   searchQuery: string;
@@ -22,18 +25,15 @@ interface QuoteItem {
   lesson: Lesson;
   fragmentIndex: number;
   text: string;
-  /** Resolved attribution for THIS fragment. Per-fragment if the lesson
-   * has bodyAttributions set, otherwise falls back to the lesson's
-   * flat sourceIds union. */
+  /** Who said this quote; where nobody is named for it, the people of the lesson as a whole. */
   sources: Source[];
-  perFragment: boolean;
 }
 
 type QuoteSort = 'lesson' | 'date' | 'source' | 'length';
 
 export function QuotesView({
   data,
-  onChange,
+  onStar,
   onOpenLesson,
   showImportantOnly,
   searchQuery,
@@ -50,9 +50,8 @@ export function QuotesView({
     for (const lesson of lessons) {
       const fragments = splitSynthesis(lesson.body);
       for (let i = 0; i < fragments.length; i++) {
-        const perFragIds = lesson.bodyAttributions?.[i] ?? [];
-        const perFragment = perFragIds.length > 0;
-        const ids = perFragment ? perFragIds : lesson.sourceIds;
+        const own = lesson.bodyAttributions?.[i] ?? [];
+        const ids = own.length > 0 ? own : sourcesOfTheWhole(lesson);
         const sources = ids
           .map((id) => sourceById.get(id))
           .filter((s): s is Source => !!s);
@@ -62,7 +61,6 @@ export function QuotesView({
           fragmentIndex: i,
           text: fragments[i],
           sources,
-          perFragment,
         });
       }
     }
@@ -70,12 +68,12 @@ export function QuotesView({
     // When searchQuery is set, further narrow to fragments that actually
     // contain the query text (lesson-level match already filtered, but
     // we want the matching fragment to be visible, not siblings).
-    const q = searchQuery.trim().toLowerCase();
+    const q = fold(searchQuery.trim());
     if (q) {
       // If the fragment text matches, prefer those; otherwise keep all
       // fragments of matched lessons.
       const matching = all.filter((item) =>
-        item.text.toLowerCase().includes(q),
+        fold(item.text).includes(q),
       );
       if (matching.length > 0) return matching;
     }
@@ -88,10 +86,7 @@ export function QuotesView({
     switch (sort) {
       case 'lesson':
         arr.sort((a, b) => {
-          const byLesson = compareLessonNumbers(
-            a.lesson.number,
-            b.lesson.number,
-          );
+          const byLesson = compareNumbers(a.lesson.number, b.lesson.number);
           return byLesson !== 0 ? byLesson : a.fragmentIndex - b.fragmentIndex;
         });
         break;
@@ -117,24 +112,13 @@ export function QuotesView({
     return arr;
   }, [quotes, sort]);
 
-  const togglePriority = (lessonId: string) => {
-    onChange({
-      ...data,
-      lessons: data.lessons.map((l) =>
-        l.id === lessonId
-          ? { ...l, important: !l.important, updatedAt: new Date().toISOString() }
-          : l,
-      ),
-    });
-  };
-
   if (data.lessons.length === 0) {
     return (
       <div className="cp-quotes-view cp-quotes-empty">
         <EmptyState
           icon={<QuillIcon size={32} />}
           title="No quotes yet"
-          description={'Quotes are lesson fragments — a lesson split by " / " becomes one quote per fragment.'}
+          description="Every lesson you write shows its quotes here, one by one."
         />
       </div>
     );
@@ -146,11 +130,11 @@ export function QuotesView({
         <EmptyState
           icon={<QuillIcon size={32} />}
           title={
-            showImportantOnly ? 'No important quotes' : 'No matching quotes'
+            showImportantOnly ? 'No starred quotes' : 'No matching quotes'
           }
           description={
             showImportantOnly
-              ? 'Flag any lesson as important to see its quotes here.'
+              ? 'Star a lesson to see its quotes here.'
               : 'Try different words, or clear the search.'
           }
         />
@@ -169,7 +153,7 @@ export function QuotesView({
           >
             <option value="lesson">Lesson order</option>
             <option value="date">Date</option>
-            <option value="source">Source</option>
+            <option value="source">Who</option>
             <option value="length">Length</option>
           </select>
         </label>
@@ -181,59 +165,41 @@ export function QuotesView({
 
       <ul className="cp-quotes-list">
         {sorted.map((q) => (
-          <li
-            key={q.key}
-            className={`cp-quote-card ${q.lesson.important ? 'important' : ''}`}
-            onClick={() => onOpenLesson(q.lesson)}
-          >
-            <div className="cp-quote-head">
-              <LessonNumberBadge number={q.lesson.number} />
-              {q.lesson.date && <DatePill date={q.lesson.date} />}
-              <PriorityToggle
-                important={q.lesson.important}
-                onToggle={() => togglePriority(q.lesson.id)}
-              />
+          <li key={q.key} className={`cp-quote-card ${q.lesson.important ? 'important' : ''}`}>
+            <div className="cp-quote-open" {...pressable(() => onOpenLesson(q.lesson))}>
+              <div className="cp-quote-head">
+                <LessonNumberBadge number={q.lesson.number} />
+                {q.lesson.date && <DatePill date={q.lesson.date} />}
+              </div>
+              <blockquote className="cp-quote-text" dir="auto">{q.text}</blockquote>
+              <div className="cp-quote-footer">
+                {q.sources.length > 0 && (
+                  <span className="cp-quote-attribution" dir="auto">
+                    —{' '}
+                    {q.sources.reduce<React.ReactNode[]>((acc, s, i) => {
+                      if (i > 0)
+                        acc.push(<span key={`s-${i}`}> / </span>);
+                      acc.push(<span key={s.id}>{s.name}</span>);
+                      return acc;
+                    }, [])}
+                  </span>
+                )}
+                {q.lesson.themeIds.length > 0 && (
+                  <span className="cp-quote-themes">
+                    {q.lesson.themeIds
+                      .map((id) => data.themes.find((t) => t.id === id))
+                      .filter((t): t is NonNullable<typeof t> => !!t)
+                      .map((t) => (
+                        <ThemeChip key={t.id} theme={t} />
+                      ))}
+                  </span>
+                )}
+              </div>
             </div>
-            <blockquote className="cp-quote-text" dir="auto">{q.text}</blockquote>
-            <div className="cp-quote-footer">
-              {q.sources.length > 0 && (
-                <span className="cp-quote-attribution" dir="auto">
-                  —{' '}
-                  {q.sources.reduce<React.ReactNode[]>((acc, s, i) => {
-                    if (i > 0)
-                      acc.push(<span key={`s-${i}`}> / </span>);
-                    acc.push(<span key={s.id}>{s.name}</span>);
-                    return acc;
-                  }, [])}
-                </span>
-              )}
-              {q.lesson.themeIds.length > 0 && (
-                <span className="cp-quote-themes">
-                  {q.lesson.themeIds
-                    .map((id) => data.themes.find((t) => t.id === id))
-                    .filter((t): t is NonNullable<typeof t> => !!t)
-                    .map((t) => (
-                      <ThemeChip key={t.id} theme={t} />
-                    ))}
-                </span>
-              )}
-            </div>
+            <PriorityToggle important={q.lesson.important} onToggle={() => onStar(q.lesson)} />
           </li>
         ))}
       </ul>
     </div>
   );
-}
-
-function compareLessonNumbers(a: string, b: string): number {
-  const pa = parseNumber(a);
-  const pb = parseNumber(b);
-  if (pa.year !== pb.year) return pa.year - pb.year;
-  return pa.index - pb.index;
-}
-
-function parseNumber(n: string): { year: number; index: number } {
-  const m = n.match(/(\d+)[^0-9]+(\d+)/);
-  if (!m) return { year: 0, index: 0 };
-  return { year: Number(m[1]), index: Number(m[2]) };
 }

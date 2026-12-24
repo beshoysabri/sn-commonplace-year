@@ -9,12 +9,22 @@ const WORD =
 
 const LETTERS: Record<string, string> = { ø: 'o', æ: 'ae', œ: 'oe', ß: 'ss', đ: 'd', ł: 'l', ı: 'i' };
 
+/** Marks that nobody sees, as web pages put them into words: where to break one, which way it runs. */
+const UNSEEN = /[\u{ad}\u{61c}\u{200b}\u{200e}\u{200f}\u{202a}-\u{202e}\u{2060}\u{2066}-\u{2069}\u{feff}]/gu;
+/** These two hold letters and signs together or apart, so they stay in a name; they make no other word. */
+const JOINERS = /[\u{200c}\u{200d}]/gu;
+
+/** A name as it is kept: on one line, without what nobody sees. */
+export const cleanName = (raw: string): string => raw.replace(UNSEEN, '').replace(/\s+/g, ' ').trim();
+
 /**
  * Text as it is searched: lower case, without accents, vowel marks and
  * stretched letters, one kind of quotation mark and of alef, yeh and heh.
  */
 export function fold(text: string): string {
   return text
+    .replace(UNSEEN, '')
+    .replace(JOINERS, '')
     .normalize('NFKD')
     .replace(/[\p{M}ـ]+/gu, '')
     .toLowerCase()
@@ -110,4 +120,25 @@ export function probablySameName(a: string, b: string): boolean {
   const p = firstX[0];
   const q = firstY[0];
   return p === q || ((p.length === 1 || q.length === 1) && p[0] === q[0]);
+}
+
+/** One letter for two, or two for one: "Allan" and "Alan". */
+const undoubled = (word: string) => word.replace(/(.)\1+/gu, '$1');
+
+/**
+ * Whether one name is the other, spelled right: other capitals, accents or
+ * signs, or one slip in one word of several. Then what was written about the
+ * one goes over to the other without a question, so this must be sure. "Emma
+ * Jung" is not a way to write "Jung", and "Joan Smith" not one for "John Smith".
+ */
+export function isRespelled(a: string, b: string): boolean {
+  const x = words(a);
+  const y = words(b);
+  if (x.length === 0 || x.length !== y.length) return false;
+  const other = x.flatMap((w, i) => (w === y[i] ? [] : [i]));
+  if (other.length === 0) return true;
+  if (other.length > 1 || x.length < 2) return false;
+  const [v, w] = [x[other[0]], y[other[0]]];
+  if (/\p{N}/u.test(v + w)) return false;
+  return undoubled(v) === undoubled(w) || (Math.min(v.length, w.length) >= 6 && editDistance(v, w, 1) === 1);
 }

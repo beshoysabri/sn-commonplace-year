@@ -3,7 +3,8 @@ import { createNewLesson, createSampleYear } from './data';
 import { parseMarkdown, serializeMarkdown } from './markdown';
 import { previewOf, YearStore } from './store';
 import { FakeStandardNotes } from '../test/fakeStandardNotes';
-import type { CommonplaceYear } from '../types/commonplace';
+import type { CommonplaceYear, Draft, Lesson } from '../types/commonplace';
+import * as old from '../test/markdown-0.1.11';
 
 const NOTE = serializeMarkdown(createSampleYear(2023));
 const star = (number: string) => (y: CommonplaceYear) => ({
@@ -145,6 +146,33 @@ describe('YearStore inside Standard Notes', () => {
     expect(sn.saves()).toEqual([]);
   });
 
+  describe('a note with a damaged line', () => {
+    it('opens whole, and the first change takes nothing away', () => {
+      let bars = 0;
+      open(NOTE.split('\n').filter((l) => l !== '---' || (bars += 1) !== 3).join('\n'));
+      expect(store.getSnapshot()).toMatchObject({ kind: 'year', toast: null, draft: null });
+      store.setDraft({ text: 'a' });
+      vi.advanceTimersByTime(300);
+      expect(parseMarkdown(sn.saves()[0].text).lessons).toHaveLength(5);
+    });
+
+    it('puts what has no place onto the page, says so, and saves nothing by itself', () => {
+      open(`${NOTE}\n“Whoever is patient has great understanding.” Proverbs\n`);
+      expect(store.getSnapshot().draft?.text).toBe('“Whoever is patient has great understanding.” Proverbs');
+      expect(store.getSnapshot().toast?.text).toBe('One line of this note had no place in the year. Look on the Write page of the Desk.');
+      expect(store.getSnapshot().data).not.toHaveProperty('homeless');
+      vi.advanceTimersByTime(5000);
+      expect(sn.saves()).toEqual([]);
+      store.change('Star', star('23#1'));
+      expect(parseMarkdown(sn.saves()[0].text).draft?.text).toBe('“Whoever is patient has great understanding.” Proverbs');
+    });
+
+    it('gives a lesson that lost its number the next free one', () => {
+      open(NOTE.replace('@lesson: 23#4\n', ''));
+      expect(store.getSnapshot().data.lessons.map((l) => l.number)).toEqual(['23#1', '23#2', '23#3', '23#6', '23#5']);
+    });
+  });
+
   describe('when the note changes on another device', () => {
     const elsewhere = (update: (y: CommonplaceYear) => CommonplaceYear) =>
       sn.openNote(serializeMarkdown(update(parseMarkdown(NOTE))));
@@ -191,6 +219,70 @@ describe('YearStore inside Standard Notes', () => {
       expect(store.getSnapshot().draft?.text).toBe('Typed here.\n\nTyped there.');
     });
 
+    it('what else belongs to the unfinished page goes field by field', () => {
+      const page = (text: string, more = {}) => ({ text, loaded: ['23#1'], ...more }) as Draft;
+      const there = (text: string) => elsewhere((y) => ({ ...y, draft: page(text) }));
+      open(serializeMarkdown({ ...createSampleYear(2023), draft: page('One.') }));
+      // Decided here a moment ago, written on there.
+      store.setDraft(page('One.', { choices: { as: { one: 'skip' } } }));
+      there('One.\n\nTwo.');
+      expect(store.getSnapshot().draft).toEqual(page('One.\n\nTwo.', { choices: { as: { one: 'skip' } } }));
+      // The other way round, and with nothing decided: the page as it is there.
+      vi.advanceTimersByTime(300);
+      there('Three.');
+      expect(store.getSnapshot().draft).toMatchObject({ text: 'Three.', loaded: ['23#1'] });
+    });
+
+    describe('and a copy of version 0.1 saves it there', () => {
+      /** A star tapped on a device with the old copy, which had this text of the note. */
+      const starredThere = (text: string) => old.serializeMarkdown(star('23#1')(old.parseMarkdown(text)));
+      const page = { text: '23#6\n“Written on the train.”\n\n---\n— Kabir', loaded: ['23#2'], since: '2023-05-01T08:00:00.000Z' };
+
+      beforeEach(() => {
+        open();
+        store.setDraft(page);
+        vi.advanceTimersByTime(300);
+      });
+      const saved = () => sn.saves().at(-1)!.text;
+
+      it('the unfinished page stays, and the star is there', () => {
+        sn.openNote(starredThere(saved()));
+        expect(store.getSnapshot().draft).toEqual(page);
+        expect(lesson(store.getSnapshot().data, '23#1').important).toBe(true);
+      });
+
+      it('it stays also when that copy had never seen it, and goes into the note again', () => {
+        const before = sn.saves().length;
+        sn.openNote(starredThere(NOTE));
+        expect(store.getSnapshot().draft).toEqual(page);
+        vi.advanceTimersByTime(60_000);
+        expect(sn.saves().length).toBe(before + 1);
+        expect(parseMarkdown(saved())).toMatchObject({ draft: page });
+        expect(lesson(parseMarkdown(saved()), '23#1').important).toBe(true);
+      });
+
+      it('what was typed since stays too', () => {
+        const there = starredThere(saved());
+        store.setDraft({ ...page, text: `${page.text}\nAnd one more line.` });
+        sn.openNote(there);
+        expect(store.getSnapshot().draft?.text).toBe(`${page.text}\nAnd one more line.`);
+      });
+
+      it('a device where the note was closed finds the page as well', () => {
+        const there = starredThere(saved());
+        sn.openNote(NOTE, { uuid: 'another' });
+        sn.openNote(there);
+        expect(store.getSnapshot().draft).toEqual(page);
+      });
+
+      it('a page that was added or cleared here does not come back', () => {
+        store.setDraft(null);
+        vi.advanceTimersByTime(300);
+        sn.openNote(starredThere(saved()));
+        expect(store.getSnapshot().draft).toBeNull();
+      });
+    });
+
     it('ignores the echo of a sync', () => {
       open();
       store.change('Star', star('23#1'));
@@ -208,6 +300,114 @@ describe('YearStore inside Standard Notes', () => {
     const { data } = store.getSnapshot();
     expect(data.lessons.map((l) => l.number)).toEqual(['23#1', '23#2', '23#3', '23#4', '23#5']);
     expect(lesson(data, '23#1').important).toBe(true);
+  });
+
+  describe('the message about a change', () => {
+    const toast = () => store.getSnapshot().toast;
+    const press = () => toast()!.action!.run();
+    const starred = () => store.getSnapshot().data.lessons.filter((l) => l.important).map((l) => l.number);
+
+    it('goes when something else is changed, so its button never speaks of an older one', () => {
+      open();
+      store.change('Star 23#1', star('23#1'), { toast: '23#1 starred.' });
+      expect(toast()).toMatchObject({ text: '23#1 starred.', action: { label: 'Undo' } });
+      store.change('Star 23#5', star('23#5'));
+      expect(toast()).toBeNull();
+      store.undo();
+      expect(toast()).toMatchObject({ text: 'Undone: star 23#5', action: { label: 'Redo' } });
+      // A Redo would have nothing to do any more after this.
+      store.change('Star off 23#2', star('23#2'));
+      expect(toast()).toBeNull();
+      expect(store.getSnapshot().redo).toBeNull();
+    });
+
+    it('its Redo and Undo take turns, and both say what they did', () => {
+      open();
+      store.change('Star 23#1', star('23#1'));
+      store.undo();
+      press();
+      expect(toast()).toMatchObject({ text: 'Done again: star 23#1', action: { label: 'Undo' } });
+      expect(starred()).toContain('23#1');
+      press();
+      expect(toast()).toMatchObject({ text: 'Undone: star 23#1', action: { label: 'Redo' } });
+      expect(starred()).not.toContain('23#1');
+    });
+
+    it('an earlier change taken back leaves the later ones, and no step of its own', () => {
+      open();
+      store.change('Star 23#1', star('23#1'), { toast: '23#1 starred.' });
+      const undo = toast()!.action!;
+      store.change('Star 23#5', star('23#5'));
+      undo.run();
+      expect(starred()).toEqual(['23#2', '23#3', '23#4', '23#5']);
+      expect(store.getSnapshot()).toMatchObject({ undo: 'Star 23#5', redo: 'Star 23#1' });
+      store.undo();
+      expect(toast()!.text).toBe('Undone: star 23#5');
+      expect(starred()).toEqual(['23#2', '23#3', '23#4']);
+      store.redo();
+      store.redo();
+      expect(starred()).toEqual(['23#1', '23#2', '23#3', '23#4', '23#5']);
+    });
+
+    it('says that what was deleted is back', () => {
+      open();
+      const without = (...gone: string[]) => (y: CommonplaceYear) => ({ ...y, lessons: y.lessons.filter((l) => !gone.includes(l.number)) });
+      store.change('Delete 23#4', without('23#4'), { toast: '23#4 deleted.' });
+      press();
+      expect(toast()!.text).toBe('23#4 is back.');
+      store.change('Delete 2 lessons', without('23#4', '23#5'));
+      store.undo();
+      expect(toast()!.text).toBe('2 lessons are back.');
+    });
+  });
+
+  describe('undoing a change when others were made since', () => {
+    const toast = () => store.getSnapshot().toast;
+    const now = () => store.getSnapshot().data;
+    const without = (...gone: string[]) => (y: CommonplaceYear) => ({ ...y, lessons: y.lessons.filter((l) => !gone.includes(l.number)) });
+    const patch = (number: string, change: Partial<Lesson>) => (y: CommonplaceYear) => ({ ...y, lessons: y.lessons.map((l) => (l.number === number ? { ...l, ...change } : l)) });
+
+    it('the old order and the old numbers come back together', () => {
+      open();
+      const before = now().lessons.map((l) => [l.number, l.body]);
+      store.change('Number in this order', (y) => ({ ...y, lessons: [...y.lessons].reverse().map((l, i) => ({ ...l, number: `23#${i + 1}` })) }), { toast: 'Numbered.' });
+      const undo = toast()!.action!;
+      store.change('Star', star('23#5'));
+      undo.run();
+      expect(now().lessons.map((l) => [l.number, l.body])).toEqual(before);
+      expect(lesson(now(), '23#1').important).toBe(true);
+    });
+
+    it('a number that was given again: the lesson that comes back takes the next one, and it says so', () => {
+      open();
+      store.change('Delete 23#5', without('23#5'), { toast: '23#5 deleted.' });
+      const undo = toast()!.action!;
+      store.change('Add 23#5', add('23#5', 'A new last one.'));
+      undo.run();
+      expect(now().lessons.map((l) => l.number)).toEqual(['23#1', '23#2', '23#3', '23#4', '23#5', '23#6']);
+      expect(lesson(now(), '23#6').body).toMatch(/When you're sad/);
+      expect(toast()!.text).toBe('23#5 is back as 23#6.');
+    });
+
+    it('lessons that were added go, starred or not; one whose words were changed stays, and it says so', () => {
+      open();
+      store.setDraft({ text: 'Six.\n\nSeven.\n\nEight.' });
+      store.change('Add 3 lessons', (y) => ['Six.', 'Seven.', 'Eight.'].reduce((z, body, i) => add(`23#${i + 6}`, body)(z), y), { draft: null, toast: '3 lessons added.' });
+      const undo = toast()!.action!;
+      store.change('Star', star('23#6'));
+      store.change('Edit', patch('23#7', { body: 'Seven, corrected.' }));
+      undo.run();
+      expect(now().lessons.map((l) => l.number)).toEqual(['23#1', '23#2', '23#3', '23#4', '23#5', '23#7']);
+      expect(toast()!.text).toBe('Undone: add 3 lessons. 23#7 was changed since, and stays.');
+      expect(store.getSnapshot().draft?.text).toBe('Six.\n\nSeven.\n\nEight.');
+    });
+  });
+
+  it('refuses a change that was meant for another note', () => {
+    open(NOTE, { uuid: 'note-b' });
+    expect(store.change('Star', star('23#1'), { note: 'note-a' })).toBe(false);
+    expect(sn.saves()).toEqual([]);
+    expect(store.change('Star', star('23#1'), { note: 'note-b' })).toBe(true);
   });
 
   it('undoing an Add gives the text back, together with what was typed since', () => {

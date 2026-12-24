@@ -14,6 +14,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { asFill } from '../../lib/colors';
 import type { CommonplaceYear } from '../../types/commonplace';
 import { StatsCard } from '../shared/StatsCard';
 import { EmptyState } from '../shared/EmptyState';
@@ -33,6 +34,9 @@ import {
   themeDistribution,
   topSources,
 } from '../../lib/stats';
+
+/** The names below a chart in the text colour: in Lemon they can't be read on white. */
+const inWords = (name: string) => <span style={{ color: 'var(--cp-fg)' }}>{name}</span>;
 
 interface InsightsViewProps {
   data: CommonplaceYear;
@@ -74,7 +78,7 @@ export function InsightsView({ data }: InsightsViewProps) {
             checked={importantOnly}
             onChange={(e) => setImportantOnly(e.target.checked)}
           />
-          <span>Important only</span>
+          <span>Starred only</span>
         </label>
       </div>
 
@@ -85,39 +89,39 @@ export function InsightsView({ data }: InsightsViewProps) {
           icon={<BookOpenIcon size={14} />}
         />
         <StatsCard
-          label="Important"
+          label="Starred"
           value={summary.important}
           caption={`${Math.round(summary.priorityRatio * 100)}% of total`}
           accent="priority"
           icon={<StarFilledIcon size={14} />}
         />
         <StatsCard
-          label="Untagged"
+          label="Without a theme"
           value={summary.untagged}
           caption={
             summary.untagged === 0
-              ? 'All lessons themed'
-              : 'End-of-year review list'
+              ? 'Every lesson has one'
+              : 'Still waiting for one'
           }
           accent={summary.untagged > 0 ? 'warning' : 'default'}
           icon={<TagIcon size={14} />}
         />
         <StatsCard
-          label="Sources"
+          label="People"
           value={summary.sources}
           icon={<UserSilhouetteIcon size={14} />}
         />
         <StatsCard
-          label="References"
+          label="Books"
           value={summary.references}
           icon={<BookmarkIcon size={14} />}
         />
         <StatsCard
-          label="Dated"
+          label="With a date"
           value={summary.dated}
           caption={
             summary.total > 0
-              ? `${Math.round((summary.dated / summary.total) * 100)}% have a date`
+              ? `${Math.round((summary.dated / summary.total) * 100)}% of total`
               : undefined
           }
           icon={<CalendarDotIcon size={14} />}
@@ -129,7 +133,7 @@ export function InsightsView({ data }: InsightsViewProps) {
           <header className="cp-insights-panel-head">
             <h3>Lessons over the year</h3>
             <span className="cp-insights-panel-sub">
-              Lessons per month, with important overlay
+              By month, and how many are starred
             </span>
           </header>
           <div className="cp-chart-wrap">
@@ -147,7 +151,7 @@ export function InsightsView({ data }: InsightsViewProps) {
                     fontSize: 12,
                   }}
                 />
-                <Legend />
+                <Legend formatter={inWords} />
                 <Line
                   type="monotone"
                   dataKey="total"
@@ -159,8 +163,8 @@ export function InsightsView({ data }: InsightsViewProps) {
                 <Line
                   type="monotone"
                   dataKey="important"
-                  name="Important"
-                  stroke="var(--cp-priority)"
+                  name="Starred"
+                  stroke="var(--cp-star)"
                   strokeWidth={2}
                   dot={{ r: 3 }}
                 />
@@ -171,14 +175,14 @@ export function InsightsView({ data }: InsightsViewProps) {
 
         <section className="cp-insights-panel">
           <header className="cp-insights-panel-head">
-            <h3>Top sources</h3>
+            <h3>People</h3>
             <span className="cp-insights-panel-sub">
-              Most cited people and works
+              Who is on the most lessons
             </span>
           </header>
           <div className="cp-chart-wrap">
             {sources.length === 0 ? (
-              <p className="cp-insights-empty-note">No citations yet.</p>
+              <p className="cp-insights-empty-note">No names yet.</p>
             ) : (
               <ResponsiveContainer
                 width="100%"
@@ -188,7 +192,7 @@ export function InsightsView({ data }: InsightsViewProps) {
                   data={sources.map((s) => ({
                     name: s.source.name,
                     count: s.count,
-                    fill: s.source.color,
+                    fill: asFill(s.source.color),
                   }))}
                   layout="vertical"
                   margin={{ top: 4, right: 16, left: 20, bottom: 0 }}
@@ -218,7 +222,7 @@ export function InsightsView({ data }: InsightsViewProps) {
                   />
                   <Bar dataKey="count" radius={[0, 4, 4, 0]}>
                     {sources.map((s) => (
-                      <Cell key={s.source.id} fill={s.source.color} />
+                      <Cell key={s.source.id} fill={asFill(s.source.color)} />
                     ))}
                   </Bar>
                 </BarChart>
@@ -229,9 +233,9 @@ export function InsightsView({ data }: InsightsViewProps) {
 
         <section className="cp-insights-panel">
           <header className="cp-insights-panel-head">
-            <h3>Theme distribution</h3>
+            <h3>Themes</h3>
             <span className="cp-insights-panel-sub">
-              Share of lessons per theme
+              How the lessons are shared among them
             </span>
           </header>
           <div className="cp-chart-wrap">
@@ -250,6 +254,7 @@ export function InsightsView({ data }: InsightsViewProps) {
                     }}
                   />
                   <Legend
+                    formatter={inWords}
                     verticalAlign="bottom"
                     iconSize={8}
                     wrapperStyle={{
@@ -259,18 +264,19 @@ export function InsightsView({ data }: InsightsViewProps) {
                   />
                   <Pie
                     data={themes.map((t) => ({
-                      name: t.name,
+                      name: t.theme ? t.name : 'without a theme',
                       value: t.count,
-                      fill: t.color,
+                      fill: asFill(t.color),
                     }))}
                     dataKey="value"
                     nameKey="name"
                     innerRadius={55}
                     outerRadius={90}
                     paddingAngle={2}
+                    stroke="none"
                   >
                     {themes.map((t, i) => (
-                      <Cell key={i} fill={t.color} />
+                      <Cell key={i} fill={asFill(t.color)} />
                     ))}
                   </Pie>
                 </PieChart>
@@ -281,9 +287,9 @@ export function InsightsView({ data }: InsightsViewProps) {
 
         <section className="cp-insights-panel">
           <header className="cp-insights-panel-head">
-            <h3>Priority ratio</h3>
+            <h3>Starred</h3>
             <span className="cp-insights-panel-sub">
-              Your canon so far
+              The lessons you keep closest
             </span>
           </header>
           <div className="cp-priority-ratio">
@@ -295,7 +301,7 @@ export function InsightsView({ data }: InsightsViewProps) {
             </div>
             <p className="cp-priority-ratio-text">
               <strong>{summary.important}</strong> of{' '}
-              <strong>{summary.total}</strong> lessons marked important
+              <strong>{summary.total}</strong> lessons are starred
               {summary.total > 0 && (
                 <>
                   {' '}
@@ -313,14 +319,14 @@ export function InsightsView({ data }: InsightsViewProps) {
 
         <section className="cp-insights-panel cp-insights-panel-wide">
           <header className="cp-insights-panel-head">
-            <h3>Cross-pollination</h3>
+            <h3>Side by side</h3>
             <span className="cp-insights-panel-sub">
-              Sources most often cited together
+              People who most often share a lesson
             </span>
           </header>
           {pairs.length === 0 ? (
             <p className="cp-insights-empty-note">
-              No multi-source lessons yet.
+              No lesson has two people yet.
             </p>
           ) : (
             <ul className="cp-insights-pairs">
@@ -328,13 +334,13 @@ export function InsightsView({ data }: InsightsViewProps) {
                 <li key={i} className="cp-insights-pair">
                   <span
                     className="cp-insights-pair-dot"
-                    style={{ background: p.a.color }}
+                    style={{ background: asFill(p.a.color) }}
                   />
                   <span>{p.a.name}</span>
                   <span className="cp-insights-pair-sep">&amp;</span>
                   <span
                     className="cp-insights-pair-dot"
-                    style={{ background: p.b.color }}
+                    style={{ background: asFill(p.b.color) }}
                   />
                   <span>{p.b.name}</span>
                   <span className="cp-insights-pair-count">×{p.count}</span>

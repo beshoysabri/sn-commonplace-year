@@ -8,10 +8,13 @@
  * save names its note.
  */
 import { createEmptyYear } from './data';
-import { adoptIdentity, mergeYears, sameContent, settleNumbers } from './identity';
-import { parseMarkdown, serializeMarkdown } from './markdown';
-import type { BridgeState, StandardNotesBridge } from './sn-bridge';
+import { adoptIdentity, mergeFields, mergeYears, NOTHING, sameContent, sameYear, settleNumbers, withAll, type Clash } from './identity';
+import { isFromOldCopy, lostLines, parseMarkdown, serializeMarkdown } from './markdown';
+import { mergePage } from './merge-text';
+import { numberDispenser } from './numbering';
+import type { BridgeState, OpenNote, StandardNotesBridge } from './sn-bridge';
 import type { CommonplaceYear, Draft } from '../types/commonplace';
+import { baseOf, joinSigns, knows, newEditor, printOf, readSigns, sign, withVersion, writeSigns, type Sign, type Version } from './versions';
 
 /** 'other' is a note whose text is not a commonplace year (yet). */
 export type NoteKind = 'loading' | 'year' | 'other';
@@ -20,6 +23,8 @@ export interface Toast {
   id: number;
   text: string;
   action?: { label: string; run: () => void };
+  /** Stays while something else is changed: it offers what would be gone otherwise. */
+  stays?: boolean;
 }
 
 export interface StoreState {
@@ -53,6 +58,8 @@ export interface ChangeOptions {
   key?: string;
   /** The Desk's unfinished text after the change; Undo brings it back. */
   draft?: Draft | null;
+  /** The note the change is meant for. When another one is open by now, nothing is changed. */
+  note?: string | null;
 }
 
 interface Step {
@@ -65,6 +72,21 @@ interface Step {
 
 const TYPING_DELAY = 300;
 const MAX_STEPS = 100;
+/** For so long the note as it was before a save may still arrive. */
+const ON_ITS_WAY = 3000;
+/**
+ * What another device has missed goes back into the note when that one is quiet:
+ * while somebody writes there, Standard Notes takes every save from here for a
+ * conflict, and makes one more copy of the note each time.
+ */
+const QUIET = 25_000;
+/**
+ * Open editors that answer each other, with nothing done here in between, must
+ * come to rest: after some rounds everything that is in either version stays,
+ * and in the end this one waits until something is done.
+ */
+const SOME_ANSWERS = 5;
+const MOST_ANSWERS = 12;
 
 export class YearStore {
   private state: StoreState;
@@ -73,6 +95,16 @@ export class YearStore {
   private readonly standalone: Standalone | null;
   /** The note as last read or saved. */
   private saved: { text: string; year: CommonplaceYear; draft: Draft | null };
+  /** All it has said since it was opened, here and from elsewhere; and whose saves are in it by now. */
+  private versions: Version[];
+  private everything: ReturnType<typeof withAll>;
+  private signs: Sign[];
+  private readonly me = newEditor();
+  private savedAt = 0;
+  private answers = 0;
+  /** What waits to be saved is only for a device that has missed it. */
+  private answering = false;
+  private arrived: OpenNote | null = null;
   private dirty = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private past: Step[] = [];
@@ -83,10 +115,14 @@ export class YearStore {
   constructor(bridge: StandardNotesBridge | null, standalone: Standalone | null = null) {
     this.bridge = bridge;
     this.standalone = standalone;
-    const { draft = null, ...data } = standalone
+    const { draft = null, seen, homeless, ...data } = standalone
       ? standalone.load()
       : createEmptyYear(new Date().getFullYear());
+    void homeless;
     this.saved = { text: '', year: data, draft };
+    this.signs = readSigns(seen);
+    this.versions = [{ print: '', year: data, draft, signs: this.signs }];
+    this.everything = data;
     this.state = {
       kind: bridge ? 'loading' : 'year',
       noteId: null,
@@ -164,6 +200,8 @@ export class YearStore {
       return;
     }
     if (note.locked !== this.state.locked) this.set({ locked: note.locked });
+    if (note === this.arrived) return;
+    this.arrived = note;
     if (note.text !== this.saved.text) this.receive(note.text);
   }
 
@@ -172,34 +210,104 @@ export class YearStore {
     this.dirty = false;
     this.past = [];
     this.future = [];
-    const read = readNote(text);
+    const { signs, homeless, ...read } = readNote(text);
     this.saved = { text, year: read.data, draft: read.draft };
+    this.signs = signs;
+    this.versions = [{ print: printOf(text), year: read.data, draft: read.draft, signs }];
+    this.everything = read.data;
+    this.savedAt = 0;
+    this.answers = 0;
+    this.answering = false;
     this.set({ ...read, noteId, locked, unsaved: false, undo: null, redo: null, toast: null });
+    if (homeless > 0) this.toast(`${homeless === 1 ? 'One line' : `${homeless} lines`} of this note had no place in the year. Look on the Write page of the Desk.`);
   }
 
-  /** The open note was changed on another device. */
+  /** The note as it stands from now on. */
+  private keep(text: string, v: Omit<Version, 'print'>) {
+    this.saved = { text, year: v.year, draft: v.draft };
+    this.signs = joinSigns(this.signs, v.signs);
+    this.versions = withVersion(this.versions, { ...v, print: printOf(text) });
+    this.everything = withAll(this.everything, v.year);
+  }
+
+  /**
+   * The open note was changed on another device. What was done here and that
+   * device had not seen goes on top of it, and is saved again.
+   */
   private receive(text: string) {
     const read = readNote(text);
     if (read.kind !== 'year' || this.state.kind !== 'year') {
       this.load(this.state.noteId ?? '', text, this.state.locked);
       return;
     }
-    const theirs = adoptIdentity(this.state.data, read.data);
-    const data = this.dirty
-      ? settleNumbers(mergeYears(this.saved.year, this.state.data, theirs), theirs)
-      : theirs;
-    const draft = mergeDrafts(this.saved.draft, this.state.draft, read.draft);
-    this.saved = { text, year: theirs, draft: read.draft };
+    if (this.isOlder(text, read)) {
+      // Our own save has crossed it on the way.
+      if (Date.now() - this.savedAt < ON_ITS_WAY) return;
+      this.goBack(text, read);
+      return;
+    }
+    const { data: now, draft: page } = this.state;
+    const base = baseOf(this.versions, read.signs) ?? this.versions[0];
+    const was = this.answers < SOME_ANSWERS ? base : { year: NOTHING, draft: null };
+    const theirs = adoptIdentity(now, read.data, base.year, this.everything);
+    const clashes: Clash[] = [];
+    const data = now === was.year ? theirs : settleNumbers(mergeYears(was.year, now, theirs, 'later', (c) => clashes.push(c)), theirs);
+    // Version 0.1 on another device can't clear the page. If it is missing there, or older, that copy lost it.
+    const draft = mergeDrafts(was.draft, page, isFromOldCopy(text) ? (was.draft ?? read.draft) : read.draft);
+    this.keep(text, { year: theirs, draft: read.draft, signs: read.signs });
+    const ours = !sameYear(data, theirs) || !sameContent({ draft }, { draft: read.draft });
+    // Something done here is not saved yet, or only that device has missed something.
+    const waiting = this.dirty && !this.answering;
+    this.dirty = ours;
+    this.answering = ours && !waiting;
     // Undo stays: it is applied to what is there now (see `revert`).
-    this.set({ data, draft });
-    if (!sameContent({ draft }, { draft: read.draft })) this.dirty = true;
-    if (this.dirty) this.saveSoon();
+    this.set({ data: ours ? data : theirs, draft, unsaved: ours && this.state.unsaved });
+    if (ours && waiting) this.saveSoon();
+    else if (ours && (this.answers += 1) <= MOST_ANSWERS) this.saveSoon(QUIET + Math.random() * 10_000);
+    else if (this.timer) clearTimeout(this.timer);
+    this.tellClashes(clashes);
   }
 
-  private saveSoon() {
+  /** Whether this is a version from before, and nobody has written on it since. */
+  private isOlder(text: string, { data, signs }: Read): boolean {
+    const print = printOf(text);
+    if (this.versions.some((v) => v.print === print)) return true;
+    const last = signs[0];
+    const here = this.versions.some(({ signs: [s] }) => s?.by === last?.by && s?.at === last?.at);
+    return !here && knows(this.signs, last) && data.updatedAt < this.versions[0].year.updatedAt;
+  }
+
+  /** An older version was brought back, from Standard Notes' own history of the note. */
+  private goBack(text: string, { data, draft, signs }: Read) {
+    const { data: before, draft: page } = this.state;
+    const after = adoptIdentity(before, data, before, this.everything);
+    const step: Step = { label: 'Go back to an older version', before, after, draft: { before: page, after: draft } };
+    this.past.push(step);
+    this.future = [];
+    this.keep(text, { year: after, draft, signs });
+    this.dirty = false;
+    this.set({ data: after, draft, unsaved: false, undo: step.label, redo: null });
+    this.toast('An older version of this note was brought back.', { label: 'Undo', run: () => this.undoStep(step) }, true);
+  }
+
+  /** Where both devices changed the same words the later ones stand. The others are still here for a moment. */
+  private tellClashes(all: Clash[]) {
+    const clashes = all.filter((c) => HIS_WORDS.has(c.field));
+    if (clashes.length === 0) return;
+    this.toast(
+      `${nameClashes(clashes, this.state.data)} changed on two devices. The later words are here.`,
+      {
+        label: 'Take the others',
+        run: () => this.change('Take the other words', (y) => takeOthers(y, clashes), { toast: 'The other words are here now.' }),
+      },
+      true,
+    );
+  }
+
+  private saveSoon(delay = TYPING_DELAY) {
     this.dirty = true;
     if (this.timer) clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.flush(), TYPING_DELAY);
+    this.timer = setTimeout(() => this.flush(), delay);
   }
 
   /** Saves now if anything is waiting. */
@@ -208,20 +316,20 @@ export class YearStore {
     this.timer = null;
     if (!this.dirty || this.state.kind !== 'year') return;
     const { data, draft, noteId } = this.state;
-    const text = serializeMarkdown(draft ? { ...data, draft } : data);
-    if (text === this.saved.text) {
-      this.dirty = false;
-      return;
-    }
-    // Recorded first: the bridge reports the save back at once, and that must
-    // not look like a change from another device.
-    const before = this.saved;
-    this.saved = { text, year: data, draft };
     this.dirty = false;
-    if (!this.bridge) this.standalone?.save(text);
-    else if (!noteId || !this.bridge.save(noteId, text, previewOf(data))) {
-      this.saved = before;
-      this.dirty = true;
+    if (data !== this.saved.year || !sameContent({ draft }, { draft: this.saved.draft })) {
+      const signs = sign(this.me, this.signs);
+      const text = serializeMarkdown({ ...data, seen: writeSigns(signs), ...(draft ? { draft } : {}) });
+      // Recorded first: the bridge reports the save back at once, and that must
+      // not look like a change from another device.
+      const { saved, versions, signs: before } = this;
+      this.keep(text, { year: data, draft, signs });
+      if (!this.bridge) this.standalone?.save(text);
+      else if (noteId && this.bridge.save(noteId, text, previewOf(data))) this.savedAt = Date.now();
+      else {
+        Object.assign(this, { saved, versions, signs: before });
+        this.dirty = true;
+      }
     }
     if (this.dirty !== this.state.unsaved) this.set({ unsaved: this.dirty });
   }
@@ -237,8 +345,9 @@ export class YearStore {
   change(
     label: string,
     update: CommonplaceYear | ((data: CommonplaceYear) => CommonplaceYear),
-    { toast, key, draft }: ChangeOptions = {},
+    { toast, key, draft, note }: ChangeOptions = {},
   ): boolean {
+    if (note !== undefined && note !== this.state.noteId) return false;
     if (this.state.kind !== 'year' || this.refuse()) return false;
     const before = this.state.data;
     const next = typeof update === 'function' ? update(before) : update;
@@ -256,59 +365,47 @@ export class YearStore {
       if (this.past.length > MAX_STEPS) this.past.shift();
     }
     this.future = [];
-    this.set({ data: after, ...(drafts ? { draft: drafts.after } : {}), undo: label, redo: null });
+    // The message below speaks of the last change: this one takes its place.
+    const message = this.state.toast?.stays ? this.state.toast : null;
+    this.set({ data: after, ...(drafts ? { draft: drafts.after } : {}), undo: label, redo: null, toast: message });
     this.dirty = true;
+    this.answers = 0;
+    this.answering = false;
     this.flush();
     if (toast) this.toast(toast, { label: 'Undo', run: () => this.undoStep(step) });
     return true;
   }
 
   undo() {
-    if (this.past.length === 0 || this.refuse()) return;
-    const step = this.past.pop()!;
-    this.future.push(step);
-    this.revert(step, step.after, step.before, step.draft && [step.draft.after, step.draft.before]);
-    this.toast(`Undone: ${lowerFirst(step.label)}`, { label: 'Redo', run: () => this.redo() });
+    this.undoStep(this.past[this.past.length - 1]);
   }
 
   redo() {
     if (this.future.length === 0 || this.refuse()) return;
     const step = this.future.pop()!;
     this.past.push(step);
-    this.revert(step, step.before, step.after, step.draft && [step.draft.before, step.draft.after]);
-    this.dismissToast(this.state.toast?.id ?? 0);
+    this.revert(step.before, step.after, step.draft && [step.draft.before, step.draft.after]);
+    this.toast(`Done again: ${lowerFirst(step.label)}`, { label: 'Undo', run: () => this.undoStep(step) });
   }
 
-  /** The Undo button of a message: takes back that change, whatever was done since. */
-  private undoStep(step: Step) {
-    const at = this.past.indexOf(step);
-    if (at < 0) return;
-    if (at === this.past.length - 1) {
-      this.undo();
-      return;
-    }
-    if (this.refuse()) return;
+  /** Takes back one change, also when others were made since: those stay. */
+  private undoStep(step: Step | undefined) {
+    const at = step ? this.past.indexOf(step) : -1;
+    if (!step || at < 0 || this.refuse()) return;
     this.past.splice(at, 1);
-    const before = this.state.data;
-    this.revert(step, step.after, step.before);
-    this.past.push({ label: `Undo: ${lowerFirst(step.label)}`, before, after: this.state.data });
-    this.set({ undo: this.past[this.past.length - 1].label });
-    this.toast(`Undone: ${lowerFirst(step.label)}`);
+    this.future.push(step);
+    const now = this.state.data;
+    this.revert(step.after, step.before, step.draft && [step.draft.after, step.draft.before]);
+    this.toast(sayUndone(step, now, this.state.data), { label: 'Redo', run: () => this.redo() });
   }
 
   /**
    * Goes from one state of a step to the other. When the year has moved on
    * since (another device, other changes), only what the step did is taken back.
    */
-  private revert(
-    step: Step,
-    from: CommonplaceYear,
-    to: CommonplaceYear,
-    draft?: [Draft | null, Draft | null],
-  ) {
-    void step;
+  private revert(from: CommonplaceYear, to: CommonplaceYear, draft?: [Draft | null, Draft | null]) {
     const now = this.state.data;
-    const data = now === from ? to : mergeYears(from, to, now);
+    const data = now === from ? to : settleNumbers(mergeYears(from, to, now, 'now'), now);
     const label = (steps: Step[]) => steps[steps.length - 1]?.label ?? null;
     this.set({
       data,
@@ -317,6 +414,8 @@ export class YearStore {
       redo: label(this.future),
     });
     this.dirty = true;
+    this.answers = 0;
+    this.answering = false;
     this.flush();
   }
 
@@ -324,6 +423,8 @@ export class YearStore {
   setDraft(draft: Draft | null) {
     if (this.state.kind !== 'year' || this.refuse()) return;
     this.set({ draft: draft?.text.trim() ? draft : null });
+    this.answers = 0;
+    this.answering = false;
     this.saveSoon();
   }
 
@@ -331,6 +432,8 @@ export class YearStore {
   start(data: CommonplaceYear, draft: Draft | null) {
     if (this.refuse()) return;
     this.saved = { ...this.saved, year: data, draft };
+    this.versions = [{ ...this.versions[0], year: data, draft }];
+    this.everything = data;
     this.set({ kind: 'year', data, draft });
   }
 
@@ -344,9 +447,9 @@ export class YearStore {
   // Messages and settings
   // ---------------------------------------------------------------
 
-  toast(text: string, action?: Toast['action']) {
+  toast(text: string, action?: Toast['action'], stays = false) {
     this.toasts += 1;
-    this.set({ toast: { id: this.toasts, text, ...(action ? { action } : {}) } });
+    this.set({ toast: { id: this.toasts, text, ...(action ? { action } : {}), ...(stays ? { stays } : {}) } });
   }
 
   dismissToast(id: number) {
@@ -364,33 +467,98 @@ export class YearStore {
 
 const lowerFirst = (s: string) => (/^\p{Lu}\p{Ll}/u.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
 
-/** Cleared on one side means cleared; text typed on both sides is kept, one after the other. */
-function mergeDrafts(was: Draft | null, mine: Draft | null, theirs: Draft | null): Draft | null {
-  const same = (a: Draft | null, b: Draft | null) => (a?.text ?? '') === (b?.text ?? '');
-  if (same(mine, was) || same(mine, theirs)) return theirs;
-  if (same(theirs, was)) return mine;
-  if (!mine || !theirs) return mine ?? theirs;
-  if (mine.text.includes(theirs.text)) return mine;
-  if (theirs.text.includes(mine.text)) return theirs;
-  const loaded = [...new Set([...(mine.loaded ?? []), ...(theirs.loaded ?? [])])];
+/** What was deleted is back; anything else is named. What did not go back as it was is said. */
+function sayUndone({ label, before, after }: Step, now: CommonplaceYear, then: CommonplaceYear): string {
+  const [, gone] = /^Delete (.+)$/.exec(label) ?? [];
+  const old = new Map(before.lessons.map((l) => [l.id, l.number]));
+  const made = new Set(after.lessons.map((l) => l.id));
+  const here = new Set(now.lessons.map((l) => l.id));
+  const moved = then.lessons.filter((l) => old.has(l.id) && !here.has(l.id) && old.get(l.id) !== l.number);
+  const stay = then.lessons.filter((l) => made.has(l.id) && !old.has(l.id));
+  if (gone && moved.length === 1 && old.get(moved[0].id) === gone) return `${gone} is back as ${moved[0].number}.`;
+  const more = [
+    ...(moved.length > 2 ? [`${moved.length} of them have new numbers.`] : moved.map((l) => `${old.get(l.id)} is ${l.number} now.`)),
+    ...(stay.length > 1 ? [`${stay.length} of them were changed since, and stay.`] : stay.map((l) => `${l.number} was changed since, and stays.`)),
+  ];
+  const said = gone ? `${gone} ${/^\d+ lessons$/.test(gone) ? 'are' : 'is'} back` : `Undone: ${lowerFirst(label)}`;
+  return more.length > 0 ? [`${said}.`, ...more].join(' ') : gone ? `${said}.` : said;
+}
+
+/** What he wrote himself. A colour or a setting is not worth a question. */
+const HIS_WORDS = new Set(['title', 'body', 'reflection', 'originalText', 'date', 'number', 'name', 'notes', 'description', 'role', 'lifeYears', 'author', 'summary', 'theme']);
+
+function nameClashes(clashes: Clash[], data: CommonplaceYear): string {
+  const things = new Set(clashes.map((c) => c.id));
+  if (things.size > 1) return clashes.every((c) => c.kind === 'lessons') ? `${things.size} lessons were` : `${things.size} things were`;
+  const [{ kind, id, field }] = clashes;
+  if (kind === 'year') return field === 'summary' ? 'The letter of the year was' : 'The theme of the year was';
+  const it = data[kind].find((x) => x.id === id);
+  return `${!it ? 'Something' : 'number' in it ? it.number : 'title' in it ? it.title : it.name} was`;
+}
+
+/** The words of the other device, wherever ours have not been changed again. */
+function takeOthers(data: CommonplaceYear, clashes: Clash[]): CommonplaceYear {
+  const at = new Date().toISOString();
+  const take = <T extends object>(x: T, mine: Clash[]): T => {
+    const out = { ...x } as Record<string, unknown>;
+    for (const c of mine) {
+      if (JSON.stringify(out[c.field]) !== JSON.stringify(c.kept)) continue;
+      if (c.other === undefined || c.other === '') delete out[c.field];
+      else out[c.field] = c.other;
+    }
+    return sameContent(out, x) ? x : ({ ...out, updatedAt: at } as unknown as T);
+  };
+  const list = <T extends { id: string }>(kind: Clash['kind'], xs: T[]): T[] =>
+    xs.map((x) => take(x, clashes.filter((c) => c.kind === kind && c.id === x.id)));
   return {
-    text: `${mine.text.trimEnd()}\n\n${theirs.text}`,
-    ...(loaded.length > 0 ? { loaded } : {}),
-    ...(mine.since ?? theirs.since ? { since: mine.since ?? theirs.since } : {}),
+    ...take(data, clashes.filter((c) => c.kind === 'year')),
+    lessons: list('lessons', data.lessons),
+    sources: list('sources', data.sources),
+    themes: list('themes', data.themes),
+    references: list('references', data.references),
   };
 }
 
-function readNote(text: string): Pick<StoreState, 'kind' | 'data' | 'draft' | 'otherText'> {
-  if (!text.trim()) {
-    return { kind: 'year', data: createEmptyYear(new Date().getFullYear()), draft: null, otherText: '' };
+/**
+ * Cleared on one side means cleared; text typed on both sides is kept. What
+ * else belongs to the page goes field by field.
+ */
+function mergeDrafts(was: Draft | null, mine: Draft | null, theirs: Draft | null): Draft | null {
+  const text = (d: Draft | null) => d?.text ?? '';
+  if (!mine || !theirs) {
+    if (text(mine) === text(was)) return theirs;
+    if (text(theirs) === text(was)) return mine;
+    return mine ?? theirs;
   }
-  const { rawFallback, draft = null, ...data } = parseMarkdown(text);
+  return { ...mergeFields(was ?? { text: '' }, mine, theirs), text: mergePage(text(was), mine.text, theirs.text) };
+}
+
+type Read = Pick<StoreState, 'kind' | 'data' | 'draft' | 'otherText'> & { signs: Sign[]; homeless: number };
+
+function readNote(text: string): Read {
+  if (!text.trim()) {
+    return { kind: 'year', data: createEmptyYear(new Date().getFullYear()), draft: null, otherText: '', signs: [], homeless: 0 };
+  }
+  const read = parseMarkdown(text);
+  const { rawFallback, draft: page = null, seen, homeless = 0, ...data } = read;
+  // Whatever would be gone with the first save goes onto the page. There should be nothing.
+  const lost = rawFallback === undefined ? lostLines(text, read) : [];
+  const draft = lost.length > 0 ? { ...page, text: [page?.text, ...lost.map((l) => l.trim())].filter(Boolean).join('\n') } : page;
   return {
+    signs: readSigns(seen),
     kind: rawFallback === undefined ? 'year' : 'other',
-    data,
+    data: withNumbers(data),
     draft,
     otherText: rawFallback ?? '',
+    homeless: homeless + lost.length,
   };
+}
+
+/** A lesson whose number was damaged gets the next free one. */
+function withNumbers(data: CommonplaceYear): CommonplaceYear {
+  if (data.lessons.every((l) => l.number)) return data;
+  const numbers = numberDispenser(data);
+  return { ...data, lessons: data.lessons.map((l) => (l.number ? l : { ...l, number: numbers.next() })) };
 }
 
 /** The line Standard Notes shows under the note's title. */

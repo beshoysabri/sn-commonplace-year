@@ -52,9 +52,9 @@ https://beshoysabri.github.io/sn-commonplace-year/ext.json
 - Per-fragment source attribution (one lesson, many voices)
 - Original-language text (Latin, Sanskrit, Chinese — whatever it came in)
 - Reflection paragraph
-- Priority flag — mark important with one keystroke, export just your canon
+- Star — with one keystroke, and export just the starred ones
 - Any number of names, themes and books, made as you type them
-- The lesson window saves by itself; Previous and Next go through the year, "Write another" keeps the names and themes
+- Every window saves by itself, as one step to undo: a lesson's, a person's, a theme's, a book's, the year's. In a lesson's, Previous and Next go through the year, "Write another" keeps the names and themes
 - "Shareable" marks what may go into exports made for others
 
 ### Sources, References, Themes
@@ -67,11 +67,11 @@ Three independent entity types, each with its own modal and color palette:
 | **Reference** | _The Road Less Traveled_, a specific lecture, an essay | References view — bibliographic row, every linked lesson |
 | **Theme** | "path", "ego", "method" | Themes view — expandable chapter card |
 
-All three are made as you type them, wherever a name can go. Two spellings of one name can be merged; a name no lesson uses any more goes by itself, unless you wrote something about it.
+All three are made as you type them, wherever a name can go. Two spellings of one name can be merged, and keep what you wrote about both; a name no lesson uses any more goes by itself, unless you wrote something about it.
 
 ### On a Phone
 
-- A compact header: title and five 40px buttons on one row, the eight views as evenly spaced icon tabs, search behind a toggle
+- A compact header: title and five 40px buttons on one row, the eight views as evenly spaced icons with their names below them (from 500px), search behind a toggle
 - Every control is finger-sized on touch screens, and form fields are 16px so iOS never zooms the page when you tap one
 - Edit and other hover-only actions show without hover on touch screens
 - The book's serif, Source Serif 4, ships with the plugin for phones and computers that lack Iowan Old Style and Palatino (Android, Linux)
@@ -127,16 +127,18 @@ Each takes all lessons, the important ones, or the shareable ones. The text form
 | `a` | Write or paste several lessons |
 | `n` | New lesson |
 | `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / redo |
-| `s` / `r` / `t` | New source / reference / theme |
-| `e` | Edit year summary |
-| `/` | Focus search |
-| `i` | Toggle important-only filter |
+| `s` / `r` / `t` | New person / book / theme |
+| `e` | Edit the year, its theme and letter |
+| `/` | Search |
+| `i` | Starred lessons only, or all |
 | `p` | Toggle paper mode |
 | `j` / `k` | Next / previous lesson in focus |
-| `f` | Toggle important on focused lesson |
-| `Enter` | Open focused lesson |
-| `Esc` | Close modal / clear search |
+| `f` | Star the lesson you are on |
+| `Enter` | Open it |
+| `Esc` | Close a list, a window, clear the search |
 | `?` | Shortcut overlay |
+
+They work with the Arabic keyboard layout too, by the place of the key, and keep still while a list, a menu or a marked cell waits for letters.
 
 In the Table: arrows move, `Enter` or typing edits, `Tab` goes right, `Shift` extends, `Ctrl+C` / `Ctrl+V` copy and paste, `Ctrl+D` fills down, `Ctrl+Enter` fills the whole selection, `Delete` clears, `Space` opens the lesson.
 
@@ -261,7 +263,7 @@ The note body is a small, handwritten-style markdown grammar. Section separator 
 
 ```markdown
 @commonplace: year
-@version: 1
+@version: 2
 @year: 2023
 @theme: CODE
 @defaultView: book
@@ -306,7 +308,18 @@ The note body is a small, handwritten-style markdown grammar. Section separator 
     Four voices, one argument. The path is a verb, not a noun.
 ```
 
-Names with commas, semicolons or quotes in them are written in `"quotes"`. An unfinished Write page is kept at the end as `@draft:`, each of its lines behind `| `. Text above `@commonplace:` is never thrown away: it goes onto the Write page.
+By hand, put a name with a comma in it in `"quotes"`. An unfinished Write page is kept below the summary as `@draft:`, each of its lines behind `| `. Text above `@commonplace:` is never thrown away: it goes onto the Write page.
+
+A copy of version 0.1 may still be open on another device, and it writes the whole note anew when a star is tapped there. What it would break or drop is therefore written so that it passes through:
+
+| In the note | Stands for |
+|---|---|
+| `\---`, `\@lesson:` | a line of a text that is only dashes, or begins like one of the note's own |
+| `@original: one line\nand the next` | a line break in an original; a real backslash is `\\` |
+| `Martin Luther King‚ Jr.` | a comma in a name (written `‚`, U+201A), because lists are divided at commas |
+| `&#91;` and `&#93;` | a bracket in a name or a detail that would be taken for the start or end of `[key:value]` |
+| `[also:22#11]` behind a lesson's `@createdAt` | links to lessons in other notes |
+| `[draft:…]` behind the year's `@createdAt` | the unfinished page again, on one line. It is read only when 0.1 saved the note last, which shows in `@version: 1` |
 
 `parseMarkdown(serializeMarkdown(x))` is structurally equal to `x` (modulo regenerated UUIDs, which the markdown intentionally doesn't encode for readability).
 
@@ -320,12 +333,15 @@ src/
   App.tsx                       # Views, dialogs, shortcuts
   components/
     Header.tsx  ChapterOpener.tsx  LessonBookEntry.tsx  OnThisDayBanner.tsx
-    LessonWindow.tsx            # One lesson; saves by itself
+    LessonWindow.tsx            # One lesson
+    EntityWindow.tsx            # A person, a theme or a book
+    YearWindow.tsx              # The year, its theme and letter, and how it is shown
     desk/                       # Desk, Write, Table, Cards, Picker, SelectionBar, Replace
     views/                      # Book, Quotes, Calendar, People, Themes, References, Insights
-    SourceModal / ReferenceModal / ThemeModal / YearSummaryModal / ExportDialog
+    ExportDialog.tsx
     PlainNote.tsx               # A note that is not a year is shown, not changed
-    shared/                     # Modal, chips, colour picker…
+    shared/                     # Modal, name fields, colour picker…
+                                # useLive: a window that saves by itself; useWindow: focus, Escape
   lib/
     sn-bridge.ts                # Standard Notes' component protocol
     store.ts                    # The year, undo, saving, changes from other devices
@@ -337,9 +353,9 @@ src/
     table.ts                    # Cells: copy, paste, fill, clear
     ops.ts  numbering.ts  replace.ts  missing.ts  similar.ts  search.ts  diff.ts
     export-pdf.ts  export-wordpress.ts  export-md.ts  export-csv.ts  export-xlsx.ts
-    arabic.ts  colors.ts  dates.ts  calendar.ts  stats.ts  fragments.ts  icons.tsx
+    arabic.ts  colors.ts  dates.ts  calendar.ts  stats.ts  fragments.ts  keys.ts  icons.tsx
   sample/demo.ts                # A made-up year for the preview page and tests
-  test/                         # A stand-in for Standard Notes, random years
+  test/                         # A stand-in for Standard Notes, random years, and how 0.1 reads the note
   types/commonplace.ts          # All exported types
   fonts.css  fonts/             # Arabic
   styles.css  desk.css          # Design tokens and component styles
