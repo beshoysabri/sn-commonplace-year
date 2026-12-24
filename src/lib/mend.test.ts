@@ -85,6 +85,13 @@ describe('what the reader doesn’t see stays where it is', () => {
     expect(mend(old, '"Make haste slowly."', 'Make haste very slowly.')).toBe('"Make haste very slowly."\n— Augustus\nI wrote this on the cupboard door.');
   });
 
+  it('a sign the page has kept is there once', () => {
+    expect(mend('One.\n> Two *three*.', 'One.\nTwo three.', 'One.\n> Two or three.')).toBe('One.\n> Two or *three*.');
+    // Words are not signs: what he wrote below the quote stays below it.
+    const old = 'Make haste slowly.\n— Augustus\nVery often I forget it.';
+    expect(mend(old, 'Make haste slowly.', 'Make haste Very slowly.')).toBe('Make haste Very slowly.\n— Augustus\nVery often I forget it.');
+  });
+
   it('stars that were put there on the page are new', () => {
     expect(mend('One sentence is enough.', 'One sentence is enough.', '*One* sentence is enough for me.')).toBe('*One* sentence is enough for me.');
   });

@@ -80,12 +80,17 @@ All three are made as you type them, wherever a name can go. Two spellings of on
 
 **Write** (`a`) is one page of text. Type, or paste a list as you have it: numbers or bullets, one paragraph for each quote, cells from a spreadsheet. Beside it stands what was understood, before anything is in the book:
 
-- a lesson that is there already is found by its number and words, and only the difference is shown, word by word;
-- what is added or changed starts ticked; taking something away never does;
-- a name that looks like one you have is asked about, not guessed;
-- "Edit as text" brings lessons from the book back onto the page.
+- a lesson that is there already is found by its number and words, and only the difference is shown, word by word; in doubt it is a new one, with the lesson it is much like offered beside it;
+- what is added or changed starts ticked; taking something away never does: a missing line, a quote or a theme less, a shorter text;
+- only the words that changed are written: a lesson keeps its quotation marks, its line breaks and its names, also when a chat has given it back without them;
+- a number with only a theme, a name or a date changes just that in its lesson, for as many lessons as you like;
+- a name that looks like one you have, or like another one in the list, is asked about, not guessed;
+- what could not be used is said, on the card or below the lessons;
+- "Edit as text" brings lessons from the book back onto the page. Where the book was changed meanwhile, its words are shown and nothing is ticked.
 
-An unfinished page is kept in the note until you add it or clear it. The text the Desk writes itself, and reads best:
+On a phone "Check" leads from the page to all this; nothing goes in before it was seen. Clearing the page, "Tidy the page", pasted cells and "Edit as text" can be undone like every other change. A line that begins with `//` is a note to yourself and never goes into the book.
+
+An unfinished page is kept in the note until you add it or clear it, and so is what you left out, unticked or answered (one line, `@choices:`). After adding, only the lessons you left out stay on it. The text the Desk writes itself, and reads best:
 
 ```
 24#76 ★ A title
@@ -361,7 +366,9 @@ src/
     merge-text.ts               # One text changed in two places
     reading/                    # Any list of lessons, read into fields (with a corpus of tests)
     lesson-text.ts              # Lessons as the text above
-    plan.ts                     # A page against the year: new, changed, same; and applying it
+    plan.ts                     # A page against the year: new, changed, same
+                                # match: which lesson it is; compare, mend: what changes in it;
+                                # apply: doing it; page, choices: the page itself, and what was decided
     table.ts                    # Cells: copy, paste, fill, clear
     ops.ts  numbering.ts  replace.ts  missing.ts  similar.ts  search.ts  diff.ts
     export-pdf.ts  export-wordpress.ts  export-md.ts  export-csv.ts  export-xlsx.ts

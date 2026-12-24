@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import corpus from './reading/reading.corpus.json';
 import { readAlike } from './compare';
 import { createEmptyYear } from './data';
@@ -163,6 +163,13 @@ describe('choices stay with their lesson', () => {
     expect(followChoices(c, [{ key: 'a', text: 'One' }], [])).toBe(c);
     expect(followChoices(NO_CHOICES, [], [{ key: 'b', text: 'Two' }])).toBe(NO_CHOICES);
   });
+});
+
+it('what he writes is kept, whatever becomes of his choices', () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const draft: Draft = { text: 'One thing.\n\nAnother.', choices: choose({ as: { '~onething': 'skip' } }) };
+  expect(withText(draft, 'One thing.\n\nAnother one.', {} as CommonplaceYear)).toEqual({ ...draft, text: 'One thing.\n\nAnother one.' });
+  vi.restoreAllMocks();
 });
 
 describe('after adding', () => {

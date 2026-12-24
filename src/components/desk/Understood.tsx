@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { diffItems, diffWords } from '../../lib/diff';
 import { useDismiss } from '../../lib/hooks';
 import { InfoIcon } from '../../lib/icons';
 import { writeLesson } from '../../lib/lesson-text';
-import { applyPlan, cardsOf, isLeftOut, isTicked, outcome, plural, sayChecks, tickOf, type Change, type Check, type Choices, type NewName, type Plan, type PlanItem } from '../../lib/plan';
+import { cardsOf, drawItem, isLeftOut, isTicked, outcome, plural, sayChecks, tickOf, type Change, type Check, type Choices, type NewName, type Plan, type PlanItem } from '../../lib/plan';
 import type { Split } from '../../lib/reading';
 import type { CommonplaceYear, Lesson } from '../../types/commonplace';
 import { LessonBookEntry } from '../LessonBookEntry';
@@ -23,6 +23,9 @@ const SPLIT_WORDS: Partial<Record<string, string>> = {
   app: 'one for each entry',
 };
 
+/** What changes in his choices, told from what they are at that moment. */
+export type Choose = (change: (now: Choices) => Partial<Choices>) => void;
+
 interface UnderstoodProps {
   data: CommonplaceYear;
   plan: Plan;
@@ -33,18 +36,19 @@ interface UnderstoodProps {
   looking: { check: Check; turn: number } | null;
   /** The line the caret is on. */
   line: number;
-  onChoose: (patch: Partial<Choices>) => void;
+  onChoose: Choose;
   onGoTo: (line: number) => void;
+  onGoToItem: (key: string) => void;
   onTidy: () => void;
   onCheck: () => void;
 }
 
-/** Beside the page: what it means for the year, before anything is in it. */
-export function Understood({ data, plan, choices, checks, looking, line, onChoose, onGoTo, onTidy, onCheck }: UnderstoodProps) {
+/** Beside the page: what it means for the year, before anything is in it. It is drawn anew only when the plan is another one. */
+export const Understood = memo(function Understood({ data, plan, choices, checks, looking, line, onChoose, onGoTo, onGoToItem, onTidy, onCheck }: UnderstoodProps) {
   const [menu, setMenu] = useState(false);
   const [showGone, setShowGone] = useState(false);
-  const preview = useMemo(() => applyPlan(data, plan, { ...choices, remove: [] }), [data, plan, choices]);
   const cards = cardsOf(plan);
+  const inYear = useMemo(() => (plan.year === data.year ? data : { ...data, year: plan.year }), [data, plan.year]);
   const same = plan.items.length - cards.length;
   const list = useRef<HTMLDivElement>(null);
 
@@ -57,7 +61,8 @@ export function Understood({ data, plan, choices, checks, looking, line, onChoos
     if (!looking) return;
     const card = list.current?.querySelector(`[data-item="${CSS.escape(looking.check.item)}"]`);
     const place = (looking.check.name && card?.querySelector(`[data-name="${CSS.escape(looking.check.name)}"]`)) || card;
-    place?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    // At once: over a long list a slow ride would only be waited for.
+    place?.scrollIntoView?.({ block: 'center' });
   }, [looking]);
 
   const goes = plan.gone.filter((l) => choices.remove.includes(l.id)).length;
@@ -66,14 +71,14 @@ export function Understood({ data, plan, choices, checks, looking, line, onChoos
   const settled = plan.names.filter((n) => n.answer && !onCards.has(n.key));
 
   return (
-    <div className="cp-read" ref={list}>
+    <div className={`cp-read ${cards.length > 40 ? 'cp-read-long' : ''}`} ref={list}>
       <div className="cp-read-line">
         <span className="cp-read-split">
           {plural(plan.items.length, 'lesson')},{' '}
           <button type="button" className="cp-link" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)}>
             {((plan.reading.splits?.length ?? 1) < 2 && SPLIT_WORDS[plan.reading.split]) || 'divided in several ways'}
           </button>
-          {menu && <SplitMenu now={choices.split} onPick={(split) => { setMenu(false); onChoose({ split }); }} onClose={() => setMenu(false)} />}
+          {menu && <SplitMenu now={choices.split} onPick={(split) => { setMenu(false); onChoose(() => ({ split })); }} onClose={() => setMenu(false)} />}
         </span>
         {checks.length > 0 && (
           <button type="button" className="cp-link cp-read-check" onClick={onCheck}>
@@ -92,24 +97,27 @@ export function Understood({ data, plan, choices, checks, looking, line, onChoos
       {plan.whole && <WholeLine whole={plan.whole} />}
       {plan.ownCount && <p className="cp-read-year">The numbers of this list are other lessons in the book. New lessons get the next free numbers.</p>}
 
-      {cards.map((item) => (
-        <ItemCard
-          key={item.key}
-          item={item}
-          drawn={preview.data.lessons.find((l) => l.id === preview.made.get(item.key))}
-          preview={preview.data}
-          names={plan.names.filter((n) => item.asks.includes(n.key))}
-          choices={choices}
-          current={item.key === current}
-          onChoose={onChoose}
-          onGoTo={() => onGoTo(item.source.lines[0])}
-        />
-      ))}
+      {cards.map((item) => {
+        const names = plan.names.filter((n) => item.asks.includes(n.key));
+        return (
+          <ItemCard
+            key={item.key}
+            data={inYear}
+            item={item}
+            names={names}
+            choices={choices}
+            says={allOf(item, names, choices)}
+            current={item.key === current}
+            onChoose={onChoose}
+            onGoTo={onGoToItem}
+          />
+        );
+      })}
       {(same > 0 || settled.length > 0) && (
         <div className="cp-read-quiet">
           {same === 1 ? '1 lesson is already in the book and stays as it is.' : same > 0 ? `${same} lessons are already in the book and stay as they are.` : null}
           {settled.map((n) => (
-            <NameQuestion key={n.key} name={n} choices={choices} onChoose={onChoose} />
+            <NameQuestion key={n.key} name={n} onChoose={onChoose} />
           ))}
         </div>
       )}
@@ -125,7 +133,7 @@ export function Understood({ data, plan, choices, checks, looking, line, onChoos
           {(showGone || goes > 0) &&
             plan.gone.map((l) => (
               <label key={l.id} className="cp-tick-line">
-                <input type="checkbox" checked={choices.remove.includes(l.id)} onChange={(e) => onChoose({ remove: e.target.checked ? [...choices.remove, l.id] : choices.remove.filter((x) => x !== l.id) })} />
+                <input type="checkbox" checked={choices.remove.includes(l.id)} onChange={({ target }) => onChoose((now) => ({ remove: target.checked ? [...now.remove, l.id] : now.remove.filter((x) => x !== l.id) }))} />
                 <span dir="auto">
                   Delete {l.number}: {l.title || l.body.slice(0, 70)}
                 </span>
@@ -145,7 +153,7 @@ export function Understood({ data, plan, choices, checks, looking, line, onChoos
       )}
     </div>
   );
-}
+});
 
 function SplitMenu({ now, onPick, onClose }: { now?: Split; onPick: (s: Split | undefined) => void; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -164,12 +172,12 @@ function SplitMenu({ now, onPick, onClose }: { now?: Split; onPick: (s: Split | 
   );
 }
 
-function YearLine({ plan, data, choices, onChoose }: { plan: Plan; data: CommonplaceYear; choices: Choices; onChoose: (patch: Partial<Choices>) => void }) {
+function YearLine({ plan, data, choices, onChoose }: { plan: Plan; data: CommonplaceYear; choices: Choices; onChoose: Choose }) {
   const { year, theme, taken } = plan.yearFrom!;
   if (data.lessons.length === 0) {
     return (
       <label className="cp-tick-line cp-read-year">
-        <input type="checkbox" checked={taken} onChange={(e) => onChoose({ takeYear: e.target.checked })} />
+        <input type="checkbox" checked={taken} onChange={({ target }) => onChoose(() => ({ takeYear: target.checked }))} />
         <span>
           These are from {year}. Make this the book of {year}
           {theme ? ` · ${theme}` : ''}.
@@ -183,7 +191,7 @@ function YearLine({ plan, data, choices, onChoose }: { plan: Plan; data: Commonp
       This list is from {year}, and this book is {data.year}.
       {foreign && (
         <label className="cp-tick-line">
-          <input type="checkbox" checked={!!choices.keepNumbers} onChange={(e) => onChoose({ keepNumbers: e.target.checked })} />
+          <input type="checkbox" checked={!!choices.keepNumbers} onChange={({ target }) => onChoose(() => ({ keepNumbers: target.checked }))} />
           <span>Keep its numbers as they are</span>
         </label>
       )}
@@ -214,34 +222,47 @@ const FIELD_WORDS: Record<Change['field'], string> = {
 const LISTS: Partial<Record<Change['field'], ', ' | '; '>> = { themes: ', ', links: ', ', from: '; ', also: '; ' };
 
 interface ItemCardProps {
+  data: CommonplaceYear;
   item: PlanItem;
-  /** The lesson as it will be, when it is a new one, and the year it will be in. */
-  drawn: Lesson | undefined;
-  preview: CommonplaceYear;
   names: NewName[];
   choices: Choices;
+  /** Everything the card shows, to tell whether it has to be drawn anew. */
+  says: string;
   current: boolean;
-  onChoose: (patch: Partial<Choices>) => void;
-  onGoTo: () => void;
+  onChoose: Choose;
+  onGoTo: (key: string) => void;
 }
 
-function ItemCard({ item, drawn, preview, names, choices, current, onChoose, onGoTo }: ItemCardProps) {
+/** What a card shows of a lesson. The lines it stands on are not part of it: a line more above it changes nothing here. */
+function allOf(item: PlanItem, names: NewName[], choices: Choices): string {
+  const ticks = item.changes.map((c) => choices.ticks[tickOf(item, c)]);
+  const { source, read, lesson, like, ...rest } = item;
+  void source;
+  return JSON.stringify([rest, { ...read, lines: null }, lesson?.id, like?.id, names, choices.as[item.key], ticks, item.lesson ? null : Object.entries(choices.ticks).filter(([k]) => k.startsWith(`${item.key}|`))]);
+}
+
+/** With ninety lessons on the page a letter more concerns one card, and only that one is drawn. */
+const ItemCard = memo(Card, (a, b) => a.says === b.says && a.current === b.current && a.data === b.data && a.onChoose === b.onChoose && a.onGoTo === b.onGoTo);
+
+function Card({ data, item, names, choices, current, onChoose, onGoTo }: ItemCardProps) {
   const as = choices.as[item.key];
   const left = isLeftOut(item, choices);
   const what = outcome(item, choices);
-  const setAs = (value?: Choices['as'][string]) => {
-    const next = { ...choices.as };
-    if (value) next[item.key] = value;
-    else delete next[item.key];
-    onChoose({ as: next });
-  };
+  const drawn = useMemo(() => (what === 'add' ? drawItem(data, item, choices) : null), [data, item, choices, what]);
+  const setAs = (value?: Choices['as'][string]) =>
+    onChoose((now) => {
+      const next = { ...now.as };
+      if (value) next[item.key] = value;
+      else delete next[item.key];
+      return { as: next };
+    });
   const kind = as === 'skip' ? 'left out' : left ? 'twice on the page' : item.kind === 'none' ? 'not used' : what === 'add' ? 'new' : what === 'change' ? 'changed' : 'as it is';
   const number = item.number || '#';
 
   return (
-    <article className={`cp-item ${current ? 'current' : ''} ${left ? 'off' : ''}`} data-item={item.key}>
+    <article className={`cp-item ${current ? 'current' : ''} ${left ? 'off' : ''} ${drawn?.lesson.important ? 'starred' : ''}`} data-item={item.key}>
       <header className="cp-item-head">
-        <button type="button" className="cp-td-number cp-item-go" onClick={onGoTo} title="Go to it on the page">
+        <button type="button" className="cp-td-number cp-item-go" onClick={() => onGoTo(item.key)} title="Go to it on the page">
           {number}
         </button>
         <span className="cp-item-kind">{kind}</span>
@@ -264,8 +285,8 @@ function ItemCard({ item, drawn, preview, names, choices, current, onChoose, onG
       </header>
       {drawn ? (
         <>
-          <LessonBookEntry lesson={drawn} data={preview} compact />
-          <Quietly lesson={drawn} data={preview} />
+          <LessonBookEntry lesson={drawn.lesson} data={drawn.data} compact />
+          <Quietly lesson={drawn.lesson} data={drawn.data} />
         </>
       ) : item.lesson ? (
         <ul className="cp-item-changes">
@@ -280,13 +301,13 @@ function ItemCard({ item, drawn, preview, names, choices, current, onChoose, onG
               change={c}
               ticked={isTicked(item, c, choices)}
               disabled={left || !!c.blocked}
-              onTick={(on) => onChoose({ ticks: { ...choices.ticks, [tickOf(item, c)]: on } })}
+              onTick={(on) => onChoose((now) => ({ ticks: { ...now.ticks, [tickOf(item, c)]: on } }))}
             />
           ))}
         </ul>
       ) : (
         <p className="cp-item-text" dir="auto">
-          {item.read.title || item.read.body || writeLesson({ ...item.read, number: undefined }, preview.year).replace(/^#\n?/, '')}
+          {item.read.title || item.read.body || writeLesson({ ...item.read, number: undefined }, data.year).replace(/^#\n?/, '')}
         </p>
       )}
       {!left && item.like && as !== 'new' && (
@@ -297,7 +318,7 @@ function ItemCard({ item, drawn, preview, names, choices, current, onChoose, onG
           </button>
         </p>
       )}
-      {!left && names.map((n) => <NameQuestion key={n.key} name={n} choices={choices} onChoose={onChoose} />)}
+      {!left && names.map((n) => <NameQuestion key={n.key} name={n} onChoose={onChoose} />)}
       {item.notes.map((n) => (
         <p key={n} className="cp-item-note">
           <InfoIcon size={12} /> {n}.
@@ -320,8 +341,8 @@ function Quietly({ lesson, data }: { lesson: Lesson; data: CommonplaceYear }) {
 }
 
 /** "Is Jung the same as Carl Jung?", until he says so, and a way to take it back. */
-function NameQuestion({ name: n, choices, onChoose }: { name: NewName; choices: Choices; onChoose: (patch: Partial<Choices>) => void }) {
-  const say = (answer: string) => onChoose({ names: { ...choices.names, [n.key]: answer } });
+function NameQuestion({ name: n, onChoose }: { name: NewName; onChoose: Choose }) {
+  const say = (answer: string) => onChoose((now) => ({ names: { ...now.names, [n.key]: answer } }));
   const book = n.kind === 'references';
   return (
     <p className="cp-item-note" data-name={n.key}>

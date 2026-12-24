@@ -26,7 +26,7 @@ export function readChoices(lines: string[]): { choices?: PageChoices } {
       Object.fromEntries(Object.entries(x && typeof x === 'object' ? x : {}).filter((e): e is [string, T] => fits(e[1])));
     const isText = (v: unknown): v is string => typeof v === 'string';
     const isTick = (v: unknown): v is boolean => typeof v === 'boolean';
-    const isAs = (v: unknown): v is PageChoices['as'][string] => v === 'skip' || v === 'new' || v === 'that';
+    const isAs = (v: unknown): v is NonNullable<PageChoices['as']>[string] => v === 'skip' || v === 'new' || v === 'that';
     return {
       choices: {
         as: all(said.as, isAs),

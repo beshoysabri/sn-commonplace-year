@@ -1,7 +1,7 @@
 /** One lesson against its text on the page: what is offered, what is ticked, and that exactly this is written. */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createEmptyYear } from './data';
-import { diffWords } from './diff';
+import { diffItems, diffWords } from './diff';
 import { applyPlan, makePlan, NO_CHOICES, planReading, tickOf } from './plan';
 import type { Reading } from './reading';
 import { demoYear } from '../sample/demo';
@@ -83,6 +83,21 @@ describe('taking away never starts ticked', () => {
     expect(listed(makePlan('26#30\nOne thought, said twice.\nThemes: path, method, patience', book))).toEqual([['themes', 'path, method', 'path, method, patience', true]]);
   });
 
+  it('a theme with a comma in it is one theme, and the card shows it so', () => {
+    const book = after(y, '26#30\nOne thought.\nThemes: "fear, trembling", path');
+    const [c] = makePlan('26#30\nOne thought.\nThemes: fear, trembling, path', book).items[0].changes;
+    expect([c.before, c.after]).toEqual(['"fear, trembling", path', 'fear, trembling, path']);
+    expect(diffItems(c.before, c.after, ', ')).toEqual([
+      { kind: 'out', text: '"fear, trembling"' },
+      { kind: 'same', text: ' ' },
+      { kind: 'in', text: 'fear' },
+      { kind: 'same', text: ', ' },
+      { kind: 'in', text: 'trembling' },
+      { kind: 'same', text: ', ' },
+      { kind: 'same', text: 'path' },
+    ]);
+  });
+
   it('in a lesson he brought in, he took it away himself', () => {
     const page = textOf(y, '26#05').replace(' /\n“What does not kill me makes me stronger.”', '').replace(' / Friedrich Nietzsche', '');
     expect(button(makePlan(page, y, bring(y, '26#05')))).toBe('Change 1 lesson');
@@ -98,6 +113,14 @@ describe('what got lost on the way is no change', () => {
     expect(listed(p)).toEqual([['body', NOTE, NOTE.replace('sentence', 'short sentence'), true]]);
     expect(diffWords(p.items[0].changes[0].before, p.items[0].changes[0].after).filter((x) => x.kind !== 'same')).toEqual([{ kind: 'in', text: 'short ' }]);
     expect(lesson(applyPlan(book, p).data, '26#17').body).toBe(NOTE.replace('sentence', 'short sentence'));
+  });
+
+  it('a page that kept the > has it once', () => {
+    const book = update(y, '26#17', { body: NOTE });
+    for (const mark of ['\\> ', '> ', '']) {
+      const page = `26#17\nIf I cannot say it in one short sentence, I have not learned it yet.\n${mark}Said to me by R., on the 5_am_ train.`;
+      expect(listed(makePlan(page, book))).toEqual([['body', NOTE, NOTE.replace('sentence', 'short sentence'), true]]);
+    }
   });
 
   it('curly quotation marks that come back straight, a verse that comes back on one line', () => {
@@ -143,6 +166,19 @@ describe('a lesson as the first Import wrote it: the name and his own words insi
     expect(button(makePlan('26#05\nMake haste slowly.', book))).toBe('Nothing to add');
     // What it says besides is taken.
     expect(listed(makePlan(`${list}\n\t- Themes: haste`, book))).toEqual([['themes', '', 'haste', true]]);
+  });
+
+  it('one of two names still stands in the text: nothing is said twice', () => {
+    const two = update(book, '26#05', { body: 'Those who seek knowledge collect something every day.\n— Lao Tzu\nWe suffer more in imagination than in reality.', sourceIds: [book.sources[0].id] });
+    expect(says(two, '26#05').who).toEqual(['Augustus']);
+    expect(button(makePlan('26#05\nThose who seek knowledge collect something every day. /\nWe suffer more in imagination than in reality.\n— Lao Tzu / Augustus', two))).toBe('Nothing to add');
+  });
+
+  it('another text above it is another lesson, whatever stands below', () => {
+    // The readable export once wrote the original like a quote, and the text under it.
+    const p = makePlan('26#10\n“Le cœur a ses raisons que la raison ne connaît point.”\n— french\n\nThe heart has its reasons, which reason does not know.\n\n— Blaise Pascal', y);
+    const applied = applyPlan(y, p).data;
+    expect(says(applied, '26#10')).toEqual(says(y, '26#10'));
   });
 
   it('a corrected word is corrected where it stands', () => {

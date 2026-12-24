@@ -10,7 +10,7 @@ import { isLeftOut, lessonsOnPage, makePlan, NO_CHOICES, numberIn, plural, sayAp
 import { readLessons, type ReadLesson } from './reading';
 import { fingerprint, likeness, textKey } from './similar';
 import type { StoreState, YearStore } from './store';
-import type { CommonplaceYear, Draft, Lesson, UUID } from '../types/commonplace';
+import type { CommonplaceYear, Draft, Lesson, PageChoices, UUID } from '../types/commonplace';
 
 // ---------------------------------------------------------------
 // Steps
@@ -51,7 +51,15 @@ export function stepsOnPage(store: YearStore, { draft, undo, redo }: Pick<StoreS
   };
 }
 
-export const choicesOf = (draft: Draft | null): Choices => (draft?.choices as Choices | undefined) ?? NO_CHOICES;
+const whole = new WeakMap<PageChoices, Choices>();
+
+/** What was decided so far; the same object as long as that is the same. */
+export function choicesOf(draft: Draft | null): Choices {
+  if (!draft?.choices) return NO_CHOICES;
+  const known = whole.get(draft.choices) ?? ({ ...NO_CHOICES, ...draft.choices } as Choices);
+  whole.set(draft.choices, known);
+  return known;
+}
 
 // ---------------------------------------------------------------
 // Choices stay with their lesson
@@ -113,8 +121,17 @@ function isAnotherPage(before: string, after: string): boolean {
   return start + end < least * 0.2;
 }
 
-/** The page after he wrote on it, with what he decided so far. */
+/** The page after he wrote on it, with what he decided so far. What he writes comes first, whatever becomes of the rest. */
 export function withText(draft: Draft | null, text: string, data: CommonplaceYear): Draft {
+  try {
+    return withChoices(draft, text, data);
+  } catch (error) {
+    console.error(error);
+    return { ...draft, text };
+  }
+}
+
+function withChoices(draft: Draft | null, text: string, data: CommonplaceYear): Draft {
   const choices = choicesOf(draft);
   const next: Draft = { ...draft, text };
   if (!draft || choices === NO_CHOICES) return next;
@@ -226,9 +243,10 @@ function readsAsBefore(before: string, after: string, more: number, data: Common
 
 const LABELS = { title: 'Title', who: 'Who', from: 'From', themes: 'Themes', date: 'Date', links: 'See also', original: 'Original', reflection: 'Reflection' } as const;
 
-/** A lesson of the page in our own form, with everything it says there. */
+/** A lesson of the page in our own form, with everything it says there, and every doubt about it that its card shows. */
 function write(item: PlanItem, r: ReadLesson, number: string, year: number): string {
-  const notes = [...lostWords(r), ...item.asides].map(writeAside);
+  const doubts = item.lesson && item.changes.length === 0 ? lostWords(r) : r.checks;
+  const notes = [...new Set([...doubts, ...item.asides])].map(writeAside);
   const emptied = (Object.keys(LABELS) as Array<keyof typeof LABELS>).filter((f) => r.emptied.includes(f)).map((f) => `${LABELS[f]}:`);
   const add = (text: string, more: string[] = []) => [text, ...emptied, ...more, ...notes].join('\n');
   const reads = (text: string) => {

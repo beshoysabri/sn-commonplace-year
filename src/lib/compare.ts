@@ -14,7 +14,7 @@
  * What is shown is what will be written, to the letter.
  */
 import { splitSynthesis } from './fragments';
-import { lessonToText, readOwn, writeDate, writeWho } from './lesson-text';
+import { joinItems, lessonToText, readOwn, writeDate, writeWho } from './lesson-text';
 import { takesAway } from './match';
 import { mend } from './mend';
 import { numberKey } from './numbering';
@@ -85,7 +85,7 @@ function valueOf(r: ReadLesson, field: Part, year: number, exact: boolean): Valu
     const shown = lined(s ?? '');
     return { shown, key: exact ? shown : loose(shown) };
   };
-  const names = (list: string[], sign: string): Value => ({ shown: list.join(sign), key: inAnyOrder(list.map(keyOf)) });
+  const names = (list: string[], sign: ',' | ';'): Value => ({ shown: joinItems(list, sign), key: inAnyOrder(list.map(keyOf)) });
   switch (field) {
     case 'title':
       return text(r.title);
@@ -104,11 +104,11 @@ function valueOf(r: ReadLesson, field: Part, year: number, exact: boolean): Valu
       };
     }
     case 'also':
-      return names(plainNames(r).also ?? [], '; ');
+      return names(plainNames(r).also ?? [], ';');
     case 'from':
-      return names((r.from ?? []).map((w) => w.title), '; ');
+      return names((r.from ?? []).map((w) => w.title), ';');
     case 'themes':
-      return names(r.themes ?? [], ', ');
+      return names(r.themes ?? [], ',');
     case 'date':
       return { shown: r.date ? writeDate(r.date, year) : '', key: r.date ?? '' };
     case 'reflection':
@@ -227,12 +227,12 @@ function partOf(r: ReadLesson, field: Part): Partial<ReadLesson> {
   return Object.fromEntries(keys.filter((k) => r[k] !== undefined).map((k) => [k, r[k]]));
 }
 
-/** How many words are in one of two texts only. */
+/** How many words and signs stand in one of two texts only. */
 function apart(a: string, b: string): number {
   const left = new Map<string, number>();
-  for (const w of words(a)) left.set(w, (left.get(w) ?? 0) + 1);
+  for (const w of loose(a).split(' ')) left.set(w, (left.get(w) ?? 0) + 1);
   let n = 0;
-  for (const w of words(b)) {
+  for (const w of loose(b).split(' ')) {
     const k = left.get(w) ?? 0;
     if (k > 0) left.set(w, k - 1);
     else n += 1;
@@ -266,8 +266,16 @@ export function compareLesson(
 ): Comparison {
   const now = ownOf(lesson, data, options);
   if (block.trim() === (brought?.text ?? now.text).trim()) return { read: r, changes: [] };
-  return brought ? compareBrought(r, block, brought, now, data, options, answer) : comparePasted(r, lesson, now, data, options);
+  if (brought) return compareBrought(r, block, brought, now, data, options, answer);
+  // While he writes, the other lessons of the page say what they said a moment ago.
+  const said = JSON.stringify({ ...r, lines: null });
+  const last = lastPasted.get(lesson);
+  if (last?.data !== data || last.said !== said) lastPasted.set(lesson, { data, said, found: comparePasted(r, lesson, now, data, options) });
+  const { read, changes } = lastPasted.get(lesson)!.found;
+  return { read: { ...read, lines: r.lines }, changes: changes.map((c) => ({ ...c })) };
 }
+
+const lastPasted = new WeakMap<Lesson, { data: CommonplaceYear; said: string; found: Comparison }>();
 
 /** He edited it as text: whatever he did there, he meant. */
 function compareBrought(r: ReadLesson, block: string, brought: Loaded, today: Own, data: CommonplaceYear, options: ReadOptions, answer: (r: ReadLesson) => ReadLesson): Comparison {
@@ -389,11 +397,10 @@ function hasSameNames(field: Part, page: ReadLesson, book: ReadLesson, brought: 
 
 const SHARED: Part[] = ['body', 'who', 'also', 'reflection'];
 
-/** The same words in all, but on one side the name, or his own words, still stand in the text: nothing was changed. */
+/** The same words in all, but on one side a name, or his own words, still stand in the text: nothing was changed. */
 function isDividedOtherwise(page: ReadLesson, book: ReadLesson): boolean {
-  const fields = (r: ReadLesson) => `${everyone(r).length > 0} ${!!r.reflection}`;
   const all = (r: ReadLesson) => words([r.body, ...everyone(r), r.reflection ?? ''].join(' ')).sort().join(' ');
-  return !!page.body && fields(page) !== fields(book) && all(page) === all(book);
+  return !!page.body && (!sameNames(page, book) || !page.reflection !== !book.reflection) && all(page) === all(book);
 }
 
 /** Adding and changing start ticked, taking away doesn't. */
