@@ -50,10 +50,13 @@ export function Desk({ store, state, page, onPage, searchQuery, showImportantOnl
   const [order, setOrder] = useState<Order>('book');
   const [selected, setSelected] = useState<Set<UUID>>(new Set());
   const [blockRows, setBlockRows] = useState<UUID[]>([]);
-  const [selecting, setSelecting] = useState(false);
+  const [choosing, setSelecting] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const [asLoaded] = useState(() => new Map<UUID, string>());
   const touch = useMedia('(pointer: coarse)');
+  /** With a finger, lessons are chosen by tapping them: after "Select", or after holding one. A mouse has ticks for it. */
+  const tapping = narrow || touch;
+  const selecting = choosing && tapping;
   const table = useRef<TableHandle>(null);
   const bar = useRef<HTMLDivElement>(null);
 
@@ -100,8 +103,6 @@ export function Desk({ store, state, page, onPage, searchQuery, showImportantOnl
     setSelected(new Set());
     setSelecting(false);
   };
-  /** With a finger, lessons are chosen by tapping them: after "Select", or after holding one. */
-  const tapping = narrow || touch;
   const select = (ids: Set<UUID>) => {
     setSelected(ids);
     if (tapping && ids.size > 0) setSelecting(true);

@@ -133,7 +133,9 @@ export function newNames(before: CommonplaceYear, after: CommonplaceYear): strin
 /**
  * Gives lessons some people, themes or books, or takes them away: one step for
  * Undo, whether it is one lesson or fifty. `prepare` adds the lesson that is
- * begun with a name, in the empty last row.
+ * begun with a name, in the empty last row. False when none of the lessons is
+ * there any more, because another device deleted them or another note is open
+ * by now: no name is made for nobody.
  */
 export function link(
   store: YearStore,
@@ -142,10 +144,13 @@ export function link(
   names: Array<Entity | string>,
   on: boolean,
   prepare: (y: CommonplaceYear) => CommonplaceYear = (y) => y,
-): void {
-  if (names.length === 0 || ids.length === 0) return;
+): boolean {
   const { data } = store.getSnapshot();
   const ready = prepare(data);
+  const wanted = new Set(ids);
+  const there = ready.lessons.filter((l) => wanted.has(l.id));
+  if (there.length === 0) return false;
+  if (names.length === 0) return true;
   let year = ready;
   for (const name of names) {
     const made = typeof name === 'string' ? ensureNamed(year, kind, [name]) : { data: year, ids: [name.id] };
@@ -153,14 +158,15 @@ export function link(
   }
   const next = year === ready ? data : tidyNames(data, year);
   const said = sayNames(names.map(nameOf));
-  const many = ids.length > 1;
-  const where = many ? lessonsWord(ids.length) : (ready.lessons.find((l) => l.id === ids[0])?.number ?? '');
+  const many = there.length > 1;
+  const where = many ? lessonsWord(there.length) : there[0].number;
   const made = newNames(data, next);
   const toast =
     many && made && names.length === 1
       ? `${said}, a new ${KIND_WORDS[kind].one}, on ${where}.`
       : [many ? `${said} ${on ? 'on' : 'taken off'} ${where}.` : '', made].filter(Boolean).join(' ');
   store.change(`${said} ${on ? 'on' : 'off'} ${where}`, next, toast ? { toast } : {});
+  return true;
 }
 
 const times = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;

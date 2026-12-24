@@ -382,6 +382,30 @@ describe('what is marked', () => {
     expect(cell(2, TEXT)).toHaveTextContent('Leave ten minutes earlier.');
   });
 
+  it('with a mouse there is no word about a finger, and what is missing can be asked for again', async () => {
+    const app = await openTable(Array.from({ length: 12 }, (_, i) => `26#${i + 1}\nThought number ${i + 1}.`).join('\n\n'));
+    const line = () => document.querySelector('.cp-desk-line')!.textContent;
+    await app.user.type(screen.getByPlaceholderText('Search lessons…'), 'number 1');
+    await app.user.click(screen.getByRole('button', { name: 'Select all 4' }));
+    for (const n of [10, 11, 12]) await app.user.click(screen.getByRole('checkbox', { name: `Select 26#${n}` }));
+    expect(screen.getByRole('toolbar')).toHaveTextContent('1 lesson');
+    expect(line()).not.toContain('Hold');
+    await click(app, 0, TEXT);
+    await app.user.keyboard('{Escape}');
+    expect(screen.queryByRole('toolbar')).toBeNull();
+    await app.user.clear(screen.getByPlaceholderText('Search lessons…'));
+    expect(line()).toContain('Without a theme: 12');
+  });
+
+  it('counts only the lessons that are still there', async () => {
+    const app = await openTable();
+    await click(app, 1, THEMES);
+    await app.user.keyboard('{Shift>}{ArrowDown}{ArrowDown}{/Shift}{Enter}calm');
+    app.arrives(without('26#3'));
+    await app.user.keyboard('{Enter}');
+    expect(screen.getByText('“calm”, a new theme, on 2 lessons.')).toBeInTheDocument();
+  });
+
   it('a range of ticks starts at the lesson that was ticked, wherever it stands now', async () => {
     const app = await openTable();
     await app.user.click(screen.getByRole('checkbox', { name: 'Select 26#2' }));
@@ -501,6 +525,15 @@ describe('the keys', () => {
     expect(lesson(app.saved(), '26#3')!.date).toBe('2026-05-09');
     fireEvent.keyDown(document.activeElement!, { key: 'ئ', code: 'KeyZ', ctrlKey: true });
     expect(lesson(app.saved(), '26#3')!.date).toBe('2026-03-03');
+  });
+
+  it('Ctrl+Backspace takes no word out of a cell that is only marked', async () => {
+    const app = await openTable();
+    await click(app, 2, TEXT);
+    for (const init of [{ key: 'Backspace', ctrlKey: true }, { key: 'Backspace', altKey: true }, { key: 'Delete', ctrlKey: true }]) {
+      expect(fireEvent.keyDown(document.activeElement!, init), JSON.stringify(init)).toBe(false);
+    }
+    expect(editor()).toBeNull();
   });
 
   it('a line break in an open cell is typed like any other sign', async () => {

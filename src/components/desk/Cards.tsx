@@ -147,6 +147,9 @@ function FillNames({ store, data, lesson, above, what }: { store: YearStore; dat
   const place = (e: Entity) => (usual.includes(e.id) ? usual.indexOf(e.id) : usual.length);
   const shown = text.trim() ? list : list.filter((e) => usual.includes(e.id) || mine.includes(e.id)).sort((a, b) => place(a) - place(b));
   const same = above ? above[FIELD[what]].filter((id) => !mine.includes(id)) : [];
+  const found = offers(data, kind, text, shown);
+  // While he types there is room for a few: the first, which Next takes, and the last, which is the new name.
+  const offered = text.trim() && found.length > 6 ? [...found.slice(0, 5), found[found.length - 1]] : found;
 
   const type = (value: string) => {
     waiting.current = value;
@@ -154,12 +157,15 @@ function FillNames({ store, data, lesson, above, what }: { store: YearStore; dat
   };
   const take = (names: Array<Entity | string>, on = true) => {
     type('');
-    link(store, kind, [lesson.id], names, on);
+    return link(store, kind, [lesson.id], names, on);
   };
+  const [noteId] = useState(() => store.getSnapshot().noteId);
   const commit = useEvent(() => {
-    if (waiting.current.trim()) take(namesTyped(data, kind, waiting.current));
+    const typed = waiting.current.trim();
+    if (!typed || take(namesTyped(data, kind, typed))) return;
+    store.toast(store.getSnapshot().noteId === noteId ? `${lesson.number} was deleted on another device. “${typed}” was not saved.` : 'The last words typed in the other note were not saved.');
   });
-  // The phone was turned, or he went to another page.
+  // The phone was turned, he went to another page, or the lesson is gone.
   useEffect(() => () => commit(), [commit]);
 
   return (
@@ -182,16 +188,14 @@ function FillNames({ store, data, lesson, above, what }: { store: YearStore; dat
         onKeyDown={(e) => (e.key === 'Escape' ? type('') : onNext(e, commit))}
       />
       <div ref={chips} className="cp-fill-chips" style={{ minHeight: height }}>
-        {offers(data, kind, text, shown)
-          .slice(0, text.trim() ? 6 : undefined)
-          .map((o, i) => {
-            const on = o.names.length === 1 && typeof o.names[0] !== 'string' && mine.includes(o.names[0].id);
-            return (
-              <button key={o.key} type="button" className={`cp-chip ${on ? 'on' : ''} ${i === 0 && text.trim() ? 'next' : ''}`} aria-pressed={on} dir="auto" onPointerDown={(ev) => ev.preventDefault()} onClick={() => take(o.names, !on)}>
-                {o.label}
-              </button>
-            );
-          })}
+        {offered.map((o, i) => {
+          const on = o.names.length === 1 && typeof o.names[0] !== 'string' && mine.includes(o.names[0].id);
+          return (
+            <button key={o.key} type="button" className={`cp-chip ${on ? 'on' : ''} ${i === 0 && text.trim() ? 'next' : ''}`} aria-pressed={on} dir="auto" onPointerDown={(ev) => ev.preventDefault()} onClick={() => take(o.names, !on)}>
+              {o.label}
+            </button>
+          );
+        })}
         {!text.trim() && above && (
           <button
             type="button"
