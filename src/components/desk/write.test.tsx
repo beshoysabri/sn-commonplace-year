@@ -27,9 +27,23 @@ const arrow = () => within(document.querySelector<HTMLElement>('.cp-desk-head')!
 const lessons = (y: CommonplaceYear | null) => y?.lessons.map((l) => `${l.number} ${l.body}`);
 const people = (y: CommonplaceYear | null) => y?.sources.map((s) => s.name);
 
-/** A screen as wide as a phone, touched with a finger. */
+/** A screen as wide as a phone, touched with a finger, and a way to turn it on its side and back. */
 const onPhone = () => {
-  window.matchMedia = ((query: string) => ({ matches: query === NARROW || query.includes('coarse'), media: query, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
+  let upright = true;
+  const listening = new Set<() => void>();
+  window.matchMedia = ((query: string) => ({
+    get matches() {
+      return query === NARROW ? upright : query.includes('coarse');
+    },
+    media: query,
+    addEventListener: (_: string, tell: () => void) => listening.add(tell),
+    removeEventListener: (_: string, tell: () => void) => listening.delete(tell),
+  })) as unknown as typeof window.matchMedia;
+  return () =>
+    act(() => {
+      upright = !upright;
+      for (const tell of [...listening]) tell();
+    });
 };
 afterEach(() => {
   delete (window as { matchMedia?: unknown }).matchMedia;
@@ -186,6 +200,23 @@ describe('on a phone nothing goes in before it was seen', () => {
     expect(people(saved())).toEqual(['Marcus Aurelius', 'Henry David Thoreau']);
   });
 
+  it('he stays on Check when the phone is turned, and begins on the page when he comes back to it', async () => {
+    const turn = onPhone();
+    const { user } = await writing('One thing.\n\nAnother thing.');
+    await user.click(screen.getByRole('button', { name: 'Check 2 lessons' }));
+    await user.click(within(card('Another thing.')).getByRole('button', { name: 'Leave out' }));
+    turn();
+    expect(field()).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add 1 lesson' })).toBeInTheDocument();
+    turn();
+    expect(screen.queryByLabelText('Your page')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Back to the page' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add 1 lesson' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Close the page' }));
+    await user.click(screen.getByRole('tab', { name: /Write/ }));
+    expect(screen.getByRole('button', { name: 'Check 2 lessons' })).toBeInTheDocument();
+  });
+
   it('neither with Ctrl+Enter on a keyboard', async () => {
     onPhone();
     const { user, saved } = await writing('Just one more.');
@@ -259,6 +290,29 @@ describe('what he decides stays with the lesson', () => {
     expect(saved()!.draft).toBeUndefined();
     await desk('Write');
     expect(field().value).toBe('');
+  });
+});
+
+describe('while he writes and decides quickly', () => {
+  it('two decisions at once are both kept', async () => {
+    await writing('One thing.\n\nAnother thing.\n\nA third thing.');
+    act(() => {
+      within(card('One thing.')).getByRole('button', { name: 'Leave out' }).click();
+      within(card('Another thing.')).getByRole('button', { name: 'Leave out' }).click();
+    });
+    expect(screen.getByRole('button', { name: 'Add 1 lesson' })).toBeInTheDocument();
+  });
+
+  it('a long page is read when he pauses, and the button takes what stands there at that moment', async () => {
+    const long = Array.from({ length: 24 }, (_, i) => `26#${i + 10}\n${`The hour number ${i} of patience, `.repeat(9)}and so on.`).join('\n\n');
+    const { user, saved } = await writing(long);
+    expect(screen.getByRole('button', { name: 'Add 24 lessons' })).toBeInTheDocument();
+    fireEvent.change(field(), { target: { value: `${long}\n\n26#50\nOne more.` } });
+    expect(screen.getByRole('button', { name: 'Add 24 lessons' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Add 25 lessons' }, { timeout: 20_000 })).toBeInTheDocument();
+    fireEvent.change(field(), { target: { value: `${long}\n\n26#50\nOne more.\n\n26#51\nAnd another.` } });
+    await user.click(screen.getByRole('button', { name: /^Add 2/ }));
+    expect(saved()!.lessons).toHaveLength(3 + 26);
   });
 });
 

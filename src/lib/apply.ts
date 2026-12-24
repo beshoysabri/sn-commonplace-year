@@ -138,6 +138,16 @@ export function applyPlan(data: CommonplaceYear, plan: Plan, choices: Choices = 
   return { data: tidyNames(data, year), added: added.map((l) => l.id), changed: [...lessons.keys()], removed, made };
 }
 
+/** A new lesson as it will be, in a small year that has the names it needs: what its card shows. */
+export function drawItem(data: CommonplaceYear, item: PlanItem, choices: Choices): { lesson: Lesson; data: CommonplaceYear } | null {
+  const linked = new Set(item.read.links?.map(numberKey));
+  const year = { ...data, lessons: linked.size > 0 ? data.lessons.filter((l) => linked.has(numberKey(l.number))) : [] };
+  const plan: Plan = { year: data.year, yearFrom: null, whole: null, items: [item], gone: [], names: [], ownCount: false, reading: { lessons: [], leftOut: [], split: 'one' } as unknown as Plan['reading'] };
+  const { data: drawn, made } = applyPlan(year, plan, { ...choices, remove: [] });
+  const lesson = drawn.lessons.find((l) => l.id === made.get(item.key));
+  return lesson ? { lesson, data: drawn } : null;
+}
+
 /** A field he unticked before he chose to add the lesson as a new one. */
 const isRefused = (item: PlanItem, field: Change['field'], choices: Choices) => choices.ticks[`${item.key}|${field}`] === false;
 

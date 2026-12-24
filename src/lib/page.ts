@@ -112,8 +112,17 @@ function isAnotherPage(before: string, after: string): boolean {
   return start + end < least * 0.2;
 }
 
-/** The page after he wrote on it, with what he decided so far. */
+/** The page after he wrote on it, with what he decided so far. What he writes comes first, whatever becomes of the rest. */
 export function withText(draft: Draft | null, text: string, data: CommonplaceYear): Draft {
+  try {
+    return withChoices(draft, text, data);
+  } catch (error) {
+    console.error(error);
+    return { ...draft, text };
+  }
+}
+
+function withChoices(draft: Draft | null, text: string, data: CommonplaceYear): Draft {
   const choices = choicesOf(draft);
   const next: Draft = { ...draft, text };
   if (!draft || choices === NO_CHOICES) return next;

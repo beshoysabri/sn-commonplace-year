@@ -23,7 +23,7 @@ import { editDistance, probablySameName, textKey, words } from './similar';
 import type { Applied } from './apply';
 import type { CommonplaceYear, Lesson, PageChoices, UUID } from '../types/commonplace';
 
-export { applyPlan, linkNumbers, type Applied } from './apply';
+export { applyPlan, drawItem, linkNumbers, type Applied } from './apply';
 export type { Change, Loaded } from './compare';
 
 export interface PlanItem {
@@ -125,6 +125,19 @@ interface Page {
 
 const NOTE_TEXT = /^@(?:lesson|commonplace):/m;
 
+const lastPages = new WeakMap<CommonplaceYear, Array<{ id: string; page: Page }>>();
+
+/** One key asks for the page several times: for the plan, for what was decided about its lessons, before and after. */
+function pageOf(text: string, data: CommonplaceYear, year: number, choices: Choices): Page {
+  const id = `${year} ${choices.split ?? ''} ${text}`;
+  const last = lastPages.get(data) ?? [];
+  const known = last.find((p) => p.id === id);
+  if (known) return known.page;
+  const page = readPage(text, optionsFor(data, year, choices));
+  lastPages.set(data, [{ id, page }, ...last.slice(0, 3)]);
+  return page;
+}
+
 function readPage(text: string, options: ReadOptions): Page {
   const lines = cleanLines(text).map((l) => l.s);
   const saved = NOTE_TEXT.test(text);
@@ -173,7 +186,7 @@ export interface OnPage {
 
 /** The lessons of a page as far as his choices know them. */
 export function lessonsOnPage(text: string, data: CommonplaceYear, choices: Choices): OnPage[] {
-  const { reading } = readPage(text, optionsFor(data, data.year, choices));
+  const { reading } = pageOf(text, data, data.year, choices);
   const keys = keysOf(reading.lessons);
   return reading.lessons.map((read, i) => ({ key: keys[i], text: keyText(read), read }));
 }
@@ -184,7 +197,7 @@ export function lessonsOnPage(text: string, data: CommonplaceYear, choices: Choi
 
 export function makePlan(text: string, data: CommonplaceYear, loaded: Loaded[] = [], choices: Choices = NO_CHOICES): Plan {
   let options = optionsFor(data, data.year, choices);
-  let page = readPage(text, options);
+  let page = pageOf(text, data, data.year, choices);
 
   // The first list in an empty note brings its year along.
   const listYear = page.reading.year ?? yearOfNumbers(page.reading, data.year);
@@ -197,7 +210,7 @@ export function makePlan(text: string, data: CommonplaceYear, loaded: Loaded[] =
     if (taken) {
       year = listYear;
       options = optionsFor(data, year, choices);
-      page = readPage(text, options);
+      page = pageOf(text, data, year, choices);
     }
   }
   const inYear = year === data.year ? data : { ...data, year };

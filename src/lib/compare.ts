@@ -266,8 +266,16 @@ export function compareLesson(
 ): Comparison {
   const now = ownOf(lesson, data, options);
   if (block.trim() === (brought?.text ?? now.text).trim()) return { read: r, changes: [] };
-  return brought ? compareBrought(r, block, brought, now, data, options, answer) : comparePasted(r, lesson, now, data, options);
+  if (brought) return compareBrought(r, block, brought, now, data, options, answer);
+  // While he writes, the other lessons of the page say what they said a moment ago.
+  const said = JSON.stringify({ ...r, lines: null });
+  const last = lastPasted.get(lesson);
+  if (last?.data !== data || last.said !== said) lastPasted.set(lesson, { data, said, found: comparePasted(r, lesson, now, data, options) });
+  const { read, changes } = lastPasted.get(lesson)!.found;
+  return { read: { ...read, lines: r.lines }, changes: changes.map((c) => ({ ...c })) };
 }
+
+const lastPasted = new WeakMap<Lesson, { data: CommonplaceYear; said: string; found: Comparison }>();
 
 /** He edited it as text: whatever he did there, he meant. */
 function compareBrought(r: ReadLesson, block: string, brought: Loaded, today: Own, data: CommonplaceYear, options: ReadOptions, answer: (r: ReadLesson) => ReadLesson): Comparison {

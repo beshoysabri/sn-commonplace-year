@@ -1,14 +1,19 @@
-import { useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { NARROW, useMedia } from '../../lib/hooks';
 import { CloseIcon, UndoIcon } from '../../lib/icons';
 import { broughtTexts, changePage, choicesOf, insertApart, isPageStep, leftAfterAdding, loadedOn, PAGE_STEPS, sayAdded, stepsOnPage, tidyPage, withText } from '../../lib/page';
-import { applyPlan, lessonsOnPage, makePlan, plural, sayApplied, sayChecks, sayTally, tally, toCheck, type Applied, type Check, type Choices } from '../../lib/plan';
+import { applyPlan, lessonsOnPage, makePlan, plural, sayApplied, sayChecks, sayTally, tally, toCheck, type Applied, type Check, type Choices, type Loaded, type Plan } from '../../lib/plan';
 import { looksLikeCells, rowsFromHtml, rowsFromText } from '../../lib/reading/cells';
 import { normalizeBreaks } from '../../lib/reading/text';
 import type { YearStore } from '../../lib/store';
 import { cellsToText } from '../../lib/table';
 import type { CommonplaceYear, Draft } from '../../types/commonplace';
-import { Understood } from './Understood';
+import { ErrorBoundary } from '../ErrorBoundary';
+import { Understood, type Choose } from './Understood';
+
+type Side = 'page' | 'read';
+/** Turning the phone builds the page anew; he stays on the side he was on. */
+const sides = new WeakMap<YearStore, Side>();
 
 interface WriteProps {
   store: YearStore;
@@ -33,7 +38,11 @@ export function Write({ store, data, draft, locked, startAt, onDone, onClose }: 
   const [pushed, setPushed] = useState(draft?.text ?? '');
   /** The page as a step, Undo or another device left it: what he typed since is the browser's to undo. */
   const [set, setSet] = useState(draft?.text ?? '');
-  const [side, setSide] = useState<'page' | 'read'>('page');
+  const [side, setSideNow] = useState<Side>(() => (startAt ? 'page' : (sides.get(store) ?? 'page')));
+  const setSide = (next: Side) => {
+    sides.set(store, next);
+    setSideNow(next);
+  };
   const [line, setLine] = useState(startAt ?? 0);
   const [looking, setLooking] = useState<{ check: Check; turn: number } | null>(null);
 
@@ -56,30 +65,36 @@ export function Write({ store, data, draft, locked, startAt, onDone, onClose }: 
   };
 
   const choices = choicesOf(draft);
-  const choose = (patch: Partial<Choices>) => {
-    const now = store.getSnapshot().draft;
-    if (now) store.setDraft({ ...now, choices: { ...choicesOf(now), ...patch } });
-  };
+  const choose = useCallback<Choose>(
+    (change) => {
+      const now = store.getSnapshot().draft;
+      if (now) store.setDraft({ ...now, choices: { ...choicesOf(now), ...change(choicesOf(now)) } });
+    },
+    [store],
+  );
 
   const broughtIn = draft?.loaded;
   const since = draft?.since;
   const loaded = useMemo(() => loadedOn(broughtIn ? { text: '', loaded: broughtIn, ...(since ? { since } : {}) } : null, data, broughtTexts(store)), [store, data, broughtIn, since]);
 
-  // The reading may come a moment behind the typing, and what was decided comes with it.
-  const calm = useDeferredValue(text);
-  const calmChoices = useDeferredValue(choices);
-  const settled = calm === text ? choices : calmChoices;
-  const plan = useMemo(() => makePlan(calm, data, loaded, settled), [calm, data, loaded, settled]);
-  const counts = tally(plan, settled);
+  // The reading comes a moment behind the typing, and what was decided comes with it.
+  const now = useMemo(() => ({ text, choices }), [text, choices]);
+  const calm = useCalm(now);
+  const calmLine = useDeferredValue(line);
+  const settled = calm.text === text ? choices : calm.choices;
+  const plan = useMemo(() => planFor(calm.text, data, loaded, settled), [calm.text, data, loaded, settled]);
+  const checks = useMemo(() => (plan ? toCheck(plan, settled) : []), [plan, settled]);
+  const counts = plan ? tally(plan, settled) : { add: 0, change: 0, remove: 0, same: 0 };
   const total = counts.add + counts.change + counts.remove;
-  const checks = toCheck(plan, settled);
+  const lessons = plan?.items.length ?? 0;
 
   const apply = () => {
-    const now = makePlan(text, data, loaded, choices);
-    const applied = applyPlan(data, now, choices);
+    const latest = planFor(text, data, loaded, choices);
+    if (!latest) return;
+    const applied = applyPlan(data, latest, choices);
     if (applied.data === data) return;
-    const next = leftAfterAdding(draft, now, choices, data);
-    if (!store.change(sayApplied(applied), applied.data, { toast: sayAdded(applied, now, choices), draft: next })) return;
+    const next = leftAfterAdding(draft, latest, choices, data);
+    if (!store.change(sayApplied(applied), applied.data, { toast: sayAdded(applied, latest, choices), draft: next })) return;
     setSide('page');
     onDone(applied);
   };
@@ -90,11 +105,11 @@ export function Write({ store, data, draft, locked, startAt, onDone, onClose }: 
 
   const clear = () => changePage(store, 'clear', null, 'Page cleared.');
 
-  const tidy = () => {
+  const tidy = useSteady(() => {
     const done = tidyPage(text, data, loaded, choices);
     if (!done) store.toast('The page stays as it is. Written anew, it would be read differently.');
     else if (done.text !== text) changePage(store, 'tidy', { ...draft, text: done.text, choices: done.choices }, 'Page tidied.');
-  };
+  });
 
   const onPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const el = e.currentTarget;
@@ -119,7 +134,12 @@ export function Write({ store, data, draft, locked, startAt, onDone, onClose }: 
     }
   };
 
-  const lookAt = (next: 'page' | 'read') => {
+  const close = () => {
+    sides.delete(store);
+    onClose();
+  };
+
+  const lookAt = (next: Side) => {
     if (next === 'read') page.current?.blur();
     setSide(next);
   };
@@ -136,12 +156,16 @@ export function Write({ store, data, draft, locked, startAt, onDone, onClose }: 
     el.scrollTop = Math.max(0, topOf(el, at) - el.clientHeight / 4);
     setLine(from);
   };
-  const goTo = (from: number) => {
+  const goTo = useSteady((from: number) => {
     if (narrow && side === 'read') {
       setSide('page');
       requestAnimationFrame(() => show(from, true));
     } else show(from, true);
-  };
+  });
+  const goToItem = useSteady((key: string) => {
+    const item = plan?.items.find((i) => i.key === key);
+    if (item) goTo(item.source.lines[0]);
+  });
 
   useLayoutEffect(() => {
     if (!narrow) page.current?.focus({ preventScroll: true });
@@ -150,11 +174,11 @@ export function Write({ store, data, draft, locked, startAt, onDone, onClose }: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [narrow]);
 
-  const nextCheck = () => {
+  const nextCheck = useSteady(() => {
     const at = looking ? checks.findIndex((c) => c.item === looking.check.item && c.name === looking.check.name) : -1;
     const check = checks[(at + 1) % checks.length];
     if (check) setLooking({ check, turn: (looking?.turn ?? 0) + 1 });
-  };
+  });
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (!e.ctrlKey && !e.metaKey) return;
@@ -190,7 +214,7 @@ export function Write({ store, data, draft, locked, startAt, onDone, onClose }: 
       <div className="cp-write-foot">
         <span className="cp-spacer" />
         <button type="button" className="cp-btn cp-btn-primary" disabled={blank} onClick={() => lookAt('read')}>
-          {plan.items.length > 0 ? `Check ${plural(plan.items.length, 'lesson')}` : 'Check the page'}
+          {lessons > 0 ? `Check ${plural(lessons, 'lesson')}` : 'Check the page'}
         </button>
       </div>
     ) : (
@@ -246,7 +270,15 @@ export function Write({ store, data, draft, locked, startAt, onDone, onClose }: 
 
   const understood = (
     <div className="cp-write-read">
-      {!blank && <Understood data={data} plan={plan} choices={settled} checks={checks} looking={looking} line={line} onChoose={choose} onGoTo={goTo} onTidy={tidy} onCheck={nextCheck} />}
+      {!blank && (
+        <ErrorBoundary resetKey={calm.text}>
+          {plan ? (
+            <Understood data={data} plan={plan} choices={settled} checks={checks} looking={looking} line={calmLine} onChoose={choose} onGoTo={goTo} onGoToItem={goToItem} onTidy={tidy} onCheck={nextCheck} />
+          ) : (
+            <p className="cp-read-year">This page can’t be read as it is. What you wrote is kept, and nothing goes into the book.</p>
+          )}
+        </ErrorBoundary>
+      )}
       {blank && !narrow && <Examples onTry={type} />}
     </div>
   );
@@ -255,7 +287,7 @@ export function Write({ store, data, draft, locked, startAt, onDone, onClose }: 
     return (
       <section className="cp-write cp-write-narrow" aria-label="Write">
         <div className="cp-write-bar">
-          <button type="button" className="cp-icon-btn" onClick={onClose} aria-label="Close the page">
+          <button type="button" className="cp-icon-btn" onClick={close} aria-label="Close the page">
             <CloseIcon size={16} />
           </button>
           <span className="cp-write-title">{side === 'page' ? 'Write' : 'Check'}</span>
@@ -292,6 +324,47 @@ export function Write({ store, data, draft, locked, startAt, onDone, onClose }: 
       {foot}
     </section>
   );
+}
+
+/** Whatever stands on the page, writing goes on: a reading that fails is no reason to take the page away from him. */
+function planFor(text: string, data: CommonplaceYear, loaded: Loaded[], choices: Choices): Plan | null {
+  try {
+    return makePlan(text, data, loaded, choices);
+  } catch (error) {
+    console.error(error);
+    return null;
+  }
+}
+
+interface OnThePage {
+  text: string;
+  choices: Choices;
+}
+
+/** About twenty lessons. Reading more than that with every letter would hold the typing up on a phone. */
+const LONG_PAGE = 6000;
+
+/** What he wrote once it has come to rest: a moment later, and on a long page when he pauses. What is pasted isn't waited for. */
+function useCalm(now: OnThePage): OnThePage {
+  const soon = useDeferredValue(now);
+  const [rested, setRested] = useState(now);
+  const waits = now.text.length > LONG_PAGE && now.text !== rested.text && Math.abs(now.text.length - rested.text.length) < 100;
+  if (!waits && rested !== soon) setRested(soon);
+  useEffect(() => {
+    if (!waits) return;
+    const pause = setTimeout(() => startTransition(() => setRested(now)), 250);
+    return () => clearTimeout(pause);
+  }, [now, waits]);
+  return waits ? rested : soon;
+}
+
+/** A function that stays the same one, and does what the latest render says. */
+function useSteady<A extends unknown[]>(does: (...args: A) => void): (...args: A) => void {
+  const latest = useRef(does);
+  useLayoutEffect(() => {
+    latest.current = does;
+  });
+  return useCallback((...args: A) => latest.current(...args), []);
 }
 
 /** Cells copied from our own Table say what their columns are. */
