@@ -67,6 +67,10 @@ export const isOnlyName = (text: string): boolean => {
   return r.count > 0 && !r.rest;
 };
 
+/** A line that could be somebody and nothing else: capitals show it, in Arabic what it is not. */
+export const looksLikeName = (name: string, isKnown?: Knows): boolean =>
+  !!name && (!!isKnown?.(name) || (isOnlyName(name) && words(name).length <= 5 && !isOfTheCalendar(name)) || maySignArabic(name));
+
 /** "To Kill a Mockingbird": its long words are capitalised, so the first one says nothing. */
 const isTitleCase = (text: string) => {
   const list = words(text);
@@ -190,9 +194,10 @@ export function readCredit(raw: string, isKnown?: Knows, isWork?: Knows): Credit
   const whole = (name: string): Credit => ({ who: name ? [name] : [], from: [], dropped: [], unsure: [] });
   const quoted = /^"((?:[^"]|"")+)"$/.exec(unmark(raw).trim());
   if (quoted) return whole(quoted[1].replace(/""/g, '"').trim());
-  let s = unlink(raw).trim();
+  // "(Kahlil Gibran, The Prophet)" on a line of its own
+  let s = unlink(raw).trim().replace(/^[([]\s*([^()[\]]+?)\s*[)\]]$/, '$1');
   if (isKnown?.(unmark(s))) return whole(unmark(s));
-  s = s.replace(/^(?:said\s+)?by\s+(?=[*_]*\p{Lu})/iu, '');
+  s = s.replace(/^(?:said\s+)?by\s+(?=[*_]*\p{Lu})|^(?:بقلم|تأليف)\s*[:：]?\s+(?=[*_]*\p{L})/iu, '');
 
   const plain = unmark(s).trim();
   const titled = /^\(?from ["“]?(.+?)["”]? by (.+?)\)?$/i.exec(plain) ?? /^(\p{Lu}[^,]*?) by (\p{Lu}.*)$/u.exec(plain);
@@ -232,12 +237,13 @@ export function readCredit(raw: string, isKnown?: Knows, isWork?: Knows): Credit
   dropped.push(...work.dropped);
   const { title } = work;
   if (!title) return { ...whole(name), dropped };
-  // "Kabir, Rumi" are two people, and "Walden, Thoreau" is the wrong way round.
-  if (isKnown?.(title) && !isWork?.(title)) {
-    return isWork?.(name) && !isKnown(name)
-      ? { ...whole(title), from: [{ title: name, author: title }], dropped }
-      : { ...whole(name), who: [name, title].filter(Boolean), dropped };
+  const known = !!isKnown?.(title) && !isWork?.(title);
+  // "Walden, Thoreau", "Letters from a Stoic, Seneca" and "The Stranger, Albert Camus" are the wrong way round.
+  if (!isKnown?.(name) && ((known && isWork?.(name)) || (isTitleLike(name) && (known || isAuthorLike(title))))) {
+    return { ...whole(title), from: [{ title: name, author: title }], dropped, unsure: isWork?.(name) ? [] : [name] };
   }
+  // "Kabir, Rumi" are two people.
+  if (known) return { ...whole(name), who: [name, title].filter(Boolean), dropped };
   return {
     who: name ? [name] : [],
     from: [{ title, ...(name ? { author: name } : {}), ...(work.year !== undefined ? { year: work.year } : {}) }],
@@ -245,6 +251,17 @@ export function readCredit(raw: string, isKnown?: Knows, isWork?: Knows): Credit
     unsure: work.sure ? [] : [title],
   };
 }
+
+/** Small words of a title. The "of" and "the" of "Alexander the Great" are in names as well. */
+const IN_TITLES = new Set('from to in on at for with and a an is are or by as into upon over'.split(' '));
+/** "The Stranger", "Letters from a Stoic", "الشحاذ على الباب": words that names don't have, among capitals. */
+const isTitleLike = (s: string): boolean => {
+  const list = words(s);
+  if (isArabic(s)) return list.length > 1 && !isArabicName(s) && !OF_NAMES_AR.test(s);
+  const capitals = list.every((w, i) => /^[^\p{L}]*\p{Lu}/u.test(w) || (i > 0 && (IN_TITLES.has(w) || PARTICLES.has(w))));
+  return capitals && list.length > 1 && !/^The (?:Dalai|Buddha)\b/.test(s) && (/^(?:The|An?|On|In|To|How|Why|What|When|Where)$/.test(list[0]) || list.some((w) => IN_TITLES.has(w)));
+};
+const isAuthorLike = (s: string): boolean => words(s).length > 1 && words(s).length < 5 && !isTitleLike(s) && (isArabic(s) ? maySignArabic(s) : isOnlyName(s));
 
 /** A name without the full stop of its line and without a year; "My rule for 2026" and "Andre 3000" stay whole. */
 function cleanName(raw: string, dropped: string[]): string {
@@ -376,6 +393,8 @@ export interface InlineOptions {
   isKnown?: Knows;
   /** Several lines of the list end with a dash and a few words: those are the names. */
   dashed?: boolean;
+  /** Several of them end with a name in brackets. */
+  bracketed?: boolean;
 }
 
 /** Words of the calendar have a capital letter too. */
@@ -406,6 +425,8 @@ export function inlineName(line: string, options: InlineOptions = {}): Inline | 
   // A dash and a name, with no other mark where the text ends.
   const open = /^(.*[^\s—–―-])(?:\s+(?:[—–―]+|--|-)\s+|[—―])(\S.*)$/.exec(line);
   if (open && isTail(open[1], open[2], options)) return { text: open[1], credit: open[2], guess: true };
+  const inBrackets = options.bracketed ? IN_BRACKETS.exec(line) : null;
+  if (inBrackets && looksLikeName(readCredit(inBrackets[2], options.isKnown).who[0] ?? '', options.isKnown)) return { text: inBrackets[1], credit: inBrackets[2], guess: true };
   // No mark at all: only "First Last" or "First Last, Work" behind a full stop.
   const plain = /^(.*[.!?…])\s+(\S.*)$/.exec(line);
   if (plain && !SENTENCE_END.test(plain[2])) {
@@ -415,6 +436,9 @@ export function inlineName(line: string, options: InlineOptions = {}): Inline | 
   return null;
 }
 
+/** "Festina lente (Augustus)" */
+export const IN_BRACKETS = /^(.*\S)\s*[([]([^()[\]]+)[)\]]$/;
+
 /** What stands between the closing mark and the end of the line. */
 function afterQuotation(tail: string, quotation: string, { isKnown }: InlineOptions): Omit<Inline, 'text'> | null {
   if (!tail) return null;
@@ -422,10 +446,14 @@ function afterQuotation(tail: string, quotation: string, { isKnown }: InlineOpti
   if (dashed) return behind(dashed[1], true, isKnown, true);
   const bracket = /^[([]([^()[\]]+)[)\]]$/.exec(tail);
   const bare = bracket?.[1] ?? tail.replace(/^[،,|]\s*/, '');
-  if (opensQuote(quotation) && words(quotation).length > 2 && isArabicSomebody(bare, isKnown)) return { credit: bare, guess: true };
+  if (opensQuote(quotation) && /^\p{L}/u.test(bare) && couldBeCredit(bare, isKnown)) {
+    const name = readCredit(bare, isKnown).who[0] ?? '';
+    if (!isKnown?.(name) && isArabicNameBeside(name, quotation)) return { credit: bare, guess: true };
+  }
   if (bracket) {
     const name = readCredit(bracket[1], isKnown).who[0] ?? '';
-    return couldBeCredit(bracket[1], isKnown) && (isOnlyName(name) || isKnown?.(name)) ? { credit: bracket[1] } : null;
+    if (!couldBeCredit(bracket[1], isKnown)) return null;
+    return isOnlyName(name) || isKnown?.(name) ? { credit: bracket[1] } : isSomebody(name) ? { credit: bracket[1], guess: true } : null;
   }
   const by = /^(?:by\s+|[,،|]\s*)(\S.*)$/i.exec(tail);
   if (by) {
@@ -433,13 +461,6 @@ function afterQuotation(tail: string, quotation: string, { isKnown }: InlineOpti
     return isOnlyName(name) || isKnown?.(name) ? { credit: by[1], ...(/^by/i.test(tail) ? {} : { guess: true }) } : null;
   }
   return behind(tail, false, isKnown);
-}
-
-const ARABIC_SAYS = /^(?:و|ف)?(?:قال|قالت|يقول|تقول|كتب|كتبت|هكذا|هذا|هذه|ذلك|تلك|كما|كلام|كلمة|كلمات|جملة|عبارة)(?=\s)/;
-/** "علي بن أبي طالب" right behind a quotation. Without a dash or a capital that is a guess; "قالت جدتي" and "كلام جميل" are none. */
-function isArabicSomebody(text: string, isKnown?: Knows): boolean {
-  const name = readCredit(text, isKnown).who[0] ?? '';
-  return isArabic(name) && /^\p{L}/u.test(text) && words(name).length > 1 && isArabicName(name) && !ARABIC_SAYS.test(name) && !isKnown?.(name) && couldBeCredit(text, isKnown);
 }
 
 /** The words behind the last dash of a line without a full stop: somebody, or the end of the sentence? */
@@ -452,9 +473,30 @@ function isTail(text: string, tail: string, { isKnown, dashed }: InlineOptions):
   return words(text).length >= 3 && (isOnlyName(name) || isVerse(name) || (!!dashed && (isHomely(name) || couldBeCredit(tail) && words(tail).length <= 4)));
 }
 
+/** Words that only names and titles have. */
+const OF_NAMES_AR = /(?:^|\s)(?:بن|ابن|بنت|أبو|أبي|أبا|عبد|آل|قداسة|البابا|الأنبا|أبونا|القديسة?|الإمام|الشيخ|(?:ال)?دكتور|الأستاذ|الملك|الأمير|السيد)(?=\s)/;
+
 /** Without capitals to show it: up to three words, or more with a word that only names and titles have, and none that makes a sentence. */
 export const isArabicName = (s: string) =>
-  words(s).length <= (/(?:^|\s)(?:بن|ابن|بنت|أبو|أبي|أبا|عبد|آل|قداسة|البابا|الأنبا|أبونا|القديسة?|الإمام|الشيخ|(?:ال)?دكتور|الأستاذ|الملك|الأمير|السيد)(?=\s)/.test(s) ? 7 : 3) && !/(?:^|\s)(?:و?هو|و?هي|في|من|على|إلى|عن|مع|لا|لم|لن|ما|كل|يا|كان|كانت|أن|إن|ثم|قد|بلا|حتى|والحمد)(?=\s|$)/.test(s);
+  words(s).length <= (OF_NAMES_AR.test(s) ? 7 : 3) && !/(?:^|\s)(?:و?هو|و?هي|في|من|على|إلى|عن|مع|لا|لم|لن|ما|كل|يا|كان|كانت|أن|إن|ثم|قد|بلا|حتى|والحمد)(?=\s|$)/.test(s);
+
+/** "قالت جدتي", "كلام جميل", "فعلا صحيح": the beginnings of a word on the quotation. */
+const SAYS_AR =
+  /^(?:و|ف)?(?:قال|قالت|يقول|تقول|كتب|كتبت|هكذا|هذا|هذه|ذلك|تلك|كما|كلام|كلمة|كلمات|جملة|عبارة|فعلا|فعلًا|حقا|حقًا|صحيح|رائع|أجمل|أفضل|أهم|أكثر|درس|نصيحة|حكمة|فكرة|تذكير|عنوان|ترجمة)(?=\s|$)/;
+
+export const isRemarkInArabic = (s: string) => SAYS_AR.test(s) || NO_BODY_AR.test(s) || REMARK_AR.test(s);
+
+/** One word or three that may be somebody, seen from what they are not. */
+export const maySignArabic = (name: string): boolean => isClearArabic(name) && isArabicName(name) && !isRemarkInArabic(name);
+
+/**
+ * "علي بن أبي طالب" right behind a quotation, or on the line below it. Without
+ * a dash or a capital it is a guess, and in "«لا» جملة كاملة" there is no name.
+ */
+export const isArabicNameBeside = (name: string, quotation: string): boolean => {
+  const [own, said] = [words(name).length, words(quotation).length];
+  return own > 1 && said > 2 && (own < said || OF_NAMES_AR.test(name)) && maySignArabic(name);
+};
 
 function behind(text: string, dashed: boolean, isKnown?: Knows, quotation = false): Omit<Inline, 'text'> | null {
   if (isArabic(text)) return behindArabic(text, dashed, isKnown);

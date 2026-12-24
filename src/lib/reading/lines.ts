@@ -2,7 +2,7 @@
 import { readDate } from './dates';
 import { brokenByPage } from './lesson';
 import { readMark } from './marks';
-import { inlineName, isOnlyName, nameInFront, nameLine, readCredit } from './names';
+import { inlineName, isArabicNameBeside, isOnlyName, looksLikeName, nameInFront, nameLine, readCredit } from './names';
 import { type Page } from './page';
 import { isEscaped, isQuotation, isTagLine, opensQuote, readLabel, SENTENCE_END, tagsBehind, unmark, type Label } from './text';
 import type { Line } from './types';
@@ -18,6 +18,8 @@ interface Seen {
   front: boolean;
   /** Neither a name nor a mark of any kind. */
   text: boolean;
+  /** A name that stands above its quotation. */
+  head?: boolean;
 }
 
 /** The lines of one lesson, and why they may be meant otherwise. */
@@ -65,9 +67,16 @@ export function see(page: Page, line: Line): Seen {
 function findNames(page: Page, seen: Seen[]) {
   const { isKnown } = page.options;
   seen.forEach((x, i) => {
-    if (!x.text || x.opens || x.inline || SENTENCE_END.test(x.s) || !isQuotation(unmark(seen[i - 1]?.s ?? ''))) return;
+    // "Kahlil Gibran:" belongs to the quotation below it, and so does "Kahlil Gibran" in a list that writes its names there.
+    const bare = unmark(x.s).replace(/\s*[:：]$/, '');
+    if (x.text && !x.opens && seen[i + 1]?.opens && (bare !== unmark(x.s) || page.habits.above) && looksLikeName(readCredit(bare, isKnown).who[0] ?? '', isKnown)) {
+      x.head = true;
+      return;
+    }
+    const above = unmark(seen[i - 1]?.s ?? '');
+    if (!x.text || x.opens || x.inline || SENTENCE_END.test(x.s) || !isQuotation(above)) return;
     const name = readCredit(unmark(x.s), isKnown).who[0] ?? '';
-    if ((isKnown?.(name) || isOnlyName(name)) && (!seen[i + 1]?.s || seen[i + 1].opens)) Object.assign(x, { name: true, text: false });
+    if ((isKnown?.(name) || isOnlyName(name) || isArabicNameBeside(name, above)) && (!seen[i + 1]?.s || seen[i + 1].opens)) Object.assign(x, { name: true, text: false });
   });
 }
 
@@ -107,7 +116,7 @@ function byPattern(seen: Seen[]): Part[] {
     if (!has.text) return false;
     if (x.label) return (labelsFirst || x.label.key === 'text') && again(x) && (textAhead(i) || x.label.key === 'text');
     if (!x.text) return false;
-    if (x.front) return true;
+    if (x.front || x.head) return true;
     const own = x.opens || x.inline || nameAhead(i);
     if (has.name) return own;
     if (has.labels.size === 0 || has.long || labelsFirst) return false;

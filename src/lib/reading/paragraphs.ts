@@ -4,8 +4,8 @@ import { readDate } from './dates';
 import { readsAsTitle } from './lesson';
 import { partsOf } from './lines';
 import { readMark } from './marks';
-import { isOnlyName, nameLine, readCredit } from './names';
-import { add, headingOf, kindOf, leave, look, standsAbove, text, withoutNumber, type Around, type Group, type GroupKind, type Page, type Said } from './page';
+import { isArabicNameBeside, isOnlyName, maySignArabic, nameLine, readCredit } from './names';
+import { add, headingOf, kindOf, leave, loneLines, look, standsAbove, text, withoutNumber, type Around, type Group, type GroupKind, type Page, type Said } from './page';
 import { isArabic, isEscaped, isOpenQuotation, opensQuote, readLabel, SENTENCE_END, tagsBehind, unmark, words } from './text';
 import type { Line, Split } from './types';
 
@@ -102,6 +102,7 @@ export function unitsOf(page: Page, groups: Group[]): Unit[] {
   const kinds = groups.map((g) => kindOf(page, g));
   const labels = whereLabelsStand(page, groups, kinds);
   const namesAbove = kinds.find((k) => k === 'name' || k === 'text') === 'name' && standsAbove(kinds, 'name') && kinds[kinds.length - 1] === 'text';
+  const signs = new Set([...signedInArabic(page, groups), ...namesBelow(page, groups)]);
   const units: Unit[] = [];
   let waiting: Line[] = [];
   groups.forEach((group, i) => {
@@ -124,6 +125,10 @@ export function unitsOf(page: Page, groups: Group[]): Unit[] {
       const texts = kinds.slice(i + 1, until < 0 ? undefined : until).filter((k) => k === 'text').length;
       if (texts === 1 && readsAsTitle(headingText(group[0].s))) waiting.push({ s: `Title: ${headingText(group[0].s)}`, n: group[0].n });
       else leave(page, ...group);
+    } else if (last && waiting.length === 0 && signs.has(group)) {
+      const name = unmark(group[0].s.trim());
+      last.lines.push({ s: `Who: ${name}`, n: group[0].n });
+      if (!page.options.isKnown?.(readCredit(name, page.options.isKnown).who[0] ?? '')) last.check ??= `Taken as the name: ${name}`;
     } else if (last && waiting.length === 0 && loneName(page, group, groups[i + 1], last)) below();
     else {
       const doubt = waiting.length > 0 && labels.unclear;
@@ -144,6 +149,29 @@ function loneName(page: Page, group: Group, next: Group | undefined, last: Unit)
   if (SENTENCE_END.test(line) || !(page.options.isKnown?.(name) || (isOnlyName(name) && words(name).length <= 5))) return false;
   const said = look(page, last.lines);
   return said.quotation && !said.name && (!next || opensQuote(unmark(next[0].s.trim())));
+}
+
+/** A text, a blank line, "Naguib Mahfouz", a blank line, and so on to the end of the page: names below texts that have no quotation marks. */
+function namesBelow(page: Page, groups: Group[]): Group[] {
+  const says = loneLines(page, groups);
+  if (groups.length < 4 || groups.length % 2 || !says.every((x, i) => (i % 2 ? !!x?.who : !x))) return [];
+  const names = groups.filter((_, i) => i % 2);
+  const longer = names.every((g, i) => words(text(groups[2 * i]).join(' ')).length > words(g[0].s).length);
+  // Two short Arabic lines may stand there by chance.
+  const known = says.some((x) => x?.who && page.options.isKnown?.(x.who[0]));
+  return longer && (known || names.length > 2 || !names.some((g) => isArabic(g[0].s))) ? names : [];
+}
+
+/** The same in Arabic, where nothing shows that a short line is a name, except that one stands below most of the quotations. */
+function signedInArabic(page: Page, groups: Group[]): Group[] {
+  const quotations = groups.map((g) => look(page, g)).map((said) => said.quotation && !said.name);
+  const signs = groups.flatMap((g, i) => {
+    const [line, next] = [unmark(g[0].s.trim()), groups[i + 1]];
+    if (g.length > 1 || !quotations[i - 1] || SENTENCE_END.test(line) || (next && !opensQuote(unmark(next[0].s.trim())))) return [];
+    const name = readCredit(line, page.options.isKnown).who[0] ?? '';
+    return maySignArabic(name) ? [{ g, sure: isArabicNameBeside(name, text(groups[i - 1]).join(' ')) }] : [];
+  });
+  return signs.some((x) => x.sure) && signs.length >= quotations.filter(Boolean).length * 0.6 ? signs.map((x) => x.g) : [];
 }
 
 /** "## On patience" or "**On patience**" above a text is its title, or says who, or when. */
