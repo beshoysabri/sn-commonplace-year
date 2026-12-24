@@ -262,6 +262,47 @@ describe('YearStore inside Standard Notes', () => {
       expect(parseMarkdown(sn.saves().at(-1)!.text).lessons.map((l) => l.number)).toEqual(numbers);
     });
 
+    describe('and it crosses a save from here', () => {
+      const patch = (number: string, change: Partial<Lesson>) => (y: CommonplaceYear) => ({ ...y, lessons: y.lessons.map((l) => (l.number === number ? { ...l, ...change, updatedAt: new Date().toISOString() } : l)) });
+      const there = (text: string, number: string, change: Partial<Lesson>) => old.serializeMarkdown(patch(number, change)(old.parseMarkdown(text)));
+      const saved = () => parseMarkdown(sn.saves().at(-1)!.text);
+
+      it('both are in the note a moment later, as Standard Notes has only the save', () => {
+        open();
+        const phone = there(NOTE, '23#1', { title: 'From the phone' });
+        store.change('Star', star('23#5'));
+        sn.openNote(phone);
+        vi.advanceTimersByTime(300);
+        expect(sn.saves()).toHaveLength(2);
+        expect(lesson(saved(), '23#1').title).toBe('From the phone');
+        expect(lesson(saved(), '23#5').important).toBe(true);
+      });
+
+      it('what the old copy lost by it is not taken for something it has deleted', () => {
+        open();
+        store.change('Star', star('23#5'));
+        const [first] = sn.saves();
+        const title = there(first.text, '23#1', { title: 'From the phone' });
+        store.change('Star', star('23#4'));
+        const second = sn.saves()[1];
+        sn.openNote(title);
+        // It got the second save meanwhile, which has no title, and writes something else on that.
+        sn.openNote(there(second.text, '23#1', { reflection: 'Also from the phone' }));
+        expect(lesson(store.getSnapshot().data, '23#1')).toMatchObject({ title: 'From the phone', reflection: 'Also from the phone' });
+        expect(store.getSnapshot().toast).toBeNull();
+      });
+
+      it('and the later of two titles from there stands', () => {
+        open();
+        store.change('Star', star('23#5'));
+        sn.openNote(there(sn.saves()[0].text, '23#1', { title: 'One' }));
+        vi.advanceTimersByTime(5000);
+        store.change('Edit', patch('23#1', { body: 'Typed here.' }));
+        sn.openNote(there(sn.saves().at(-1)!.text, '23#1', { title: 'Two' }));
+        expect(lesson(store.getSnapshot().data, '23#1')).toMatchObject({ title: 'Two', body: 'Typed here.' });
+      });
+    });
+
     it('unfinished text: cleared there is cleared here, typed on both sides is kept', () => {
       const withDraft = (text?: string) => (y: CommonplaceYear) => (text ? { ...y, draft: { text } } : { ...y, draft: undefined });
       open(serializeMarkdown(withDraft('Twelve quotes.')(createSampleYear(2023))));

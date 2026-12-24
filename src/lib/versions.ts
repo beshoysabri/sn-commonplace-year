@@ -57,6 +57,8 @@ export interface Version {
   year: CommonplaceYear;
   draft: Draft | null;
   signs: Signs;
+  /** Nobody signed it: version 0.1 wrote it, or a hand. The signs are those of the text it was made from. */
+  unsigned?: boolean;
 }
 
 /** The same for the same text only. */
@@ -79,8 +81,17 @@ export function withVersion(list: Version[], v: Version): Version[] {
   return [...kept, v];
 }
 
-/** The last version that a text with these signs was built on; null when it is older than all of them. */
+export const sameSign = (a: Sign | undefined, b: Sign | undefined): boolean => a?.by === b?.by && a?.at === b?.at;
+
+/**
+ * The last version that a text with these signs was built on; null when it is
+ * older than all of them. An unsigned version is in a text only when that one
+ * was made from the same: then the same old copy went on writing.
+ */
 export function baseOf(list: Version[], signs: Signs): Version | null {
-  for (let i = list.length - 1; i >= 0; i--) if (knows(signs, list[i].signs[0])) return list[i];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const [last] = list[i].signs;
+    if (list[i].unsigned ? sameSign(last, signs[0]) : knows(signs, last)) return list[i];
+  }
   return null;
 }
