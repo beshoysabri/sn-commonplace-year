@@ -42,20 +42,20 @@ interface Saved {
 export function readSaved(written: string[], first: number): Saved {
   const start = written.findIndex((s) => START.test(s));
   const whole = written[start].startsWith('@commonplace:');
-  const note = furtherIn(written.slice(start)).join('\n');
-  const year = parseMarkdown(whole ? note : `@commonplace: year\n---\n---\n---\n---\n${note}`);
-  const starts = written.flatMap((s, i) => (s.startsWith('@lesson:') ? [first + i] : []));
   // Of a whole year only what stands above it is no part of it; in a piece also people, books and themes between its lessons.
   let inLesson = false;
-  const left = written.flatMap((s, i) => {
+  const outside = written.map((s) => {
     if (START.test(s)) inLesson = true;
     else if (!whole && /^@[a-z]+:/i.test(s) && !FIELD.test(s)) inLesson = false;
-    return !inLesson && s.trim() && s.trim() !== '---' ? [{ s, n: first + i }] : [];
+    return !inLesson;
   });
+  const note = furtherIn(written.map((s, i) => (outside[i] ? '' : s)).slice(start)).join('\n');
+  const year = parseMarkdown(whole ? note : `@commonplace: year\n---\n---\n---\n---\n${note}`);
+  const starts = written.flatMap((s, i) => (s.startsWith('@lesson:') ? [first + i] : []));
   return {
     ...(whole ? { year: year.year } : {}),
     head: whole ? { year: year.year, ...(year.theme ? { theme: year.theme } : {}) } : {},
-    leftOut: left,
+    leftOut: written.flatMap((s, i) => (outside[i] && s.trim() && s.trim() !== '---' ? [{ s, n: first + i }] : [])),
     lessons: year.lessons.map((l, i) => ({
       ...lessonOf(year, l.id),
       lines: [starts[i] ?? first, (starts[i + 1] ?? first + written.length) - 1],
