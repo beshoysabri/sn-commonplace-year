@@ -2,7 +2,7 @@
 import { readDate } from './dates';
 import { brokenByPage } from './lesson';
 import { readMark } from './marks';
-import { inlineName, isOnlyName, nameInFront, nameLine, readCredit } from './names';
+import { inlineName, isArabicNameBeside, isOnlyName, looksLikeName, nameInFront, nameLine, readCredit } from './names';
 import { type Page } from './page';
 import { isEscaped, isQuotation, isTagLine, opensQuote, readLabel, SENTENCE_END, tagsBehind, unmark, type Label } from './text';
 import type { Line } from './types';
@@ -18,6 +18,12 @@ interface Seen {
   front: boolean;
   /** Neither a name nor a mark of any kind. */
   text: boolean;
+  /** Hashtags at its end. */
+  tagged: boolean;
+  /** A name that stands above its quotation. */
+  head?: boolean;
+  /** A name without a dash between two quotations, and the last one on the page has none: it may be of either. */
+  between?: boolean;
 }
 
 /** The lines of one lesson, and why they may be meant otherwise. */
@@ -33,7 +39,7 @@ export function partsOf(page: Page, lines: Line[], alone: boolean): { parts: Par
   findNames(page, seen);
   const list = seen.filter((x) => x.s);
   const broken = brokenByPage(list.filter((x) => !x.name).map((x) => x.s));
-  if (list.length > 1 && !broken && list.filter((x) => x.inline).length > 1) return { parts: byNames(seen), byLine: true };
+  if (list.length > 1 && !broken && [list.filter((x) => x.inline), list.filter((x) => x.tagged)].some((x) => x.length > 1)) return { parts: byNames(seen), byLine: true };
   if (alone && list.length > 1 && !broken && list.every((x) => x.text && SENTENCE_END.test(x.s) && !readMark(x.line.s))) {
     return { parts: list.map((x) => ({ lines: [x.line], check: BY_LINE })), byLine: true };
   }
@@ -44,11 +50,12 @@ export function partsOf(page: Page, lines: Line[], alone: boolean): { parts: Par
 
 export function see(page: Page, line: Line): Seen {
   const s = line.s.replace(/^\s*(?:>\s?)+/, '').trim();
-  if (isEscaped(s)) return { line, s, label: null, name: false, inline: false, opens: false, front: false, text: true };
-  const { text: said } = tagsBehind(unmark(s));
+  if (isEscaped(s)) return { line, s, label: null, name: false, inline: false, opens: false, front: false, text: true, tagged: false };
+  const { text: said, tags } = tagsBehind(unmark(s));
   const { isKnown, year } = page.options;
-  const label = readLabel(s);
-  const name = !!nameLine(said, isKnown);
+  // A day alone is as good as "Date: …", and hashtags alone as "Themes: …".
+  const label = readLabel(s) ?? (readDate(s, year) ? { key: 'date' as const, value: s } : isTagLine(s) ? { key: 'themes' as const, value: s } : null);
+  const name = !label && !!nameLine(said, isKnown);
   return {
     line,
     s,
@@ -57,17 +64,27 @@ export function see(page: Page, line: Line): Seen {
     inline: !label && !name && !!inlineName(said, { isKnown, ...page.habits }),
     opens: opensQuote(said),
     front: !label && !!nameInFront(said, isKnown),
-    text: !!s && !label && !name && !isTagLine(s) && !readDate(s, year),
+    text: !!s && !label && !name,
+    tagged: !label && !name && tags.length > 0,
   };
 }
 
 /** "“Quote.” / Socrates / “Quote.” / Solon": a line of capitals between two quotations is a name. */
 function findNames(page: Page, seen: Seen[]) {
   const { isKnown } = page.options;
+  const end = seen[seen.length - 1];
+  const unsigned = !!end && end.opens && !end.inline;
   seen.forEach((x, i) => {
-    if (!x.text || x.opens || x.inline || SENTENCE_END.test(x.s) || !isQuotation(unmark(seen[i - 1]?.s ?? ''))) return;
+    // "Kahlil Gibran:" belongs to the quotation below it, and so does "Kahlil Gibran" in a list that writes its names there.
+    const bare = unmark(x.s).replace(/\s*[:：]$/, '');
+    if (x.text && !x.opens && seen[i + 1]?.opens && (bare !== unmark(x.s) || page.habits.above) && looksLikeName(readCredit(bare, isKnown).who[0] ?? '', isKnown)) {
+      x.head = true;
+      return;
+    }
+    const above = unmark(seen[i - 1]?.s ?? '');
+    if (!x.text || x.opens || x.inline || SENTENCE_END.test(x.s) || !isQuotation(above)) return;
     const name = readCredit(unmark(x.s), isKnown).who[0] ?? '';
-    if ((isKnown?.(name) || isOnlyName(name)) && (!seen[i + 1]?.s || seen[i + 1].opens)) Object.assign(x, { name: true, text: false });
+    if ((isKnown?.(name) || isOnlyName(name) || isArabicNameBeside(name, above)) && (!seen[i + 1]?.s || seen[i + 1].opens)) Object.assign(x, { name: true, text: false, between: !!seen[i + 1]?.s && unsigned });
   });
 }
 
@@ -75,14 +92,20 @@ function findNames(page: Page, seen: Seen[]) {
 function byNames(seen: Seen[]): Part[] {
   const parts: Part[] = [];
   let open = false;
-  for (const x of seen) {
-    if (!x.s) continue;
+  const list = seen.filter((x) => x.s);
+  // A day or a label on top, and none at the end: they stand above their texts.
+  const isAside = (x: Seen) => !x.text && !x.name;
+  const above = isAside(list[0]) && !isAside(list[list.length - 1]);
+  let waiting = false;
+  for (const x of list) {
     const before = parts[parts.length - 1];
-    if (before && (!x.text || (open && !x.opens))) before.lines.push(x.line);
+    const starts = above && isAside(x) && !waiting;
+    if (before && !starts && (!x.text || waiting || (open && !x.opens))) before.lines.push(x.line);
     else parts.push({ lines: [x.line], check: BY_LINE });
+    waiting = above && isAside(x);
     // One without a name may just as well be his word on the one above.
     if (x.name || x.inline || x.front) delete parts[parts.length - 1].check;
-    open = x.text && !x.inline && !SENTENCE_END.test(x.s);
+    open = x.text && !x.inline && !x.tagged && !SENTENCE_END.test(x.s);
   }
   return parts;
 }
@@ -102,15 +125,21 @@ function byPattern(seen: Seen[]): Part[] {
     return false;
   };
   const textAhead = (i: number) => seen.slice(i + 1).some((x) => x.text || x.label?.key === 'text');
+  /** "“Quote.” / Note: … / “Quote.” / Note: …": between two notes stands another text, not more of the first one. */
+  const nextNote = (i: number) => {
+    const next = seen.findIndex((x, k) => k > i && !!x.label && has.labels.has(x.label.key));
+    return next > 0 && !!seen[i - 1].label && (seen[i].opens || next === i + 1);
+  };
   const again = (x: Seen) => !!x.label && has.labels.has(x.label.key);
   const starts = (x: Seen, i: number): boolean => {
     if (!has.text) return false;
     if (x.label) return (labelsFirst || x.label.key === 'text') && again(x) && (textAhead(i) || x.label.key === 'text');
     if (!x.text) return false;
-    if (x.front) return true;
+    if (x.front || x.head) return true;
     const own = x.opens || x.inline || nameAhead(i);
     if (has.name) return own;
-    if (has.labels.size === 0 || has.long || labelsFirst) return false;
+    if (has.long) return nextNote(i);
+    if (has.labels.size === 0 || labelsFirst) return false;
     return own || seen.slice(i + 1).some(again);
   };
   seen.forEach((x, i) => {
@@ -130,6 +159,7 @@ function byPattern(seen: Seen[]): Part[] {
     if (x.name || x.inline || x.front) {
       has.name = true;
       named.add(part);
+      if (x.between) part.check ??= 'Its name stands between two texts';
     }
     if (x.text) has.text = true;
   });

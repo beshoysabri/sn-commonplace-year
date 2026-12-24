@@ -141,3 +141,118 @@ describe('behind a hyphen in Arabic, as in English', () => {
     expect([l.body, l.who?.length ? l.who : undefined, l.from?.map((w) => w.title), l.checks]).toEqual(['“A quotation from a book.”', who, [title], []]);
   });
 });
+
+describe('where a list puts its names', () => {
+  const year = { ...createEmptyYear(2026), sources: [createNewSource('Kahlil Gibran')] };
+  const [one, two, three] = ['“You can tell whether a man is clever by his answers.”', '“You talk when you cease to be at peace with your thoughts.”', '“Nations are but their morals.”'];
+  const read = (text: string) => readLessons(text, knownIn(year)).lessons.map((l) => [l.body, l.who?.join('; ')]);
+  const all = [[one, 'Naguib Mahfouz'], [two, 'Kahlil Gibran'], [three, 'Ahmed Shawqi']];
+
+  it.each([
+    ['above, in paragraphs of their own', `Naguib Mahfouz\n\n${one}\n\nKahlil Gibran\n\n${two}\n\nAhmed Shawqi\n\n${three}`],
+    ['right above', `Naguib Mahfouz\n${one}\nKahlil Gibran\n${two}\nAhmed Shawqi\n${three}`],
+    ['right above, with a colon', `Naguib Mahfouz:\n${one}\nKahlil Gibran:\n${two}\nAhmed Shawqi:\n${three}`],
+    ['above, pair by pair', `Naguib Mahfouz\n${one}\n\nKahlil Gibran\n${two}\n\nAhmed Shawqi\n${three}`],
+    ['above, in a numbered list', `1. Naguib Mahfouz\n${one}\n2. Kahlil Gibran\n${two}\n3. Ahmed Shawqi\n${three}`],
+    ['below, in paragraphs of their own', `${one}\n\nNaguib Mahfouz\n\n${two}\n\nKahlil Gibran\n\n${three}\n\nAhmed Shawqi`],
+    ['right below', `${one}\nNaguib Mahfouz\n${two}\nKahlil Gibran\n${three}\nAhmed Shawqi`],
+    ['below, in a numbered list', `1. ${one}\nNaguib Mahfouz\n2. ${two}\nKahlil Gibran\n3. ${three}\nAhmed Shawqi`],
+  ])('%s: each goes with its own quotation', (_, text) => {
+    expect(read(text)).toEqual(all);
+  });
+
+  it('without quotation marks too, when a name is known or the list does it to its end', () => {
+    const [a, b, c] = [one, two, three].map((s) => s.slice(1, -1));
+    const want = [[a, 'Naguib Mahfouz'], [b, 'Kahlil Gibran'], [c, 'Ahmed Shawqi']];
+    expect(read(`Naguib Mahfouz\n\n${a}\n\nKahlil Gibran\n\n${b}\n\nAhmed Shawqi\n\n${c}`)).toEqual(want);
+    expect(read(`${a}\n\nNaguib Mahfouz\n\n${b}\n\nKahlil Gibran\n\n${c}\n\nAhmed Shawqi`)).toEqual(want);
+    expect(read(`1. ${a}\nNaguib Mahfouz\n2. ${b}\nKahlil Gibran\n3. ${c}\nAhmed Shawqi`)).toEqual(want);
+    expect(read(`• ${a} (Naguib Mahfouz)\n• ${b} (Kahlil Gibran)\n• ${c} (Ahmed Shawqi)`)).toEqual(want);
+  });
+
+  it('who was guessed is said, and who is known is not', () => {
+    const { lessons } = readLessons(`Naguib Mahfouz\n\n${one}\n\nKahlil Gibran\n\n${two}`, knownIn(year));
+    expect(lessons.map((l) => l.checks)).toEqual([['Taken as the name: Naguib Mahfouz'], []]);
+  });
+
+  it('a colon points down, whatever stands above', () => {
+    expect(read(`${one}\n\nKahlil Gibran:\n\n${two}`)).toEqual([[one, undefined], [two, 'Kahlil Gibran']]);
+    expect(read(`${one}\nKahlil Gibran:\n${two}`)).toEqual([[one, undefined], [two, 'Kahlil Gibran']]);
+  });
+
+  it('a name that could be of the one above or below says so; behind a dash it is of the one above', () => {
+    const checks = (text: string) => readLessons(text, knownIn(year)).lessons.map((l) => [l.who?.join('; '), ...l.checks]);
+    expect(checks(`${one}\n\nKahlil Gibran\n\n${two}`)).toEqual([['Kahlil Gibran', 'Its name stands between two texts'], [undefined]]);
+    expect(checks(`${one}\nKahlil Gibran\n${two}`)).toEqual([['Kahlil Gibran', 'Its name stands between two texts'], [undefined]]);
+    expect(checks(`${one}\n\n— Kahlil Gibran\n\n${two}`)).toEqual([['Kahlil Gibran'], [undefined]]);
+  });
+
+  it('an item without a name keeps none; a paragraph without one asks', () => {
+    expect(read(`1. Naguib Mahfouz\n${one}\n2. ${two}\n3. Ahmed Shawqi\n${three}`)).toEqual([[one, 'Naguib Mahfouz'], [two, undefined], [three, 'Ahmed Shawqi']]);
+    expect(readLessons(`Kahlil Gibran\n${one}\n\n${two}\n\nAhmed Shawqi\n${three}`, knownIn(year)).lessons.map((l) => [l.who?.join('; '), l.checks[0]])).toEqual([
+      ['Kahlil Gibran', undefined],
+      ['Kahlil Gibran', 'Its heading stands further up: Kahlil Gibran'],
+      ['Ahmed Shawqi', 'Taken as the name: Ahmed Shawqi'],
+    ]);
+  });
+
+  it('a heading of Markdown ends the text above it without a blank line', () => {
+    expect(read(`${one}\n## Kahlil Gibran\n${two}`)).toEqual([[one, undefined], [two, 'Kahlil Gibran']]);
+  });
+
+  it('labels, days and hashtags stay with their lesson', () => {
+    expect(readLessons(`Naguib Mahfouz\n${one}\nThemes: wit\n\nKahlil Gibran\n${two}\n#peace`, knownIn(year)).lessons).toMatchObject([
+      { body: one, who: ['Naguib Mahfouz'], themes: ['wit'] },
+      { body: two, who: ['Kahlil Gibran'], themes: ['peace'] },
+    ]);
+  });
+
+  it('single words above are themes, and short thoughts of his stay lessons', () => {
+    expect(readLessons(`Patience\n\n${one}\n\nCourage\n\n${two}`, { year: 2026 }).lessons).toMatchObject([
+      { body: one, themes: ['Patience'], checks: ['Taken as a theme: Patience'] },
+      { body: two, themes: ['Courage'], checks: ['Taken as a theme: Courage'] },
+    ]);
+    const his = ['Coffee first', 'Reply before lunch and forget it.', 'Slow down', 'Bring an umbrella for someone else.'];
+    expect(readLessons(his.join('\n\n'), { year: 2026 }).lessons.map((l) => l.body)).toEqual(his);
+    expect(readLessons('- Reply before lunch (and forget it)\n- Bring an umbrella for someone else (always)', { year: 2026 }).lessons.map((l) => l.who)).toEqual([undefined, undefined]);
+  });
+});
+
+describe('a title before its author, and a name behind the number', () => {
+  const year = { ...createEmptyYear(2026), sources: ['Seneca', 'Marcus Aurelius'].map((n) => createNewSource(n)) };
+
+  it.each([
+    ['Letters from a Stoic, Seneca', 'Seneca', 'Letters from a Stoic'],
+    ['The Stranger, Albert Camus', 'Albert Camus', 'The Stranger'],
+    ['War and Peace, Leo Tolstoy', 'Leo Tolstoy', 'War and Peace'],
+    ['الشحاذ على الباب، نجيب محفوظ', 'نجيب محفوظ', 'الشحاذ على الباب'],
+  ])('%s: turned round, and said', (credit, who, title) => {
+    expect(said(credit, knownIn(year))).toEqual({ who: [who], from: [title], checks: [`Taken as the book: ${title}`] });
+  });
+
+  it.each([
+    ['The Dalai Lama, Freedom in Exile', 'The Dalai Lama', 'Freedom in Exile'],
+    ['Marcus Aurelius, The Inner Citadel', 'Marcus Aurelius', 'The Inner Citadel'],
+    ['Augustine of Hippo, City of God', 'Augustine of Hippo', 'City of God'],
+    ['علي بن أبي طالب، نهج البلاغة', 'علي بن أبي طالب', 'نهج البلاغة'],
+  ])('%s: the usual order', (credit, who, title) => {
+    expect(said(credit, knownIn(year))).toMatchObject({ who: [who], from: [title] });
+  });
+
+  it('“26#40 — Marcus Aurelius” above a text says who; any other words there are the title', () => {
+    const first = (head: string, below = '') => readLessons(`26#40 ${head}\nOur life is what our thoughts make it.${below}`, knownIn(year)).lessons[0];
+    expect(first('— Marcus Aurelius')).toMatchObject({ who: ['Marcus Aurelius'], body: 'Our life is what our thoughts make it.' });
+    expect(first('— Marcus Aurelius').title).toBeUndefined();
+    expect(first('— On waiting')).toMatchObject({ title: 'On waiting', checks: [] });
+    expect(first('— Naguib Mahfouz')).toMatchObject({ title: 'Naguib Mahfouz', checks: ['May be the name: Naguib Mahfouz'] });
+    expect(first('— On waiting', '\n— Seneca')).toMatchObject({ title: 'On waiting', who: ['Seneca'] });
+    expect(readLessons('26#40 — Our life is what our thoughts make it.\n— Seneca', knownIn(year)).lessons).toMatchObject([{ body: 'Our life is what our thoughts make it.', who: ['Seneca'] }]);
+    expect(readLessons('26#40 — Marcus Aurelius', knownIn(year)).lessons).toMatchObject([{ body: '', who: ['Marcus Aurelius'] }]);
+  });
+
+  it('“by” on a line of its own is as good as a dash', () => {
+    expect(readLessons('Our life is what our thoughts make it.\nby Naguib Mahfouz, The Beggar', { year: 2026 }).lessons).toMatchObject([{ body: 'Our life is what our thoughts make it.', who: ['Naguib Mahfouz'], from: [{ title: 'The Beggar' }] }]);
+    expect(readLessons('حياتنا هي ما تصنعه أفكارنا.\nبقلم نجيب محفوظ', { year: 2026 }).lessons).toMatchObject([{ body: 'حياتنا هي ما تصنعه أفكارنا.', who: ['نجيب محفوظ'] }]);
+    expect(readLessons('I found the best café\nby accident', { year: 2026 }).lessons).toMatchObject([{ body: 'I found the best café\nby accident' }]);
+  });
+});

@@ -7,11 +7,12 @@ import { listAt, type List } from './lists';
 import { groupsOf, headingOf, isEmpty, kindOf, leave, look, standsAbove, type Around, type Group, type Page } from './page';
 import { paragraphs } from './paragraphs';
 import { isEscaped, opensQuote, readLabel, SENTENCE_END, unmark } from './text';
+import { namesInTurn } from './turns';
 import type { Line } from './types';
 
 /** Paragraphs and lists, one after the other. */
 export function soft(page: Page, lines: Line[], around: Around) {
-  let groups = groupsOf(lines);
+  let groups = groupsOf(namesInTurn(page, lines)).flatMap(atHeadings);
   if (groups.length === 0) return;
   // "I will add the others later", between the head of a list and its numbers.
   const aside = groups.length === 1 && !look(page, groups[0]).name && !listAt(page, groups, 0);
@@ -66,7 +67,7 @@ export function soft(page: Page, lines: Line[], around: Around) {
     // "January 2026" right above a quotation is a heading too.
     const month = kind === 'month' || (rest.length > 0 && isMonth(first.s) && opensQuote(unmark(rest[0].s.trim())));
     const heading = (kind === 'date' && daysAbove) || month || /^\s*#{1,6}\s/.test(first.s) ? headingOf(page, first) : null;
-    if (heading && (kind === 'date' || month || /^\s*#/.test(first.s))) {
+    if (heading) {
       flush(false);
       section = kind === 'date' || month ? heading.above : heading.above.map((a) => unsureName(page, a, rest[0] ?? groups[i + 1]?.[0]));
       if (section[0]?.gives.date) days.push(0);
@@ -81,6 +82,12 @@ export function soft(page: Page, lines: Line[], around: Around) {
   }
   flush(false);
   page.tops.push(...context.filter((a) => !around.context?.includes(a)));
+}
+
+/** A Markdown heading begins something new, with or without a blank line above it. */
+function atHeadings(group: Group): Group[] {
+  const starts = group.flatMap((l, i) => (i > 0 && /^\s*#{1,6}\s+\S/.test(l.s) ? [i] : []));
+  return [0, ...starts].map((at, k) => group.slice(at, starts[k]));
 }
 
 /** "## Late Bloomers" above a paragraph looks like a name as well; above a quotation it is one. */

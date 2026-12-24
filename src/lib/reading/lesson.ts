@@ -9,7 +9,7 @@ import type { ISODate } from '../../types/commonplace';
 import { splitSynthesis } from '../fragments';
 import { isMonth, readDate } from './dates';
 import { readMark } from './marks';
-import { inlineName, isArabicName, isClearArabic, isHomely, isOfTheCalendar, isOnlyName, isSomebody, nameInFront, nameLine, readCredit, readWho, type Inline } from './names';
+import { inlineName, isArabicName, isArabicNameBeside, isClearArabic, isHomely, isOfTheCalendar, isOnlyName, isRemarkInArabic, isSomebody, looksLikeName, maySignArabic, nameInFront, nameLine, readCredit, readWho, type Inline } from './names';
 import {
   isArabic,
   isBookSource,
@@ -67,14 +67,17 @@ export interface Block {
   /** Why the division itself is a guess. */
   check?: string;
   context?: Above[];
-  /** In this list names stand behind a dash at the end, or alone on the last line. */
+  /** In this list names stand behind a dash or in brackets at the end, or alone on the last line or the first. */
   habits?: Habits;
   split?: Split;
 }
 
 export interface Habits {
   dashed?: boolean;
+  bracketed?: boolean;
   below?: boolean;
+  /** The other way round: a name, and right below it the quotation. */
+  above?: boolean;
   /** Below the name of most of its lessons stands a thought of his. */
   thoughts?: boolean;
 }
@@ -89,7 +92,7 @@ export function readBlock(block: Block, options: ReadOptions): ReadLesson | null
     body: '',
     emptied: [],
     guessed: [],
-    checks: block.check ? [block.check] : [],
+    checks: [...(block.check ? [block.check] : []), ...block.lines.flatMap((l) => l.check ?? [])],
     lines: [0, 0],
   };
   let head = block.head?.s.trim() ?? '';
@@ -314,6 +317,8 @@ interface Piece {
   label: Label | null;
   /** What stands behind the dash, on a line that is only a name. */
   name: string | null;
+  /** Behind a bullet under a bullet, in Arabic: nothing but its place shows the name. */
+  unsure?: boolean;
   tags: string[];
   /** The line as he wrote it, for when its name turns out to be text. */
   written: string;
@@ -321,7 +326,7 @@ interface Piece {
 
 /** Whether a line behind a number is the lesson's title, and not already its text. */
 export function readsAsTitle(title: string, own = false, isKnown?: ReadOptions['isKnown']): boolean {
-  if (!title || SENTENCE_END.test(title) || opensQuote(title)) return false;
+  if (!title || SENTENCE_END.test(title) || opensQuote(title) || /^[—―]/.test(title)) return false;
   const name = inlineName(title, { isKnown });
   if (name && (!name.guess || isKnown?.(readCredit(name.credit, isKnown).who[0] ?? ''))) return false;
   return own || (!name && !/[;:,]$/.test(title) && words(title).length <= 10);
@@ -338,6 +343,15 @@ function readTolerant(out: ReadLesson, block: Block, head: string, options: Read
     // "[!quote] Seneca" says who, "[!quote] On patience" what it is about.
     if (options.isKnown?.(callout) && !pieces.some((p) => p.name)) out.who = [callout];
     else out.title = callout;
+  }
+  const dashed = /^[—―]+\s*(\S.*)$/.exec(head)?.[1];
+  if (dashed && (pieces.some(isText) || !nameLine(unmark(head), options.isKnown))) {
+    // "26#40 — Marcus Aurelius" above a text says who said it; "26#40 — On waiting" is its title.
+    const name = readCredit(dashed, options.isKnown).who[0] ?? '';
+    const free = !pieces.some((p) => p.name || p.label?.key === 'who');
+    if (free && options.isKnown?.(name)) pieces = [look({ s: `Who: ${dashed}`, n: block.head!.n }, block, options), ...pieces];
+    else if (free && words(name).length > 1 && looksLikeName(name)) out.checks.push(`May be the name: ${dashed}`);
+    head = free && options.isKnown?.(name) ? '' : dashed;
   }
   if (head) {
     const title = unmark(head);
@@ -416,7 +430,7 @@ function lookAt(block: Block, below: boolean, options: ReadOptions): { pieces: P
     pieces.push({
       ...piece,
       ...(listed.has(line) ? { name: null, tags: [] } : {}),
-      ...(piece.name ? { written } : {}),
+      ...(piece.name ? { written, unsure: !!block.bulleted && mark?.kind === 'bullet' && !/^[—―–~]/.test(mark.text) && isUnsure(piece.name, pieces, options) } : {}),
       item: !!mark && s !== quoted,
       indented: /^\s/.test(line.s),
       quoted: some && inQuotation(line.s),
@@ -463,6 +477,9 @@ export function listedItems(block: Pick<Block, 'head' | 'lines'>, options: ReadO
   return listed;
 }
 
+/** In Arabic nothing but its place under a text shows a name; a quotation above it says more. */
+const isUnsure = (name: string, pieces: Piece[], { isKnown }: ReadOptions) => isArabic(name) && !isKnown?.(name) && !isQuotation([...pieces].reverse().find((p) => p.s)?.s ?? '');
+
 /** A line without its bullet; "- Name" under a text stays a line with a name. */
 function unbulleted(line: string, text: string, above: boolean, pieces: Piece[], block: Block, options: ReadOptions): string {
   if (nameLine(text, options.isKnown) && /^[—―–~]/.test(text)) return text;
@@ -473,7 +490,7 @@ function unbulleted(line: string, text: string, above: boolean, pieces: Piece[],
     const last = [...pieces].reverse().find((p) => p.s);
     const quote = !!last && isQuotation(last.s);
     const finished = quote || (!!last && !block.bulleted && SENTENCE_END.test(last.s));
-    const somebody = isOnlyName(name) ? !SENTENCE_END.test(credit) : isArabic(name) ? quote && isClearArabic(name) : name ? finished && isSomebody(credit) : from.length > 0;
+    const somebody = isOnlyName(name) ? !SENTENCE_END.test(credit) : isArabic(name) ? (quote && isClearArabic(name)) || (block.bulleted && isArabicNameBeside(name, last?.s ?? '')) : name ? finished && isSomebody(credit) : from.length > 0;
     if (options.isKnown?.(name) || somebody) return `— ${text}`;
   }
   return block.bulleted || readLabel(line) ? text : line;
@@ -692,6 +709,7 @@ function readQuotes(out: ReadLesson, pieces: Piece[], block: Block, options: Rea
     const line = unmark(p.s);
     if (p.name && quote.text.some(Boolean) && !quote.credit && !isDialogue(pieces, i)) {
       quote.credit = p.name;
+      if (p.unsure) guess(`Taken as the name: ${p.name}`, 'who', 'body');
       return;
     }
     const inline = inlineOf(p);
@@ -708,8 +726,10 @@ function readQuotes(out: ReadLesson, pieces: Piece[], block: Block, options: Rea
       return;
     }
     const alone = nameAlone(quote, pieces, i, block, options);
-    if (alone === 'above') quote.above = line.replace(/\s*[:：]$/, '');
-    else if (alone === 'below') {
+    if (alone === 'above') {
+      quote.above = line.replace(/\s*[:：]$/, '');
+      if ((isArabic(line) || quote.above === line) && !isKnown?.(quote.above)) guess(`Taken as the name: ${quote.above}`, 'who', 'body');
+    } else if (alone === 'below') {
       quote.credit = line;
       if (!isKnown?.(line)) guess(`Taken as the name: ${line}`, 'who', 'body');
     } else {
@@ -776,8 +796,9 @@ function nameAlone(quote: Quote, pieces: Piece[], at: number, block: Block, { is
     if (!after?.s || !opensQuote(after.s) || quote.above) return null;
     const colon = /[:：]$/.test(line);
     const name = readCredit(line.replace(/\s*[:：]$/, ''), isKnown).who[0] ?? '';
-    if (isKnown?.(name) || (colon && isOnlyName(name))) return 'above';
-    return isOnlyName(name) && !pieces.some((p) => p.name) ? 'perhaps' : null;
+    const looks = (isOnlyName(name) && !isOfTheCalendar(name)) || isArabicNameBeside(name, after.s);
+    if (isKnown?.(name) || (colon && looks) || (block.habits?.above && looksLikeName(name))) return 'above';
+    return looks && !pieces.some((p) => p.name) ? 'perhaps' : null;
   }
   if (SENTENCE_END.test(line) || (after?.s && !opensQuote(after.s) && !after.item)) return null;
   const name = readCredit(line, isKnown).who[0] ?? '';
@@ -788,9 +809,11 @@ function nameAlone(quote: Quote, pieces: Piece[], at: number, block: Block, { is
   const quotation = isQuotation(text);
   const lastLine = text.slice(text.lastIndexOf('\n') + 1);
   const arabic = isArabic(name) && isArabicName(name) && words(name).length < words(lastLine).length;
+  if (/^(?:by|بقلم|تأليف)[\s:：]/iu.test(line) && looksLikeName(name)) return 'below';
   if (!quotation && !SENTENCE_END.test(text)) return block.habits?.below && (isOnlyName(name) || arabic) ? 'below' : null;
+  if (quotation && pieces[at - 1].s && (isArabicNameBeside(name, text) || (block.habits?.below && maySignArabic(name)))) return 'below';
   if (isOnlyName(name) && words(name).length <= 5) return quotation || block.habits?.below ? 'below' : 'perhaps';
-  return quotation && words(line).length <= 4 && (isArabic(line) || isHomely(line)) ? 'perhaps' : null;
+  return quotation && words(line).length <= 4 && (isArabic(line) ? !isRemarkInArabic(line) : isHomely(line)) ? 'perhaps' : null;
 }
 
 /** Some of his words stand below a blank line, and nothing but their place says that they are his. */
