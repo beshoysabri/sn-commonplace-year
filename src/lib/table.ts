@@ -2,9 +2,8 @@
  * The year as cells: what stands in one, and what copying, pasting, filling
  * and clearing a block does to the lessons behind it.
  */
-import { lostWords, writeAside } from './asides';
 import { splitSynthesis } from './fragments';
-import { joinItems, writeDate, writeLesson, writeWho } from './lesson-text';
+import { joinItems, lostWords, writeAside, writeDate, writeLesson, writeWho } from './lesson-text';
 import { numberKey } from './numbering';
 import { ensureNamed, insertByNumber, tidyNames, updateLessons, withBody, withField, withSlots } from './ops';
 import { createNewLesson } from './data';

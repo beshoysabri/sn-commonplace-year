@@ -11,7 +11,7 @@ const LINE = '@choices: ';
 export function writeChoices(choices: PageChoices | undefined): string | null {
   if (!choices) return null;
   const { as, ticks, names, takeYear, keepNumbers, split } = choices;
-  const some = <T extends object>(x?: T) => (x && Object.keys(x).length > 0 ? x : undefined);
+  const some = <T extends object>(x: T | undefined) => (x && Object.keys(x).length > 0 ? x : undefined);
   const said = JSON.stringify({ as: some(as), ticks: some(ticks), names: some(names), takeYear, keepNumbers, split });
   return said === '{}' ? null : `${LINE}${said}`;
 }

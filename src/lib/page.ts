@@ -4,8 +4,7 @@
  * goes on writing.
  */
 import { readAlike, type Loaded } from './compare';
-import { lostWords, writeAside } from './asides';
-import { lessonToText, writeLesson, writeWho } from './lesson-text';
+import { lessonToText, lostWords, writeAside, writeLesson, writeWho } from './lesson-text';
 import { numberKey } from './numbering';
 import { isLeftOut, lessonsOnPage, makePlan, NO_CHOICES, numberIn, plural, sayApplied, writtenNumber, type Applied, type Choices, type OnPage, type Plan, type PlanItem } from './plan';
 import { readLessons, type ReadLesson } from './reading';
