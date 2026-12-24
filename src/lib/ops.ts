@@ -9,7 +9,7 @@ import { createNewReference, createNewSource, createNewTheme } from './data';
 import { splitSynthesis } from './fragments';
 import { mergeFields, sameContent } from './identity';
 import { compareNumbers, numberWriter } from './numbering';
-import { fingerprint, likeness, probablySameName, textKey, type Fingerprint } from './similar';
+import { fingerprint, likeness, probablySameName, textKey } from './similar';
 import type {
   CommonplaceYear,
   Lesson,
@@ -197,6 +197,8 @@ export function renumber(data: CommonplaceYear, order: UUID[], from = 1): Common
 // ---------------------------------------------------------------
 // A lesson's text and the names that go with its quotes
 // ---------------------------------------------------------------
+
+type Fingerprint = ReturnType<typeof fingerprint>;
 
 /** A quote of a lesson, and who said it. */
 interface Quote {

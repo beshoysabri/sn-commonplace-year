@@ -214,6 +214,30 @@ describe('insertByNumber', () => {
   });
 });
 
+const QUOTES = [
+  'The path is made by walking.', 'What you seek is seeking you.', 'Simplicity, simplicity, simplicity!', 'He who has a why can bear any how.',
+  'على قدر أهل العزم تأتي العزائم', 'The only way out is through.', 'Leave ten minutes earlier.', 'Our life is frittered away by detail.',
+];
+
+const shuffled = <T,>(xs: T[], r: Random): T[] => {
+  const pool = [...xs];
+  return xs.map(() => pool.splice(r.int(pool.length), 1)[0]);
+};
+
+/** What a hand does to a text of several quotes. */
+function detour(body: string, quotes: string[], r: Random): string {
+  const parts = body.split(' /\n');
+  const at = r.int(parts.length);
+  switch (r.int(6)) {
+    case 0: return '';
+    case 1: return parts.filter((_, i) => i !== at).join(' /\n');
+    case 2: return body.replace(' /\n', ' \n');
+    case 3: return parts.map((p, i) => (i === at ? `${p} And more` : p)).join(' /\n');
+    case 4: return [...parts, r.pick(quotes)].join(' /\n');
+    default: return parts.map((p, i) => (i === at ? p.slice(0, Math.floor(p.length / 2)) : p)).join(' /\n');
+  }
+}
+
 describe('withBody', () => {
   const y = createSampleYear();
   const l = lesson(y, '23#2');
@@ -329,27 +353,3 @@ describe('withBody', () => {
     });
   });
 });
-
-const QUOTES = [
-  'The path is made by walking.', 'What you seek is seeking you.', 'Simplicity, simplicity, simplicity!', 'He who has a why can bear any how.',
-  'على قدر أهل العزم تأتي العزائم', 'The only way out is through.', 'Leave ten minutes earlier.', 'Our life is frittered away by detail.',
-];
-
-const shuffled = <T,>(xs: T[], r: Random): T[] => {
-  const pool = [...xs];
-  return xs.map(() => pool.splice(r.int(pool.length), 1)[0]);
-};
-
-/** What a hand does to a text of several quotes. */
-function detour(body: string, quotes: string[], r: Random): string {
-  const parts = body.split(' /\n');
-  const at = r.int(parts.length);
-  switch (r.int(6)) {
-    case 0: return '';
-    case 1: return parts.filter((_, i) => i !== at).join(' /\n');
-    case 2: return body.replace(' /\n', ' \n');
-    case 3: return parts.map((p, i) => (i === at ? `${p} And more` : p)).join(' /\n');
-    case 4: return [...parts, r.pick(quotes)].join(' /\n');
-    default: return parts.map((p, i) => (i === at ? p.slice(0, Math.floor(p.length / 2)) : p)).join(' /\n');
-  }
-}
