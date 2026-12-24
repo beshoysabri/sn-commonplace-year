@@ -14,6 +14,40 @@ export function useEvent<A extends unknown[], R>(fn: (...args: A) => R): (...arg
   return useCallback((...args: A) => latest.current(...args), []);
 }
 
+/**
+ * Whether the whole window has lost the focus: another program, another tab,
+ * or another part of Standard Notes, where this editor is a frame.
+ */
+let away = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener('blur', () => (away = true));
+  window.addEventListener('focus', () => (away = false));
+}
+
+/**
+ * For `onBlur`: calls back when the focus has gone somewhere else in here. When
+ * the window has lost it he may only have gone to copy a line, and the field
+ * waits for him. (A frame says so a moment after the field has lost it.)
+ */
+export function whenLeft(e: React.FocusEvent<HTMLElement>, left: () => void) {
+  const field = e.currentTarget;
+  if (e.relatedTarget) left();
+  // By then the field may be gone, and another one open in its place.
+  else setTimeout(() => !away && field.isConnected && document.activeElement !== field && left());
+}
+
+/**
+ * When the keyboard comes up, Standard Notes makes the editor that much lower:
+ * what he types in, and what belongs to it, stays above the edge.
+ */
+export function useInSight(what: string) {
+  useEffect(() => {
+    const show = () => document.activeElement?.closest(what)?.scrollIntoView({ block: 'nearest' });
+    window.addEventListener('resize', show);
+    return () => window.removeEventListener('resize', show);
+  }, [what]);
+}
+
 /** Follows a media query; false where there are none (tests). */
 export function useMedia(query: string): boolean {
   const [list] = useState(() => (typeof window.matchMedia === 'function' ? window.matchMedia(query) : null));
@@ -30,17 +64,21 @@ export function useMedia(query: string): boolean {
 export const NARROW = '(max-width: 699px)';
 
 /** A text area that is as tall as its text, also when the phone is turned or its font arrives. */
-export function useGrow(ref: RefObject<HTMLTextAreaElement | null>, value: string) {
+export function useGrow(ref: RefObject<HTMLTextAreaElement | null>, value: string, on = true) {
   const fit = useCallback(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || !on) return;
+    // What holds it keeps its height while it is measured: a list scrolled to its end would jump.
+    const holder = el.parentElement;
+    if (holder) holder.style.minHeight = `${holder.offsetHeight}px`;
     el.style.height = 'auto';
     if (el.scrollHeight > 0) el.style.height = `${el.scrollHeight + 2}px`;
-  }, [ref]);
+    if (holder) holder.style.minHeight = '';
+  }, [ref, on]);
   useLayoutEffect(fit, [fit, value]);
   useEffect(() => {
     const el = ref.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
+    if (!el || !on || typeof ResizeObserver === 'undefined') return;
     let width = el.clientWidth;
     const seen = new ResizeObserver(() => {
       if (el.clientWidth === width) return;
@@ -50,23 +88,30 @@ export function useGrow(ref: RefObject<HTMLTextAreaElement | null>, value: strin
     seen.observe(el);
     void document.fonts?.ready.then(fit);
     return () => seen.disconnect();
-  }, [ref, fit]);
+  }, [ref, on, fit]);
 }
 
-/** Calls back on Escape and on a press outside. */
-export function useDismiss(ref: RefObject<HTMLElement | null>, onClose: () => void) {
+/**
+ * Calls back on Escape and on a press outside. A press on the button that
+ * opened it is that button's own: it closes what it has opened. A finger that
+ * presses outside only closes; what lies under it was not meant.
+ */
+export function useDismiss(ref: RefObject<HTMLElement | null>, onClose: (by: 'key' | 'press') => void) {
   const close = useRef(onClose);
   useEffect(() => {
     close.current = onClose;
   });
   useEffect(() => {
     const press = (e: PointerEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) close.current();
+      const el = e.target as Element;
+      if (!ref.current || ref.current.contains(el) || el.closest?.('[aria-haspopup][aria-expanded="true"]')) return;
+      if (e.pointerType !== 'mouse' && e.pointerType && !el.closest?.('[aria-haspopup]')) swallowTap(e);
+      close.current('press');
     };
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.stopPropagation();
-      close.current();
+      close.current('key');
     };
     document.addEventListener('pointerdown', press, true);
     document.addEventListener('keydown', key, true);
@@ -75,6 +120,57 @@ export function useDismiss(ref: RefObject<HTMLElement | null>, onClose: () => vo
       document.removeEventListener('keydown', key, true);
     };
   }, [ref]);
+}
+
+/** Nothing under the finger hears of this tap: no lesson is ticked or opened by it, no field takes the focus. */
+function swallowTap(press: PointerEvent) {
+  press.stopPropagation();
+  const rest = ['pointerup', 'mousedown', 'mouseup', 'click', 'contextmenu'];
+  const stop = (e: Event) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.type === 'click') end();
+  };
+  const end = () => {
+    rest.forEach((x) => window.removeEventListener(x, stop, true));
+    window.removeEventListener('pointerdown', end, true);
+    window.removeEventListener('pointercancel', end, true);
+  };
+  rest.forEach((x) => window.addEventListener(x, stop, true));
+  // The next tap, or a finger that went on to scroll, ends it.
+  window.addEventListener('pointerdown', end, true);
+  window.addEventListener('pointercancel', end, true);
+}
+
+/**
+ * A menu: the arrow keys go through it, Escape and a press outside close it.
+ * Then the keys go where `back` puts them, or else to the button that opened it.
+ */
+export function useMenu(ref: RefObject<HTMLElement | null>, onClose: () => void, back?: () => boolean) {
+  useDismiss(ref, () => onClose());
+  const giveBack = useEvent(() => back?.() ?? false);
+  useEffect(() => {
+    const menu = ref.current;
+    if (!menu) return;
+    const opener = document.activeElement as HTMLElement | null;
+    const items = () => [...menu.querySelectorAll<HTMLElement>('[role^="menuitem"]')];
+    items()[0]?.focus({ preventScroll: true });
+    const key = (e: KeyboardEvent) => {
+      const all = items();
+      const at = all.indexOf(document.activeElement as HTMLElement);
+      const typing = (e.target as Element).closest('input');
+      const to = e.key === 'ArrowDown' ? at + 1 : e.key === 'ArrowUp' ? at - 1 : typing ? null : e.key === 'Home' ? 0 : e.key === 'End' ? -1 : null;
+      if (to === null) return;
+      e.preventDefault();
+      all.at(to % all.length)?.focus();
+    };
+    menu.addEventListener('keydown', key);
+    return () => {
+      menu.removeEventListener('keydown', key);
+      const lost = !document.activeElement || document.activeElement === document.body || menu.contains(document.activeElement);
+      if (lost && !giveBack()) opener?.focus({ preventScroll: true });
+    };
+  }, [ref, giveBack]);
 }
 
 /**
@@ -94,7 +190,8 @@ export function useLongPress(onHold: () => void) {
   return {
     onPointerDown: (e: React.PointerEvent) => {
       held.current = false;
-      if (e.pointerType === 'mouse') return;
+      // A finger held in an open field looks for a word there.
+      if (e.pointerType === 'mouse' || (e.target as Element).closest('input, textarea')) return;
       cancel();
       start.current = { x: e.clientX, y: e.clientY };
       timer.current = setTimeout(() => {
@@ -150,4 +247,12 @@ export function copyText(text: string, html?: string): boolean {
   area.remove();
   before?.focus?.({ preventScroll: true });
   return done;
+}
+
+/** Puts text where the caret is as if it were typed, so that Ctrl+Z in the field takes it back too. */
+export function insertText(el: HTMLTextAreaElement, text: string) {
+  el.focus({ preventScroll: true });
+  if (document.execCommand?.('insertText', false, text)) return;
+  el.setRangeText(text, el.selectionStart, el.selectionEnd, 'end');
+  el.dispatchEvent(new Event('input', { bubbles: true }));
 }

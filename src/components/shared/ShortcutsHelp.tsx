@@ -54,6 +54,7 @@ const DEFAULT_SHORTCUTS: ShortcutGroup[] = [
       { keys: ['Ctrl', 'Enter'], description: 'Write into every selected cell' },
       { keys: ['Alt', 'Enter'], description: 'Line break in a cell' },
       { keys: ['Space'], description: 'Open the lesson' },
+      { keys: ['F6'], description: 'To the bar for the selected lessons, and back' },
     ],
   },
   {
