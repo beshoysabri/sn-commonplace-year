@@ -47,6 +47,11 @@ describe('the Arabic font', () => {
     }
   });
 
+  it('and the book’s own serif come before the names Android answers to with its default', () => {
+    const list = stack('serif');
+    for (const alias of ['Palatino', 'Georgia', 'Times New Roman', 'serif']) expect(list.indexOf(alias)).toBeGreaterThan(list.indexOf('Source Serif 4 Variable'));
+  });
+
   it('is there, in both weights, and never slanted', () => {
     const faces = fonts.split('@font-face').slice(1);
     expect(faces.map((f) => `${/font-style: (\w+)/.exec(f)![1]} ${/font-weight: (\d+)/.exec(f)![1]}`)).toEqual(['normal 400', 'normal 700', 'italic 400', 'italic 700']);

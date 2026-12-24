@@ -11,10 +11,12 @@
    * Serif-forward. The defining visual choice of this plugin.
    */
   /* "Commonplace Arabic" (fonts.css) stands before every font that has Arabic
-   * letters of its own: Times New Roman, and Apple's and Windows' system fonts. */
-  --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino,
+   * letters of its own: Times New Roman, and Apple's and Windows' system fonts.
+   * Palatino, Georgia and Times come after Source Serif 4, which travels with
+   * the plugin: Android answers to those names with its own Noto Serif. */
+  --font-serif: "Iowan Old Style", "Palatino Linotype",
                 "Source Serif 4 Variable", "Commonplace Arabic",
-                "Source Serif Pro", Georgia, "Times New Roman", serif;
+                Palatino, "Source Serif Pro", Georgia, "Times New Roman", serif;
   --font-sans: "Commonplace Arabic", -apple-system, BlinkMacSystemFont,
                "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --font-mono: "Commonplace Arabic", "SF Mono", Menlo, Consolas,
@@ -2642,22 +2644,32 @@ body.sn-embedded {
   flex-wrap: wrap;
 }
 
-/* -------- Responsive (book view, ≤ 680px) --------
- * Kept ahead of the phone blocks below so their tighter rules win. */
-@media (max-width: 680px) {
+/* -------- Book view without margins (< 760px) --------
+ * The numbers stand in the margin only where there is one. Below that they
+ * would be cut off at the edge, or run into the gold rule: they go above the
+ * lesson. Kept ahead of the phone blocks below so their tighter rules win. */
+@media (max-width: 759px) {
   .cp-book-view {
     padding: 16px 8px 80px;
   }
   .cp-book-entry {
-    padding: 24px 16px 24px 40px;
+    padding: 22px 20px;
   }
   .cp-book-entry.important::before {
-    left: 16px;
+    left: 5px;
+    top: 24px;
+    bottom: 24px;
   }
   .cp-book-gutter {
-    left: 0;
-    width: 32px;
-    padding-right: 8px;
+    position: static;
+    justify-content: flex-start;
+    width: auto;
+    padding: 0 40px 6px 0;
+  }
+  .cp-book-num {
+    padding: 2px 8px;
+    background: var(--cp-surface);
+    border-radius: 999px;
   }
   .cp-book-actions {
     right: 8px;
@@ -2697,26 +2709,12 @@ body.sn-embedded {
 /* iPhone 16 territory (≤ 420px) — tighter still. (The header's phone
  * layout lives with the other header rules.) */
 @media (max-width: 420px) {
-  /* Book view at iPhone 16 width — drop the 48px gutter; lesson number
-   * floats above the body. */
   .cp-book-view { padding: 12px 4px 80px; }
   .cp-book-entry {
-    padding: 20px 16px 20px 16px;
+    padding: 20px 16px;
   }
   .cp-book-entry.important::before {
     left: 4px;
-  }
-  .cp-book-gutter {
-    position: static;
-    display: flex;
-    justify-content: flex-start;
-    padding: 0 0 4px 0;
-    width: auto;
-  }
-  .cp-book-num {
-    background: var(--cp-surface);
-    padding: 2px 8px;
-    border-radius: 999px;
   }
   .cp-book-actions { right: 4px; top: 8px; opacity: 1; }
   .cp-book-title { font-size: 1.125rem; }
