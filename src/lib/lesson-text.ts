@@ -1,0 +1,137 @@
+/**
+ * A lesson as text a person would write, and read back without a change:
+ *
+ *   24#76 ★ The path is a verb
+ *   "Traveller, there is no road; the road is made by walking." /
+ *   The journey of a thousand li commenced with a single step.
+ *   — Antonio Machado / Lao Tzu
+ *   Themes: path, method
+ *   From: Campos de Castilla; Tao Te Ching
+ *   Date: 12 Mar
+ *   Reflection: I keep waiting for a map.
+ *
+ * Only what a lesson has is written. A line of the text itself that looks like
+ * one of these marks gets a backslash in front.
+ */
+import { splitSynthesis } from './fragments';
+import { MONTHS_SHORT } from './dates';
+import { isDivider, isNumberLine, lessonOf, readLessons } from './reading';
+import { isTagLine, readBlock } from './reading/lesson';
+import { nameLine } from './reading/names';
+import { cleanLines, readDate, readLabel } from './reading/text';
+import type { ReadLesson } from './reading/types';
+import type { CommonplaceYear, ISODate, Lesson, UUID } from '../types/commonplace';
+
+/** "12 Mar" inside the note's year, the full date outside it. */
+export function writeDate(date: ISODate, year: number): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!m || Number(m[1]) !== year) return date;
+  return `${Number(m[3])} ${MONTHS_SHORT[Number(m[2]) - 1]}`;
+}
+
+/** Joins names so that `splitItems` finds the same ones again. */
+export function joinItems(items: string[], sign: ',' | ';'): string {
+  const unsafe = (s: string) => s.includes(sign) || s.startsWith('"') || s === '?' || (sign === ',' && /^#/.test(s));
+  return items
+    .map((s) => s.replace(/\s*[\r\n]+\s*/g, ' ').trim())
+    .map((s) => (unsafe(s) ? `"${s.replace(/"/g, '""')}"` : s))
+    .join(`${sign} `);
+}
+
+/** A name that holds one of the signs of the name line is put in quotation marks. */
+function writeName(name: string): string {
+  const s = name.replace(/\s*[\r\n]+\s*/g, ' ').trim();
+  return /[;,\\]|\s\/|\/\s|^["?]|^\/|\/$|\sby\s|\(\s*(?:c\.\s*)?\d{3,4}|[،؛؟٠-٩*_]/i.test(s)
+    ? `"${s.replace(/"/g, '""')}"`
+    : s;
+}
+
+/** "Antonio Machado / Lao Tzu", or "Kabir; Rumi" for the lesson as a whole. */
+export function writeWho(lesson: Pick<ReadLesson, 'who' | 'whoByQuote'>): string {
+  if (lesson.whoByQuote) {
+    return lesson.whoByQuote.map((slot) => (slot.length > 0 ? slot.map(writeName).join('; ') : '?')).join(' / ');
+  }
+  return (lesson.who ?? []).map(writeName).join('; ');
+}
+
+/** Lines that would be read as something else than text. */
+function isMark(line: string): boolean {
+  return (
+    line.startsWith('\\') ||
+    /^\s*[—―]/.test(line) ||
+    !!nameLine(line.trim()) ||
+    !!readLabel(line.trim()) ||
+    isNumberLine(line) ||
+    isDivider(line) ||
+    isTagLine(line.trim()) ||
+    /^@(?:lesson|commonplace):/.test(line) ||
+    !!readDate(line.trim(), 2000)
+  );
+}
+
+function writeText(text: string): string[] {
+  return cleanLines(text).map(({ s }) => (isMark(s) ? `\\${s}` : s));
+}
+
+/** Text behind a label. On the label's own line it needs no mark; an indented verse starts below. */
+function writeLong(label: string, text: string): string[] {
+  const lines = writeText(text.replace(/^(?:[ \t]*\n)+/, ''));
+  if (/^\s/.test(lines[0])) return [`${label}:`, ...lines];
+  return [`${label}: ${cleanLines(text.trimStart())[0].s}`, ...lines.slice(1)];
+}
+
+export function writeLesson(l: ReadLesson, year: number): string {
+  const out: string[] = [];
+  const body = l.body.trim() ? writeText(l.body) : [];
+  // Words behind a number are its title only when a text follows.
+  const inHead = !!l.title && body.length > 0 && !/^(?:[★⭐☆*]|[.:)·])/u.test(l.title);
+  out.push(`${l.number || '#'}${l.important ? ' ★' : ''}${inHead ? ` ${l.title}` : ''}`);
+  if (l.title && !inHead) out.push(`Title: ${l.title}`);
+  out.push(...body);
+  const who = writeWho(l);
+  if (who && !/^[?\s/]+$/.test(who)) out.push(`— ${who}`);
+  if (l.also?.length) out.push(`Also: ${joinItems(l.also, ';')}`);
+  if (l.themes?.length) out.push(`Themes: ${joinItems(l.themes, ',')}`);
+  if (l.from?.length) out.push(`From: ${joinItems(l.from.map((w) => w.title), ';')}`);
+  if (l.date) out.push(`Date: ${writeDate(l.date, year)}`);
+  if (l.original) out.push(...writeLong(`Original${l.language ? ` (${l.language.replace(/[()]/g, '')})` : ''}`, l.original));
+  if (l.reflection) out.push(...writeLong('Reflection', l.reflection));
+  if (l.links?.length) out.push(`See also: ${joinItems(l.links, ',')}`);
+  if (l.shareable) out.push('Shareable: yes');
+  return out.join('\n');
+}
+
+export function lessonToText(data: CommonplaceYear, lesson: Lesson): string {
+  return writeLesson(lessonOf(data, lesson.id), data.year);
+}
+
+/** Lessons as one text, a blank line between them. */
+export function lessonsToText(data: CommonplaceYear, ids: Iterable<UUID> | null = null): string {
+  const wanted = ids === null ? null : new Set(ids);
+  return data.lessons
+    .filter((l) => !wanted || wanted.has(l.id))
+    .map((l) => lessonToText(data, l))
+    .join('\n\n');
+}
+
+/** Reads the text of one lesson that we wrote ourselves. */
+export function readOwn(text: string, year: number): ReadLesson | null {
+  const lines = cleanLines(text);
+  const head = lines.findIndex((l) => l.s.trim());
+  if (head < 0) return null;
+  const m = /^(\S+)(?:\s+(.*))?$/.exec(lines[head].s.trim())!;
+  return readBlock(
+    {
+      ...(m[1] === '#' ? {} : { number: m[1] }),
+      head: { s: m[2] ?? '', n: lines[head].n },
+      lines: lines.slice(head + 1),
+      strict: true,
+    },
+    { year },
+  );
+}
+
+/** How many quotes a text holds, and so how many names its name line can have. */
+export const countQuotes = (body: string) => splitSynthesis(body).length;
+
+export { readLessons };

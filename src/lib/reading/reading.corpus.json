@@ -1,0 +1,1928 @@
+[
+  {
+    "name": "legacy-header-and-three-bullets",
+    "text": "2024|CODE\n\n- 24#01\n\t- \"Men are disturbed not by the things which happen, but by the opinions about the things.\"\n\t  — Epictetus\n- 24#03\n\t- He who knows other men is discerning;\n\t  he who knows himself is intelligent.\n\t  — Lao Tzu\n- 24#05\n\t- Answer the message you have been avoiding before you open a new one.",
+    "expect": {
+      "year": 2024,
+      "theme": "CODE",
+      "lessons": [
+        {
+          "number": "24#01",
+          "body": "\"Men are disturbed not by the things which happen, but by the opinions about the things.\"",
+          "who": [
+            "Epictetus"
+          ]
+        },
+        {
+          "number": "24#03",
+          "body": "He who knows other men is discerning;\nhe who knows himself is intelligent.",
+          "who": [
+            "Lao Tzu"
+          ]
+        },
+        {
+          "number": "24#05",
+          "body": "Answer the message you have been avoiding before you open a new one."
+        }
+      ]
+    }
+  },
+  {
+    "name": "legacy-four-quotes-four-names",
+    "text": "- 24#21\n\t- \"道常無為而無不為\" The Tao in its regular course does nothing (for the sake of doing it),\n\t  and so there is nothing which it does not do. /\n\t  Don't demand that things happen as you wish, but wish that they happen as they do happen, and you will go on well. /\n\t  Some things are in our control and others not. /\n\t  If you want to improve, be content to be thought foolish and stupid with regard to external things.\n\t  —Lao Tzu / Epictetus / Epictetus / Epictetus",
+    "expect": {
+      "lessons": [
+        {
+          "number": "24#21",
+          "body": "\"道常無為而無不為\" The Tao in its regular course does nothing (for the sake of doing it),\nand so there is nothing which it does not do. /\nDon't demand that things happen as you wish, but wish that they happen as they do happen, and you will go on well. /\nSome things are in our control and others not. /\nIf you want to improve, be content to be thought foolish and stupid with regard to external things.",
+          "whoByQuote": [
+            [
+              "Lao Tzu"
+            ],
+            [
+              "Epictetus"
+            ],
+            [
+              "Epictetus"
+            ],
+            [
+              "Epictetus"
+            ]
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "legacy-slashes-without-spaces",
+    "text": "- 24#23\n\t- \"Judge not, that ye be not judged. For with what judgment ye judge, ye shall be judged: and with what measure ye mete, it shall be measured to you again.\"/\"The best way of avenging thyself is not to become like the wrong-doer.\"\n\t  —Matthew 7:1-2/Marcus Aurelius",
+    "expect": {
+      "lessons": [
+        {
+          "number": "24#23",
+          "body": "\"Judge not, that ye be not judged. For with what judgment ye judge, ye shall be judged: and with what measure ye mete, it shall be measured to you again.\" / \"The best way of avenging thyself is not to become like the wrong-doer.\"",
+          "whoByQuote": [
+            [
+              "Matthew 7:1-2"
+            ],
+            [
+              "Marcus Aurelius"
+            ]
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "legacy-name-line-in-its-own-bullet",
+    "text": "- 24#33\n\t- \"Festina lente\"  Make haste slowly. /\n\t  \"Do not act as if thou wert going to live ten thousand years.\"\n\t- —Latin/Greek Proverb / Marcus Aurelius",
+    "expect": {
+      "lessons": [
+        {
+          "number": "24#33",
+          "body": "\"Festina lente\"  Make haste slowly. /\n\"Do not act as if thou wert going to live ten thousand years.\"",
+          "whoByQuote": [
+            [
+              "Latin/Greek Proverb"
+            ],
+            [
+              "Marcus Aurelius"
+            ]
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "legacy-names-that-cannot-be-matched",
+    "text": "- 24#40\n\t- \"Nothing great was ever achieved without enthusiasm.\" / \"Hitch your wagon to a star.\" / \"Simplify, simplify.\"\n\t  — Ralph Waldo Emerson / Henry David Thoreau\n- 24#41\n\t- Learning without thought is labour lost; thought without learning is perilous.\n\t  — Confucius / James Legge\n- 24#42\n\t- Repetitio est mater studiorum.\n\t  — Latin/English proverb",
+    "expect": {
+      "lessons": [
+        {
+          "number": "24#40",
+          "body": "\"Nothing great was ever achieved without enthusiasm.\" / \"Hitch your wagon to a star.\" / \"Simplify, simplify.\"",
+          "who": [
+            "Ralph Waldo Emerson",
+            "Henry David Thoreau"
+          ]
+        },
+        {
+          "number": "24#41",
+          "body": "Learning without thought is labour lost; thought without learning is perilous.",
+          "who": [
+            "Confucius",
+            "James Legge"
+          ]
+        },
+        {
+          "number": "24#42",
+          "body": "Repetitio est mater studiorum.",
+          "who": [
+            "Latin/English proverb"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "legacy-verses-with-slashes-one-poet",
+    "text": "- 24#51\n\t- Tyger Tyger, burning bright, / In the forests of the night; / What immortal hand or eye, / Could frame thy fearful symmetry?\n\t  — William Blake",
+    "expect": {
+      "lessons": [
+        {
+          "number": "24#51",
+          "body": "Tyger Tyger, burning bright, / In the forests of the night; / What immortal hand or eye, / Could frame thy fearful symmetry?",
+          "who": [
+            "William Blake"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "legacy-backslash-and-other-dashes",
+    "text": "- 24#32\n\t- The journey of a thousand li commenced with a single step. /\n\t  While we are postponing, life speeds by.\n\t  -- Lao Tzu \\ Seneca\n- 24#34\n\t- The heart has its reasons, which reason does not know.\n\t  ― Blaise Pascal",
+    "expect": {
+      "lessons": [
+        {
+          "number": "24#32",
+          "body": "The journey of a thousand li commenced with a single step. /\nWhile we are postponing, life speeds by.",
+          "whoByQuote": [
+            [
+              "Lao Tzu"
+            ],
+            [
+              "Seneca"
+            ]
+          ]
+        },
+        {
+          "number": "24#34",
+          "body": "The heart has its reasons, which reason does not know.",
+          "who": [
+            "Blaise Pascal"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "legacy-dotted-numbers",
+    "text": "- 2024.1\n\t- Put the phone in another room before you sit down to read.\n- 2024.2\n\t- Finish the small repair the same day you notice it.",
+    "expect": {
+      "lessons": [
+        {
+          "number": "2024.1",
+          "body": "Put the phone in another room before you sit down to read."
+        },
+        {
+          "number": "2024.2",
+          "body": "Finish the small repair the same day you notice it."
+        }
+      ]
+    }
+  },
+  {
+    "name": "bullets-text-on-the-number-line",
+    "text": "2024|CODE\nI will add the ones from the blue notebook later.\n\n- 24#44 \"What does not kill me makes me stronger.\" — Friedrich Nietzsche\n- 24#45 Drink the glass of water before the coffee.",
+    "expect": {
+      "year": 2024,
+      "theme": "CODE",
+      "lessons": [
+        {
+          "number": "24#44",
+          "body": "\"What does not kill me makes me stronger.\"",
+          "who": [
+            "Friedrich Nietzsche"
+          ]
+        },
+        {
+          "number": "24#45",
+          "body": "Drink the glass of water before the coffee."
+        }
+      ],
+      "leftover": "I will add the ones from the blue notebook later."
+    }
+  },
+  {
+    "name": "bullets-two-quotes-each-with-a-name-line",
+    "text": "- 24#46\n\t- \"Omnia vincit Amor: et nos cedamus Amori.\"\n\t  — Virgil\n\t- \"Work is love made visible.\"\n\t  — Kahlil Gibran",
+    "expect": {
+      "lessons": [
+        {
+          "number": "24#46",
+          "body": "\"Omnia vincit Amor: et nos cedamus Amori.\" /\n\"Work is love made visible.\"",
+          "whoByQuote": [
+            [
+              "Virgil"
+            ],
+            [
+              "Kahlil Gibran"
+            ]
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "bullets-own-thought-after-the-name",
+    "text": "- 24#47\n\t- \"We suffer more often in imagination than in reality.\"\n\t  — Seneca\n\t- I noticed this waiting for the letter: nothing had happened yet.",
+    "expect": {
+      "lessons": [
+        {
+          "number": "24#47",
+          "body": "\"We suffer more often in imagination than in reality.\"",
+          "who": [
+            "Seneca"
+          ],
+          "reflection": "I noticed this waiting for the letter: nothing had happened yet."
+        }
+      ]
+    }
+  },
+  {
+    "name": "bullets-two-quoted-lines-and-a-slash",
+    "text": "- 24#48\n\t- \"Nothing great was ever achieved without enthusiasm.\" /\n\t  \"Simplify, simplify.\"\n\t  — Ralph Waldo Emerson / Henry David Thoreau",
+    "expect": {
+      "lessons": [
+        {
+          "number": "24#48",
+          "body": "\"Nothing great was ever achieved without enthusiasm.\" /\n\"Simplify, simplify.\"",
+          "whoByQuote": [
+            [
+              "Ralph Waldo Emerson"
+            ],
+            [
+              "Henry David Thoreau"
+            ]
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "old-2017-numbers-and-a-lone-hash",
+    "text": "Lessons 2017\n#1\n“The unexamined life is not worth living.” Socrates\nI keep three questions for Friday evenings because of this one.\n#3\nSay the hard thing early & kindly.\n#\nNever argue with someone who is hungry.\n\nFeed them first, then listen, & only then decide if there is still something to argue about.\n#\nWhat does not kill me makes me stronger. -Friedrich Nietzsche\n#9\nThere is only one heroism in the world: to see the world as it is, and to love it.” ― Romain Rolland",
+    "expect": {
+      "year": 2017,
+      "lessons": [
+        {
+          "number": "1",
+          "body": "“The unexamined life is not worth living.”",
+          "who": [
+            "Socrates"
+          ],
+          "reflection": "I keep three questions for Friday evenings because of this one."
+        },
+        {
+          "number": "3",
+          "body": "Say the hard thing early & kindly."
+        },
+        {
+          "body": "Never argue with someone who is hungry.\n\nFeed them first, then listen, & only then decide if there is still something to argue about."
+        },
+        {
+          "body": "What does not kill me makes me stronger.",
+          "who": [
+            "Friedrich Nietzsche"
+          ]
+        },
+        {
+          "number": "9",
+          "body": "There is only one heroism in the world: to see the world as it is, and to love it.”",
+          "who": [
+            "Romain Rolland"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "old-2018-separator-lines",
+    "text": "2018 Lessons:\n————————————————–\nShall I tell you the secret of the true scholar? It is this: Every man I meet is my master in some point, and in that I learn of him. Ralph Waldo Emerson, Letters and Social Aims (1876), Greatness\n————————————————–\nReturn the book even if they forgot they lent it.\n————————————————–\n-20-\n————————————————–\nI am commencing an undertaking, hitherto without precedent, and which will never find an imitator. Jean-Jacques Rousseau, Confessions\n---\nSome friendships are seasons & some are climates.\n\nIt took me a whole winter to tell which was which.",
+    "expect": {
+      "year": 2018,
+      "lessons": [
+        {
+          "body": "Shall I tell you the secret of the true scholar? It is this: Every man I meet is my master in some point, and in that I learn of him.",
+          "who": [
+            "Ralph Waldo Emerson"
+          ],
+          "from": [
+            "Letters and Social Aims"
+          ]
+        },
+        {
+          "body": "Return the book even if they forgot they lent it."
+        },
+        {
+          "body": "I am commencing an undertaking, hitherto without precedent, and which will never find an imitator.",
+          "who": [
+            "Jean-Jacques Rousseau"
+          ],
+          "from": [
+            "Confessions"
+          ]
+        },
+        {
+          "body": "Some friendships are seasons & some are climates.\n\nIt took me a whole winter to tell which was which."
+        }
+      ]
+    }
+  },
+  {
+    "name": "old-name-and-thought-on-one-line",
+    "text": "#7\nO servant, where dost thou seek Me? Lo! I am beside thee. -Kabir So stop searching the crowd & sit down where you are.\n#8\nEvery man I meet is my master in some point, and in that I learn of him. -Ralph Waldo Emerson This is why I ask the driver questions.\n#9\n“While we are postponing, life speeds by.” Seneca I read this in the queue & left the queue.",
+    "expect": {
+      "lessons": [
+        {
+          "number": "7",
+          "body": "O servant, where dost thou seek Me? Lo! I am beside thee.",
+          "who": [
+            "Kabir"
+          ],
+          "reflection": "So stop searching the crowd & sit down where you are."
+        },
+        {
+          "number": "8",
+          "body": "Every man I meet is my master in some point, and in that I learn of him.",
+          "who": [
+            "Ralph Waldo Emerson"
+          ],
+          "reflection": "This is why I ask the driver questions."
+        },
+        {
+          "number": "9",
+          "body": "“While we are postponing, life speeds by.”",
+          "who": [
+            "Seneca"
+          ],
+          "reflection": "I read this in the queue & left the queue."
+        }
+      ]
+    }
+  },
+  {
+    "name": "old-2016-tag-as-the-title-line",
+    "text": "#2016Lessons\n#1\nWear the good shirt on an ordinary Tuesday.\n#2\nKeep the receipt & lose the grudge.",
+    "expect": {
+      "year": 2016,
+      "lessons": [
+        {
+          "number": "1",
+          "body": "Wear the good shirt on an ordinary Tuesday."
+        },
+        {
+          "number": "2",
+          "body": "Keep the receipt & lose the grudge."
+        }
+      ]
+    }
+  },
+  {
+    "name": "old-2016-tag-behind-every-lesson",
+    "text": "Be the one who says sorry first. #2016Lessons\n\nNot every silence is an answer & not every answer is worth breaking one. #2016Lessons\n\nBuy the ticket before you feel ready. #2016Lessons",
+    "expect": {
+      "year": 2016,
+      "lessons": [
+        {
+          "body": "Be the one who says sorry first."
+        },
+        {
+          "body": "Not every silence is an answer & not every answer is worth breaking one."
+        },
+        {
+          "body": "Buy the ticket before you feel ready."
+        }
+      ]
+    }
+  },
+  {
+    "name": "old-number-line-title-or-text",
+    "text": "#1 Patience is also work\n“Adopt the pace of nature: her secret is patience.” Ralph Waldo Emerson\n#2 Put the keys where you will look for them, not where they belong.\n#3. Say thank you before the favour is finished.\nIt counts double.",
+    "expect": {
+      "lessons": [
+        {
+          "number": "1",
+          "title": "Patience is also work",
+          "body": "“Adopt the pace of nature: her secret is patience.”",
+          "who": [
+            "Ralph Waldo Emerson"
+          ]
+        },
+        {
+          "number": "2",
+          "body": "Put the keys where you will look for them, not where they belong."
+        },
+        {
+          "number": "3",
+          "body": "Say thank you before the favour is finished.\nIt counts double."
+        }
+      ]
+    }
+  },
+  {
+    "name": "old-lesson-word-and-number",
+    "text": "Lesson 1: Never answer an email at midnight.\nLesson 2: Keep a spare key with someone who likes you.",
+    "expect": {
+      "lessons": [
+        {
+          "number": "1",
+          "body": "Never answer an email at midnight."
+        },
+        {
+          "number": "2",
+          "body": "Keep a spare key with someone who likes you."
+        }
+      ]
+    }
+  },
+  {
+    "name": "old-same-number-twice",
+    "text": "#12\n\nClose the laptop before the argument.\n\n#12\n\nOpen the window before the apology.",
+    "expect": {
+      "lessons": [
+        {
+          "number": "12",
+          "body": "Close the laptop before the argument."
+        },
+        {
+          "number": "12",
+          "body": "Open the window before the apology."
+        }
+      ]
+    }
+  },
+  {
+    "name": "old-two-quotes-with-names-under-one-number",
+    "text": "#11\n“The mass of men lead lives of quiet desperation.” Henry David Thoreau\n“The unexamined life is not worth living.” Socrates\nI read both on the same tram.",
+    "expect": {
+      "lessons": [
+        {
+          "number": "11",
+          "body": "“The mass of men lead lives of quiet desperation.” /\n“The unexamined life is not worth living.”",
+          "whoByQuote": [
+            [
+              "Henry David Thoreau"
+            ],
+            [
+              "Socrates"
+            ]
+          ],
+          "reflection": "I read both on the same tram."
+        }
+      ]
+    }
+  },
+  {
+    "name": "names-work-and-year-after-a-comma",
+    "text": "I went to the woods because I wished to live deliberately, to front only the essential facts of life. — Henry David Thoreau, Walden (1854)\n\nGreat things are done by a series of small things brought together. — Vincent van Gogh, letter to Theo, 1882\n\nThou madest us for Thyself, and our heart is restless, until it repose in Thee. — Augustine, Confessions\n\nI am commencing an undertaking, hitherto without precedent, and which will never find an imitator. — Jean-Jacques Rousseau, Confessions",
+    "expect": {
+      "lessons": [
+        {
+          "body": "I went to the woods because I wished to live deliberately, to front only the essential facts of life.",
+          "who": [
+            "Henry David Thoreau"
+          ],
+          "from": [
+            "Walden"
+          ]
+        },
+        {
+          "body": "Great things are done by a series of small things brought together.",
+          "who": [
+            "Vincent van Gogh"
+          ],
+          "from": [
+            "letter to Theo"
+          ]
+        },
+        {
+          "body": "Thou madest us for Thyself, and our heart is restless, until it repose in Thee.",
+          "who": [
+            "Augustine"
+          ],
+          "from": [
+            "Confessions"
+          ]
+        },
+        {
+          "body": "I am commencing an undertaking, hitherto without precedent, and which will never find an imitator.",
+          "who": [
+            "Jean-Jacques Rousseau"
+          ],
+          "from": [
+            "Confessions"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "names-comma-that-belongs-to-the-name",
+    "text": "“Every now and then a man's mind is stretched by a new idea or sensation, and never shrinks back to its former dimensions.” — Oliver Wendell Holmes, Sr., The Autocrat of the Breakfast-Table (1858)",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“Every now and then a man's mind is stretched by a new idea or sensation, and never shrinks back to its former dimensions.”",
+          "who": [
+            "Oliver Wendell Holmes, Sr."
+          ],
+          "from": [
+            "The Autocrat of the Breakfast-Table"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "names-place-inside-the-work",
+    "text": "“Such as are thy habitual thoughts, such also will be the character of thy mind; for the soul is dyed by the thoughts.” — Marcus Aurelius, Meditations, V.16\n\n“This above all: to thine own self be true.” — William Shakespeare, Hamlet, Act 1, Scene 3",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“Such as are thy habitual thoughts, such also will be the character of thy mind; for the soul is dyed by the thoughts.”",
+          "who": [
+            "Marcus Aurelius"
+          ],
+          "from": [
+            "Meditations"
+          ]
+        },
+        {
+          "body": "“This above all: to thine own self be true.”",
+          "who": [
+            "William Shakespeare"
+          ],
+          "from": [
+            "Hamlet"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "names-ampersand-semicolon-and-life-years",
+    "text": "“Omit needless words.” — Strunk & White, The Elements of Style\n\n“A stitch in time saves nine.” — English proverb; my grandmother\n\n“Life can only be understood backwards; but it must be lived forwards.” — Søren Kierkegaard (1813–1855)",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“Omit needless words.”",
+          "who": [
+            "Strunk & White"
+          ],
+          "from": [
+            "The Elements of Style"
+          ]
+        },
+        {
+          "body": "“A stitch in time saves nine.”",
+          "who": [
+            "English proverb",
+            "my grandmother"
+          ]
+        },
+        {
+          "body": "“Life can only be understood backwards; but it must be lived forwards.”",
+          "who": [
+            "Søren Kierkegaard"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "names-six-kinds-of-dashes",
+    "text": "“Nothing, Lucilius, is ours, except time.” ~ Seneca\n\n“Rather than love, than money, than fame, give me truth.” – Henry David Thoreau\n\n“Brevity is the soul of wit.” -- William Shakespeare\n\n“The art of being wise is the art of knowing what to overlook.”—William James\n\n“All things excellent are as difficult as they are rare.” ― Baruch Spinoza\n\n“No great thing is created suddenly, any more than a bunch of grapes or a fig.” - Epictetus",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“Nothing, Lucilius, is ours, except time.”",
+          "who": [
+            "Seneca"
+          ]
+        },
+        {
+          "body": "“Rather than love, than money, than fame, give me truth.”",
+          "who": [
+            "Henry David Thoreau"
+          ]
+        },
+        {
+          "body": "“Brevity is the soul of wit.”",
+          "who": [
+            "William Shakespeare"
+          ]
+        },
+        {
+          "body": "“The art of being wise is the art of knowing what to overlook.”",
+          "who": [
+            "William James"
+          ]
+        },
+        {
+          "body": "“All things excellent are as difficult as they are rare.”",
+          "who": [
+            "Baruch Spinoza"
+          ]
+        },
+        {
+          "body": "“No great thing is created suddenly, any more than a bunch of grapes or a fig.”",
+          "who": [
+            "Epictetus"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "names-title-by-author",
+    "text": "“Rather than love, than money, than fame, give me truth.” — Walden by Henry David Thoreau\n\n“If you shed tears when you miss the sun, you also miss the stars.” — Stray Birds by Rabindranath Tagore",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“Rather than love, than money, than fame, give me truth.”",
+          "who": [
+            "Henry David Thoreau"
+          ],
+          "from": [
+            "Walden"
+          ]
+        },
+        {
+          "body": "“If you shed tears when you miss the sun, you also miss the stars.”",
+          "who": [
+            "Rabindranath Tagore"
+          ],
+          "from": [
+            "Stray Birds"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "names-in-brackets-or-an-aside",
+    "text": "“While we are postponing, life speeds by.” (Seneca)\n\n“Festina lente.” (I still run for the bus.)",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“While we are postponing, life speeds by.”",
+          "who": [
+            "Seneca"
+          ]
+        },
+        {
+          "body": "“Festina lente.” (I still run for the bus.)"
+        }
+      ]
+    }
+  },
+  {
+    "name": "names-hyphen-line-under-the-quote",
+    "text": "“A foolish consistency is the hobgoblin of little minds.”\n- Ralph Waldo Emerson\n\n“If you shed tears when you miss the sun, you also miss the stars.”\n- Rabindranath Tagore",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“A foolish consistency is the hobgoblin of little minds.”",
+          "who": [
+            "Ralph Waldo Emerson"
+          ]
+        },
+        {
+          "body": "“If you shed tears when you miss the sun, you also miss the stars.”",
+          "who": [
+            "Rabindranath Tagore"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "plain-quote-and-name-lines-without-blank-lines",
+    "text": "“Nothing, Lucilius, is ours, except time.”\n— Seneca\n“Some things are in our control and others not.”\n— Epictetus\n“Work is love made visible.”\n— Kahlil Gibran",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“Nothing, Lucilius, is ours, except time.”",
+          "who": [
+            "Seneca"
+          ]
+        },
+        {
+          "body": "“Some things are in our control and others not.”",
+          "who": [
+            "Epictetus"
+          ]
+        },
+        {
+          "body": "“Work is love made visible.”",
+          "who": [
+            "Kahlil Gibran"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "plain-one-quote-per-line",
+    "text": "“Brevity is the soul of wit.” William Shakespeare\n“Festina lente.” Augustus\n“Simplify, simplify.” Henry David Thoreau",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“Brevity is the soul of wit.”",
+          "who": [
+            "William Shakespeare"
+          ]
+        },
+        {
+          "body": "“Festina lente.”",
+          "who": [
+            "Augustus"
+          ]
+        },
+        {
+          "body": "“Simplify, simplify.”",
+          "who": [
+            "Henry David Thoreau"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "plain-one-own-lesson-per-line",
+    "text": "Reply before lunch.\nNever buy shoes in the morning.\nKeep one promise a day small enough to keep.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Reply before lunch."
+        },
+        {
+          "body": "Never buy shoes in the morning."
+        },
+        {
+          "body": "Keep one promise a day small enough to keep."
+        }
+      ]
+    }
+  },
+  {
+    "name": "plain-list-with-1-hyphen",
+    "text": "1- Answer the easy message first.\n2- “Brevity is the soul of wit.” - William Shakespeare\n3- Do not argue in writing.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Answer the easy message first."
+        },
+        {
+          "body": "“Brevity is the soul of wit.”",
+          "who": [
+            "William Shakespeare"
+          ]
+        },
+        {
+          "body": "Do not argue in writing."
+        }
+      ]
+    }
+  },
+  {
+    "name": "plain-own-paragraphs",
+    "text": "I used to think discipline was a wall. It is closer to a handrail.\n\nNobody remembers the meeting. Everybody remembers who brought the fruit.\n\nLeave the last word on the table. Someone hungrier will take it.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "I used to think discipline was a wall. It is closer to a handrail."
+        },
+        {
+          "body": "Nobody remembers the meeting. Everybody remembers who brought the fruit."
+        },
+        {
+          "body": "Leave the last word on the table. Someone hungrier will take it."
+        }
+      ]
+    }
+  },
+  {
+    "name": "plain-open-quotation-over-two-paragraphs",
+    "text": "“Your children are not your children.\n\n“They are the sons and daughters of Life's longing for itself.” — Kahlil Gibran, The Prophet\n\nKeep the spare chair free.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“Your children are not your children.\n\n“They are the sons and daughters of Life's longing for itself.”",
+          "who": [
+            "Kahlil Gibran"
+          ],
+          "from": [
+            "The Prophet"
+          ]
+        },
+        {
+          "body": "Keep the spare chair free."
+        }
+      ]
+    }
+  },
+  {
+    "name": "chat-numbered-list-name-first",
+    "text": "Sure! Here are three quotes on patience and time:\n\n1. **Seneca**: \"While we are postponing, life speeds by.\"\n2. **Epictetus**: \"No great thing is created suddenly, any more than a bunch of grapes or a fig.\"\n3. **Rabindranath Tagore**: \"If you shed tears when you miss the sun, you also miss the stars.\"\n\nWould you like more in the same spirit?",
+    "expect": {
+      "lessons": [
+        {
+          "body": "\"While we are postponing, life speeds by.\"",
+          "who": [
+            "Seneca"
+          ]
+        },
+        {
+          "body": "\"No great thing is created suddenly, any more than a bunch of grapes or a fig.\"",
+          "who": [
+            "Epictetus"
+          ]
+        },
+        {
+          "body": "\"If you shed tears when you miss the sun, you also miss the stars.\"",
+          "who": [
+            "Rabindranath Tagore"
+          ]
+        }
+      ],
+      "leftover": "Sure! Here are three quotes on patience and time:\nWould you like more in the same spirit?"
+    }
+  },
+  {
+    "name": "chat-rules-between-the-parts",
+    "text": "Here are two lines on work you might like:\n\n---\n\n1. \"Work is love made visible.\" — Kahlil Gibran\n2. \"Nothing great was ever achieved without enthusiasm.\" — Ralph Waldo Emerson\n\n---\n\nLet me know if you want them in Arabic too.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "\"Work is love made visible.\"",
+          "who": [
+            "Kahlil Gibran"
+          ]
+        },
+        {
+          "body": "\"Nothing great was ever achieved without enthusiasm.\"",
+          "who": [
+            "Ralph Waldo Emerson"
+          ]
+        }
+      ],
+      "leftover": "Here are two lines on work you might like:\nLet me know if you want them in Arabic too."
+    }
+  },
+  {
+    "name": "chat-emoji-as-bullets",
+    "text": "🔹 “Simplify, simplify.” — Henry David Thoreau\n🔹 “Festina lente.” — Augustus",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“Simplify, simplify.”",
+          "who": [
+            "Henry David Thoreau"
+          ]
+        },
+        {
+          "body": "“Festina lente.”",
+          "who": [
+            "Augustus"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "chat-bold-quotes-with-labels",
+    "text": "1. **\"While we are postponing, life speeds by.\"**\n   — Seneca, *Moral Letters to Lucilius*\n   **Theme:** time\n   **Reflection:** Make the call today.\n\n2. **\"Work is love made visible.\"**\n   — Kahlil Gibran, *The Prophet*\n   **Theme:** work, love\n   **Reflection:** Even the washing up.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "\"While we are postponing, life speeds by.\"",
+          "who": [
+            "Seneca"
+          ],
+          "from": [
+            "Moral Letters to Lucilius"
+          ],
+          "themes": [
+            "time"
+          ],
+          "reflection": "Make the call today."
+        },
+        {
+          "body": "\"Work is love made visible.\"",
+          "who": [
+            "Kahlil Gibran"
+          ],
+          "from": [
+            "The Prophet"
+          ],
+          "themes": [
+            "work",
+            "love"
+          ],
+          "reflection": "Even the washing up."
+        }
+      ]
+    }
+  },
+  {
+    "name": "chat-headings-with-titles",
+    "text": "### 1. On beginning\n> “The journey of a thousand li commenced with a single step.”\n> — **Lao Tzu**, *Tao Te Ching*\n\n**Reflection:** Start with the smallest true step.\n\n### 2. On time\n> “Nothing, Lucilius, is ours, except time.”\n> — **Seneca**, *Moral Letters to Lucilius*\n\n**Reflection:** Write down where the hours went.",
+    "expect": {
+      "lessons": [
+        {
+          "title": "On beginning",
+          "body": "“The journey of a thousand li commenced with a single step.”",
+          "who": [
+            "Lao Tzu"
+          ],
+          "from": [
+            "Tao Te Ching"
+          ],
+          "reflection": "Start with the smallest true step."
+        },
+        {
+          "title": "On time",
+          "body": "“Nothing, Lucilius, is ours, except time.”",
+          "who": [
+            "Seneca"
+          ],
+          "from": [
+            "Moral Letters to Lucilius"
+          ],
+          "reflection": "Write down where the hours went."
+        }
+      ]
+    }
+  },
+  {
+    "name": "chat-table-with-bars",
+    "text": "| Quote | Author | Work |\n|-------|--------|------|\n| \"Festina lente.\" | Augustus | |\n| \"Work is love made visible.\" | Kahlil Gibran | The Prophet |",
+    "expect": {
+      "lessons": [
+        {
+          "body": "\"Festina lente.\"",
+          "who": [
+            "Augustus"
+          ]
+        },
+        {
+          "body": "\"Work is love made visible.\"",
+          "who": [
+            "Kahlil Gibran"
+          ],
+          "from": [
+            "The Prophet"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "chat-returns-our-own-text-format",
+    "text": "**24#12 ⭐ Small steps**\n\"The journey of a thousand li commenced with a single step.\"\n- Lao Tzu\n**Themes:** path, patience\n**Date:** 12 March\n\n**24#13**\nLeave ten minutes earlier & arrive a different person.\n**Reflection:** Twice this week.",
+    "expect": {
+      "lessons": [
+        {
+          "number": "24#12",
+          "title": "Small steps",
+          "important": true,
+          "body": "\"The journey of a thousand li commenced with a single step.\"",
+          "who": [
+            "Lao Tzu"
+          ],
+          "themes": [
+            "path",
+            "patience"
+          ],
+          "date": "2024-03-12"
+        },
+        {
+          "number": "24#13",
+          "body": "Leave ten minutes earlier & arrive a different person.",
+          "reflection": "Twice this week."
+        }
+      ]
+    }
+  },
+  {
+    "name": "chat-returns-our-text-in-a-code-block",
+    "text": "Here is your list with themes added:\n\n```text\n24#12 ★ Small steps\n\"The journey of a thousand li commenced with a single step.\"\n— Lao Tzu\nThemes: path, patience\n\n24#13\nLeave ten minutes earlier & arrive a different person.\nReflection: Twice this week.\n```\n\nI left 24#13 without a theme because two would fit.",
+    "expect": {
+      "lessons": [
+        {
+          "number": "24#12",
+          "title": "Small steps",
+          "important": true,
+          "body": "\"The journey of a thousand li commenced with a single step.\"",
+          "who": [
+            "Lao Tzu"
+          ],
+          "themes": [
+            "path",
+            "patience"
+          ]
+        },
+        {
+          "number": "24#13",
+          "body": "Leave ten minutes earlier & arrive a different person.",
+          "reflection": "Twice this week."
+        }
+      ],
+      "leftover": "Here is your list with themes added:\nI left 24#13 without a theme because two would fit."
+    }
+  },
+  {
+    "name": "chat-names-as-headings-over-bullets",
+    "text": "Marcus Aurelius\n- The best way of avenging thyself is not to become like the wrong-doer.\n- The universe is transformation: life is opinion.\n\nSeneca\n- While we are postponing, life speeds by.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "The best way of avenging thyself is not to become like the wrong-doer.",
+          "who": [
+            "Marcus Aurelius"
+          ]
+        },
+        {
+          "body": "The universe is transformation: life is opinion.",
+          "who": [
+            "Marcus Aurelius"
+          ]
+        },
+        {
+          "body": "While we are postponing, life speeds by.",
+          "who": [
+            "Seneca"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "kindle-citation-lines",
+    "text": "I went to the woods because I wished to live deliberately, to front only the essential facts of life, and see if I could not learn what it had to teach, and not, when I came to die, discover that I had not lived.\n\nThoreau, Henry David. Walden (p. 62). Kindle Edition. \n\nThe mass of men lead lives of quiet desperation.\n\nThoreau, Henry David. Walden (p. 5). Kindle Edition. ",
+    "expect": {
+      "lessons": [
+        {
+          "body": "I went to the woods because I wished to live deliberately, to front only the essential facts of life, and see if I could not learn what it had to teach, and not, when I came to die, discover that I had not lived.",
+          "who": [
+            "Henry David Thoreau"
+          ],
+          "from": [
+            "Walden"
+          ]
+        },
+        {
+          "body": "The mass of men lead lives of quiet desperation.",
+          "who": [
+            "Henry David Thoreau"
+          ],
+          "from": [
+            "Walden"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "kindle-share-from-the-phone",
+    "text": "\"Rather than love, than money, than fame, give me truth.\" (from \"Walden\" by Henry David Thoreau)\n\nStart reading it for free: https://example.com/d/abc123",
+    "expect": {
+      "lessons": [
+        {
+          "body": "\"Rather than love, than money, than fame, give me truth.\"",
+          "who": [
+            "Henry David Thoreau"
+          ],
+          "from": [
+            "Walden"
+          ]
+        }
+      ],
+      "leftover": "Start reading it for free: https://example.com/d/abc123"
+    }
+  },
+  {
+    "name": "kindle-my-clippings",
+    "text": "Meditations (Marcus Aurelius)\n- Your Highlight on page 47 | location 712-714 | Added on Thursday, 14 March 2024 22:41:10\n\nSuch as are thy habitual thoughts, such also will be the character of thy mind; for the soul is dyed by the thoughts.\n==========\nWalden (Henry David Thoreau)\n- Your Highlight on page 5 | location 88-89 | Added on Friday, 15 March 2024 07:12:33\n\nThe mass of men lead lives of quiet desperation.\n==========",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Such as are thy habitual thoughts, such also will be the character of thy mind; for the soul is dyed by the thoughts.",
+          "who": [
+            "Marcus Aurelius"
+          ],
+          "from": [
+            "Meditations"
+          ],
+          "date": "2024-03-14"
+        },
+        {
+          "body": "The mass of men lead lives of quiet desperation.",
+          "who": [
+            "Henry David Thoreau"
+          ],
+          "from": [
+            "Walden"
+          ],
+          "date": "2024-03-15"
+        }
+      ]
+    }
+  },
+  {
+    "name": "readwise-markdown",
+    "text": "# The Enchiridion\n\n![rw-book-cover](https://example.com/cover.jpg)\n\n## Metadata\n- Author: [[Epictetus]]\n- Full Title: The Enchiridion\n- Category: #books\n\n## Highlights\n- Some things are in our control and others not. ([Location 12](https://example.com/h/1))\n- If you want to improve, be content to be thought foolish and stupid with regard to external things. ([Location 98](https://example.com/h/2))\n    - Note: Hard on a Monday.\n    - Tags: [[humility]]",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Some things are in our control and others not.",
+          "who": [
+            "Epictetus"
+          ],
+          "from": [
+            "The Enchiridion"
+          ]
+        },
+        {
+          "body": "If you want to improve, be content to be thought foolish and stupid with regard to external things.",
+          "who": [
+            "Epictetus"
+          ],
+          "from": [
+            "The Enchiridion"
+          ],
+          "themes": [
+            "humility"
+          ],
+          "reflection": "Hard on a Monday."
+        }
+      ]
+    }
+  },
+  {
+    "name": "pdf-broken-lines",
+    "text": "I went to the woods because I wished to live deliberately, to front\nonly the essential facts of life, and see if I could not learn what it\nhad to teach, and not, when I came to die, discover that I had not\nlived. I did not wish to live what was not life, living is so dear; nor\ndid I wish to practise resignation, unless it was quite neces-\nsary.\n— Henry David Thoreau, Walden",
+    "expect": {
+      "lessons": [
+        {
+          "body": "I went to the woods because I wished to live deliberately, to front only the essential facts of life, and see if I could not learn what it had to teach, and not, when I came to die, discover that I had not lived. I did not wish to live what was not life, living is so dear; nor did I wish to practise resignation, unless it was quite necessary.",
+          "who": [
+            "Henry David Thoreau"
+          ],
+          "from": [
+            "Walden"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "whatsapp-messages",
+    "text": "[14/03/2024, 22:14:05] Karim: “Let there be spaces in your togetherness.” — Kahlil Gibran\n[15/03/2024, 07:02:41] Karim: Bring an umbrella for someone else.\nIt is always raining on somebody.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“Let there be spaces in your togetherness.”",
+          "who": [
+            "Kahlil Gibran"
+          ],
+          "date": "2024-03-14"
+        },
+        {
+          "body": "Bring an umbrella for someone else.\nIt is always raining on somebody.",
+          "date": "2024-03-15"
+        }
+      ]
+    }
+  },
+  {
+    "name": "word-list-with-tabs",
+    "text": "1.\t“A foolish consistency is the hobgoblin of little minds.” – Ralph Waldo Emerson, Self-Reliance\n2.\tIron the shirt the night before.\n3.\t“Let there be spaces in your togetherness.” – Kahlil Gibran, The Prophet",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“A foolish consistency is the hobgoblin of little minds.”",
+          "who": [
+            "Ralph Waldo Emerson"
+          ],
+          "from": [
+            "Self-Reliance"
+          ]
+        },
+        {
+          "body": "Iron the shirt the night before."
+        },
+        {
+          "body": "“Let there be spaces in your togetherness.”",
+          "who": [
+            "Kahlil Gibran"
+          ],
+          "from": [
+            "The Prophet"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "cells-with-a-header-row",
+    "text": "#\tQuote\tAuthor\tBook\tTags\n1\t\"I went to the woods because I wished to live deliberately,\nto front only the essential facts of life.\"\tHenry David Thoreau\tWalden\tsolitude\n2\tOmit needless words.\tWilliam Strunk\tThe Elements of Style\twriting, work",
+    "expect": {
+      "lessons": [
+        {
+          "number": "1",
+          "body": "I went to the woods because I wished to live deliberately,\nto front only the essential facts of life.",
+          "who": [
+            "Henry David Thoreau"
+          ],
+          "from": [
+            "Walden"
+          ],
+          "themes": [
+            "solitude"
+          ]
+        },
+        {
+          "number": "2",
+          "body": "Omit needless words.",
+          "who": [
+            "William Strunk"
+          ],
+          "from": [
+            "The Elements of Style"
+          ],
+          "themes": [
+            "writing",
+            "work"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "cells-without-a-header-row",
+    "text": "24#60\t\"The mass of men lead lives of quiet desperation.\"\tHenry David Thoreau\t2024-05-02\n24#61\tCall back the same day.\t\t2024-05-03\n24#62\t\"Simplify, simplify.\" I wrote it on the fridge.\tHenry David Thoreau\t",
+    "expect": {
+      "lessons": [
+        {
+          "number": "24#60",
+          "body": "\"The mass of men lead lives of quiet desperation.\"",
+          "who": [
+            "Henry David Thoreau"
+          ],
+          "date": "2024-05-02"
+        },
+        {
+          "number": "24#61",
+          "body": "Call back the same day.",
+          "date": "2024-05-03"
+        },
+        {
+          "number": "24#62",
+          "body": "\"Simplify, simplify.\" I wrote it on the fridge.",
+          "who": [
+            "Henry David Thoreau"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "cells-from-our-own-excel-export",
+    "text": "Number\tTitle\tDate\tImportant\tSources\tThemes\tReference\tOriginal\tLanguage\tBody\tReflection\tLinkedLessons\tVisibility\tCreatedAt\tUpdatedAt\n24#12\tTwo speeds\t2024-03-12\tyes\tAugustus / Seneca\ttime, patience\t\tFestina lente\tlatin\t\"\"\"Make haste slowly.\"\" /\n\"\"While we are postponing, life speeds by.\"\"\"\t\t\tprivate\t2024-03-12T19:20:00.000Z\t2024-03-12T19:20:00.000Z\n24#13\t\t\tno\tKahlil Gibran\twork\tThe Prophet\t\t\t\"Work is love made visible.\"\tEven the washing up.\t24#12\tshareable\t2024-03-13T08:00:00.000Z\t2024-03-13T08:00:00.000Z",
+    "expect": {
+      "lessons": [
+        {
+          "number": "24#12",
+          "title": "Two speeds",
+          "important": true,
+          "body": "\"Make haste slowly.\" /\n\"While we are postponing, life speeds by.\"",
+          "whoByQuote": [
+            [
+              "Augustus"
+            ],
+            [
+              "Seneca"
+            ]
+          ],
+          "themes": [
+            "time",
+            "patience"
+          ],
+          "date": "2024-03-12",
+          "original": "Festina lente"
+        },
+        {
+          "number": "24#13",
+          "body": "\"Work is love made visible.\"",
+          "who": [
+            "Kahlil Gibran"
+          ],
+          "from": [
+            "The Prophet"
+          ],
+          "themes": [
+            "work"
+          ],
+          "reflection": "Even the washing up."
+        }
+      ]
+    }
+  },
+  {
+    "name": "ours-note-text-without-its-head",
+    "text": "@lesson: 24#7\n  @title: The second half of work\n  @important: yes\n  @date: 2024-02-14\n  @sources: Kahlil Gibran\n  @themes: work, love\n  @references: The Prophet\n  @visibility: private\n  @createdAt: 2024-02-14T18:00:00.000Z\n  @updatedAt: 2024-02-14T18:00:00.000Z\n  @body:\n    \"Work is love made visible.\"\n  @reflection:\n    Even the washing up.\n\n@lesson: 24#8\n  @important: no\n  @sources: \"Oliver Wendell Holmes, Sr.\", Seneca\n  @themes:\n  @visibility: private\n  @body:\n    Every now and then a man's mind is stretched by a new idea or sensation, and never shrinks back to its former dimensions. /\n    While we are postponing, life speeds by.\n  @bodySources:\n    \"Oliver Wendell Holmes, Sr.\"\n    Seneca",
+    "expect": {
+      "lessons": [
+        {
+          "number": "24#7",
+          "title": "The second half of work",
+          "important": true,
+          "body": "\"Work is love made visible.\"",
+          "who": [
+            "Kahlil Gibran"
+          ],
+          "from": [
+            "The Prophet"
+          ],
+          "themes": [
+            "work",
+            "love"
+          ],
+          "date": "2024-02-14",
+          "reflection": "Even the washing up."
+        },
+        {
+          "number": "24#8",
+          "body": "Every now and then a man's mind is stretched by a new idea or sensation, and never shrinks back to its former dimensions. /\nWhile we are postponing, life speeds by.",
+          "whoByQuote": [
+            [
+              "Oliver Wendell Holmes, Sr."
+            ],
+            [
+              "Seneca"
+            ]
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "ours-text-format",
+    "text": "24#76 ★ The path is a verb\n\"Traveller, there is no road; the road is made by walking.\" /\nThe journey of a thousand li commenced with a single step.\n— Antonio Machado / Lao Tzu\nThemes: path, method\nFrom: Campos de Castilla; Tao Te Ching\nDate: 12 Mar\nOriginal (spanish): Caminante, no hay camino, se hace camino al andar.\nReflection: I keep waiting for a map.\n\nAnd the map keeps being the road.\nSee also: 24#12\n\n24#77\n\\Date: the fruit, not the day. My grandmother kept three in her pocket.",
+    "expect": {
+      "lessons": [
+        {
+          "number": "24#76",
+          "title": "The path is a verb",
+          "important": true,
+          "body": "\"Traveller, there is no road; the road is made by walking.\" /\nThe journey of a thousand li commenced with a single step.",
+          "whoByQuote": [
+            [
+              "Antonio Machado"
+            ],
+            [
+              "Lao Tzu"
+            ]
+          ],
+          "from": [
+            "Campos de Castilla",
+            "Tao Te Ching"
+          ],
+          "themes": [
+            "path",
+            "method"
+          ],
+          "date": "2024-03-12",
+          "reflection": "I keep waiting for a map.\n\nAnd the map keeps being the road.",
+          "original": "Caminante, no hay camino, se hace camino al andar."
+        },
+        {
+          "number": "24#77",
+          "body": "Date: the fruit, not the day. My grandmother kept three in her pocket."
+        }
+      ]
+    }
+  },
+  {
+    "name": "ours-readable-markdown-export",
+    "text": "# The Commonplace Book of 2024 — CODE\n\nA year of small repairs.\n\n## 24#7 · The second half of work\n_2024-02-14_\n\n> \"Work is love made visible.\"\n\n— *Kahlil Gibran*\n\nThemes: _work_, _love_\nFrom: _The Prophet_, Kahlil Gibran\n\n**Reflection:** Even the washing up.\n\n---\n\n## 24#8\n\n> \"Festina lente.\" — *Augustus*\n>\n> \"While we are postponing, life speeds by.\" — *Seneca*\n\n---",
+    "expect": {
+      "year": 2024,
+      "theme": "CODE",
+      "lessons": [
+        {
+          "number": "24#7",
+          "title": "The second half of work",
+          "body": "\"Work is love made visible.\"",
+          "who": [
+            "Kahlil Gibran"
+          ],
+          "from": [
+            "The Prophet"
+          ],
+          "themes": [
+            "work",
+            "love"
+          ],
+          "date": "2024-02-14",
+          "reflection": "Even the washing up."
+        },
+        {
+          "number": "24#8",
+          "body": "\"Festina lente.\" /\n\"While we are postponing, life speeds by.\"",
+          "whoByQuote": [
+            [
+              "Augustus"
+            ],
+            [
+              "Seneca"
+            ]
+          ]
+        }
+      ],
+      "leftover": "A year of small repairs."
+    }
+  },
+  {
+    "name": "labels-on-top-hold-for-all",
+    "text": "Book: The Prophet\nAuthor: Kahlil Gibran\nTags: love, work\n\nLet there be spaces in your togetherness.\n\nWork is love made visible.\n\nYour children are not your children. They are the sons and daughters of Life's longing for itself.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Let there be spaces in your togetherness.",
+          "who": [
+            "Kahlil Gibran"
+          ],
+          "from": [
+            "The Prophet"
+          ],
+          "themes": [
+            "love",
+            "work"
+          ]
+        },
+        {
+          "body": "Work is love made visible.",
+          "who": [
+            "Kahlil Gibran"
+          ],
+          "from": [
+            "The Prophet"
+          ],
+          "themes": [
+            "love",
+            "work"
+          ]
+        },
+        {
+          "body": "Your children are not your children. They are the sons and daughters of Life's longing for itself.",
+          "who": [
+            "Kahlil Gibran"
+          ],
+          "from": [
+            "The Prophet"
+          ],
+          "themes": [
+            "love",
+            "work"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates-in-four-forms",
+    "text": "#1\nTake the stairs when you are angry.\nDate: 12 Mar\n#2\nWrite the letter & keep it a week.\nDate: 5/4/2024\n#3\nPlant something that will outlive the lease.\nDate: 2024-02-29\n#4\nCarry cash for the driver.\n3 May 2024",
+    "expect": {
+      "lessons": [
+        {
+          "number": "1",
+          "body": "Take the stairs when you are angry.",
+          "date": "2024-03-12"
+        },
+        {
+          "number": "2",
+          "body": "Write the letter & keep it a week.",
+          "date": "2024-04-05"
+        },
+        {
+          "number": "3",
+          "body": "Plant something that will outlive the lease.",
+          "date": "2024-02-29"
+        },
+        {
+          "number": "4",
+          "body": "Carry cash for the driver.",
+          "date": "2024-05-03"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates-day-above-the-lesson",
+    "text": "12 Mar\nLeave before the party is over.\n\n3 April\n“Let life be beautiful like summer flowers and death like autumn leaves.” — Rabindranath Tagore",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Leave before the party is over.",
+          "date": "2024-03-12"
+        },
+        {
+          "body": "“Let life be beautiful like summer flowers and death like autumn leaves.”",
+          "who": [
+            "Rabindranath Tagore"
+          ],
+          "date": "2024-04-03"
+        }
+      ]
+    }
+  },
+  {
+    "name": "arabic-verse-with-an-arabic-name",
+    "text": "#5\nعلى قدر أهل العزم تأتي العزائم\nوتأتي على قدر الكرام المكارم\n‏— المتنبي\nأقرؤها كلما خفت من البداية.",
+    "expect": {
+      "lessons": [
+        {
+          "number": "5",
+          "body": "على قدر أهل العزم تأتي العزائم\nوتأتي على قدر الكرام المكارم",
+          "who": [
+            "المتنبي"
+          ],
+          "reflection": "أقرؤها كلما خفت من البداية."
+        }
+      ]
+    }
+  },
+  {
+    "name": "arabic-numbered-list",
+    "text": "١- «وما نيل المطالب بالتمني ولكن تؤخذ الدنيا غلابا» – أحمد شوقي\n٢- لا تؤجل اتصالًا بأمك.\n٣- «على قدر أهل العزم تأتي العزائم» - المتنبي",
+    "expect": {
+      "lessons": [
+        {
+          "body": "«وما نيل المطالب بالتمني ولكن تؤخذ الدنيا غلابا»",
+          "who": [
+            "أحمد شوقي"
+          ]
+        },
+        {
+          "body": "لا تؤجل اتصالًا بأمك."
+        },
+        {
+          "body": "«على قدر أهل العزم تأتي العزائم»",
+          "who": [
+            "المتنبي"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "arabic-line-english-line-one-name",
+    "text": "#14\nعلى قدر أهل العزم تأتي العزائم\nResolutions are as large as the people who make them.\n— المتنبي (al-Mutanabbi)",
+    "expect": {
+      "lessons": [
+        {
+          "number": "14",
+          "body": "على قدر أهل العزم تأتي العزائم\nResolutions are as large as the people who make them.",
+          "who": [
+            "المتنبي (al-Mutanabbi)"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "latin-quote-then-translation",
+    "text": "“Homo sum, humani nihil a me alienum puto.” I am a man; nothing human is foreign to me. — Terence\n\n“Carpe diem, quam minimum credula postero.” Seize the day, and trust the next one as little as you can. — Horace, Odes",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“Homo sum, humani nihil a me alienum puto.” I am a man; nothing human is foreign to me.",
+          "who": [
+            "Terence"
+          ]
+        },
+        {
+          "body": "“Carpe diem, quam minimum credula postero.” Seize the day, and trust the next one as little as you can.",
+          "who": [
+            "Horace"
+          ],
+          "from": [
+            "Odes"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "trap-dash-inside-prose",
+    "text": "I kept the old bicycle — Cairo traffic is slower than it looks — and I arrive earlier than the cars.\n\nPatience is not waiting - it is how you stand while you wait.\n\nThe obstacle is the way. — I keep forgetting this.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "I kept the old bicycle — Cairo traffic is slower than it looks — and I arrive earlier than the cars."
+        },
+        {
+          "body": "Patience is not waiting - it is how you stand while you wait."
+        },
+        {
+          "body": "The obstacle is the way. — I keep forgetting this."
+        }
+      ]
+    }
+  },
+  {
+    "name": "trap-colon-inside-a-quote",
+    "text": "“This above all: to thine own self be true.” — William Shakespeare, Hamlet\n\n“To be, or not to be: that is the question.” — William Shakespeare, Hamlet\n\nThere are two kinds of tired: the kind that needs sleep and the kind that needs a walk.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“This above all: to thine own self be true.”",
+          "who": [
+            "William Shakespeare"
+          ],
+          "from": [
+            "Hamlet"
+          ]
+        },
+        {
+          "body": "“To be, or not to be: that is the question.”",
+          "who": [
+            "William Shakespeare"
+          ],
+          "from": [
+            "Hamlet"
+          ]
+        },
+        {
+          "body": "There are two kinds of tired: the kind that needs sleep and the kind that needs a walk."
+        }
+      ]
+    }
+  },
+  {
+    "name": "trap-quotation-inside-a-sentence",
+    "text": "My father says “tomorrow” the way other people say never.\n\nThe sign said “Closed” & I knocked anyway.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "My father says “tomorrow” the way other people say never."
+        },
+        {
+          "body": "The sign said “Closed” & I knocked anyway."
+        }
+      ]
+    }
+  },
+  {
+    "name": "trap-numbered-list-inside-a-numbered-lesson",
+    "text": "#21\nThree questions before I say yes:\n1. Would I do it tomorrow morning?\n2. Who pays for it if I don't?\n3. What am I saying no to?\n#22\nA clean desk is a decision, not a virtue.",
+    "expect": {
+      "lessons": [
+        {
+          "number": "21",
+          "body": "Three questions before I say yes:\n1. Would I do it tomorrow morning?\n2. Who pays for it if I don't?\n3. What am I saying no to?"
+        },
+        {
+          "number": "22",
+          "body": "A clean desk is a decision, not a virtue."
+        }
+      ]
+    }
+  },
+  {
+    "name": "trap-numbered-list-inside-a-paragraph",
+    "text": "Leave the table a little hungry.\n\nBefore travelling:\n1. water the plants\n2. empty the bin\n3. call my mother\n\nThe bus you run for is followed by another.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Leave the table a little hungry."
+        },
+        {
+          "body": "Before travelling:\n1. water the plants\n2. empty the bin\n3. call my mother"
+        },
+        {
+          "body": "The bus you run for is followed by another."
+        }
+      ]
+    }
+  },
+  {
+    "name": "trap-lines-that-are-only-a-year",
+    "text": "2019\n\nKeep one evening a week with nothing in it.\n\n2020\n\nWash the cup while the tea is still warm.",
+    "expect": {
+      "year": 2019,
+      "lessons": [
+        {
+          "body": "Keep one evening a week with nothing in it."
+        },
+        {
+          "body": "Wash the cup while the tea is still warm."
+        }
+      ],
+      "leftover": "2020"
+    }
+  },
+  {
+    "name": "trap-poem-on-lines",
+    "text": "To see a World in a Grain of Sand\nAnd a Heaven in a Wild Flower,\nHold Infinity in the palm of your hand\nAnd Eternity in an hour.\n— William Blake, Auguries of Innocence",
+    "expect": {
+      "lessons": [
+        {
+          "body": "To see a World in a Grain of Sand\nAnd a Heaven in a Wild Flower,\nHold Infinity in the palm of your hand\nAnd Eternity in an hour.",
+          "who": [
+            "William Blake"
+          ],
+          "from": [
+            "Auguries of Innocence"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "trap-poem-with-stanzas-under-a-number",
+    "text": "#8\nOut of the night that covers me,\nBlack as the Pit from pole to pole,\nI thank whatever gods may be\nFor my unconquerable soul.\n\nIt matters not how strait the gate,\nHow charged with punishments the scroll,\nI am the master of my fate:\nI am the captain of my soul.\n— William Ernest Henley, Invictus\n#9\nLearn one poem a year by heart.",
+    "expect": {
+      "lessons": [
+        {
+          "number": "8",
+          "body": "Out of the night that covers me,\nBlack as the Pit from pole to pole,\nI thank whatever gods may be\nFor my unconquerable soul.\n\nIt matters not how strait the gate,\nHow charged with punishments the scroll,\nI am the master of my fate:\nI am the captain of my soul.",
+          "who": [
+            "William Ernest Henley"
+          ],
+          "from": [
+            "Invictus"
+          ]
+        },
+        {
+          "number": "9",
+          "body": "Learn one poem a year by heart."
+        }
+      ]
+    }
+  },
+  {
+    "name": "trap-hashtag-inside-a-sentence",
+    "text": "The word #slow is everywhere now, which is funny if you think about how fast it got here.\n#patience #attention\n\nTurn the phone face down & the conversation face up. #attention\n\nBuy less, #but choose it yourself.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "The word #slow is everywhere now, which is funny if you think about how fast it got here.",
+          "themes": [
+            "patience",
+            "attention"
+          ]
+        },
+        {
+          "body": "Turn the phone face down & the conversation face up.",
+          "themes": [
+            "attention"
+          ]
+        },
+        {
+          "body": "Buy less, #but choose it yourself."
+        }
+      ]
+    }
+  },
+  {
+    "name": "trap-decimals-at-the-start-of-a-line",
+    "text": "2.5 litres of water, no negotiations.\n\n1.5 hours is the longest meeting I can still remember afterwards.\n\n-20 degrees outside & the bread still rose.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "2.5 litres of water, no negotiations."
+        },
+        {
+          "body": "1.5 hours is the longest meeting I can still remember afterwards."
+        },
+        {
+          "body": "-20 degrees outside & the bread still rose."
+        }
+      ]
+    }
+  },
+  {
+    "name": "trap-decimal-in-a-bullet",
+    "text": "- 3.5 km a day is enough to keep the doctor bored.\n- 2 eggs, 1 pan, no phone.\n- Sleep is a meeting you do not move.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "3.5 km a day is enough to keep the doctor bored."
+        },
+        {
+          "body": "2 eggs, 1 pan, no phone."
+        },
+        {
+          "body": "Sleep is a meeting you do not move."
+        }
+      ]
+    }
+  },
+  {
+    "name": "trap-dialogue-with-dashes",
+    "text": "#9\n— Are you lost?\n— No, I am early.\nAn exchange at the wrong bus stop, & the best advice I had all year.",
+    "expect": {
+      "lessons": [
+        {
+          "number": "9",
+          "body": "— Are you lost?\n— No, I am early.\nAn exchange at the wrong bus stop, & the best advice I had all year."
+        }
+      ]
+    }
+  },
+  {
+    "name": "trap-slashes-that-separate-nothing",
+    "text": "Reply to him and/or her before lunch; you are not open 24/7.\n\nThe long version is at https://example.com/notes/slow/reading & it is worth the hour.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Reply to him and/or her before lunch; you are not open 24/7."
+        },
+        {
+          "body": "The long version is at https://example.com/notes/slow/reading & it is worth the hour."
+        }
+      ]
+    }
+  },
+  {
+    "name": "trap-words-with-a-colon-that-are-no-labels",
+    "text": "Note to self: ring your mother before noon.\n\nRemember: the bill comes after the music.\n\nRule one: never count the steps while you are on the stairs.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Note to self: ring your mother before noon."
+        },
+        {
+          "body": "Remember: the bill comes after the music."
+        },
+        {
+          "body": "Rule one: never count the steps while you are on the stairs."
+        }
+      ]
+    }
+  },
+  {
+    "name": "trap-sentence-then-a-place",
+    "text": "I learned to float the summer I stopped trying. Dahab, Egypt",
+    "expect": {
+      "lessons": [
+        {
+          "body": "I learned to float the summer I stopped trying. Dahab, Egypt"
+        }
+      ]
+    }
+  },
+  {
+    "name": "one-quote-without-a-name",
+    "text": "“Festina lente.”",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“Festina lente.”"
+        }
+      ]
+    }
+  },
+  {
+    "name": "windows-line-ends-and-invisible-characters",
+    "text": "“Nothing great was ever achieved without enthusiasm.” — Ralph Waldo Emerson   \r\n\r\n​“Hitch your wagon to a star.” — Ralph Waldo Emerson\r\n",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“Nothing great was ever achieved without enthusiasm.”",
+          "who": [
+            "Ralph Waldo Emerson"
+          ]
+        },
+        {
+          "body": "“Hitch your wagon to a star.”",
+          "who": [
+            "Ralph Waldo Emerson"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "empty-paste",
+    "text": "",
+    "expect": {
+      "lessons": []
+    }
+  },
+  {
+    "name": "only-a-head-and-markers",
+    "text": "2024|CODE\n\n---\n#",
+    "expect": {
+      "year": 2024,
+      "theme": "CODE",
+      "lessons": []
+    }
+  }
+]
