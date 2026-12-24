@@ -336,6 +336,23 @@ describe('what he decides stays with the lesson', () => {
     expect(again.saved()!.lessons[2]).toMatchObject({ sourceIds: [], themeIds: [expect.any(String)] });
   });
 
+  it('when all of the page is deleted and taken back, but not in another note', async () => {
+    const { user, saved, sn, desk } = await writing(LIST);
+    await user.click(within(card(/private/)).getByRole('button', { name: 'Leave out' }));
+    const [text, kept] = [field().value, serializeMarkdown(saved()!)];
+    fireEvent.change(field(), { target: { value: '' } });
+    expect(saved()!.draft).toBeUndefined();
+    fireEvent.change(field(), { target: { value: text } });
+    expect(await screen.findByRole('button', { name: 'Add 1 and change 1' })).toBeInTheDocument();
+    expect(within(card(/private/)).getByRole('button', { name: 'Take it' })).toBeInTheDocument();
+    // Cut here, pasted there: there it is a page like any other.
+    fireEvent.change(field(), { target: { value: '' } });
+    act(() => sn.openNote(kept.replace(/\n@draft:[\s\S]*?\n---/, '\n---').replace(/^@choices.*\n/m, ''), { uuid: 'note-2' }));
+    await desk('Write');
+    fireEvent.change(field(), { target: { value: text } });
+    expect(await screen.findByRole('button', { name: 'Add 2 and change 1' })).toBeInTheDocument();
+  });
+
   it('a lesson that was left out stays on the page with its name, book and themes; Undo gives all of it back', async () => {
     const text = 'Sure! Two from Walden:\n\nFrom: Walden\nWho: Henry David Thoreau\n\nThings do not change; we change.\n\nTo affect the quality of the day, that is the highest of arts.';
     const { user, desk, saved } = await writing(text.slice(text.indexOf('From')));

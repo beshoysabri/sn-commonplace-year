@@ -14,6 +14,8 @@ import { Understood, type Choose } from './Understood';
 type Side = 'page' | 'read';
 /** Turning the phone builds the page anew; he stays on the side he was on. */
 const sides = new WeakMap<YearStore, Side>();
+/** The page as it was before he deleted all of it: with Ctrl+Z, or pasted back into the same note, it is that page again. */
+const emptied = new WeakMap<YearStore, { noteId: string | null; draft: Draft }>();
 
 interface WriteProps {
   store: YearStore;
@@ -60,9 +62,12 @@ export function Write({ store, data, draft, locked, startAt, onDone, onClose }: 
     setText(clean);
     setPushed(clean.trim() ? clean : '');
     // "Page tidied. Undo" speaks of the page as it was before he went on writing.
-    const { toast, undo } = store.getSnapshot();
+    const { toast, undo, noteId, draft: now } = store.getSnapshot();
     if (toast && isPageStep(undo) && undo !== PAGE_STEPS.clear) store.dismissToast(toast.id);
-    store.setDraft(withText(store.getSnapshot().draft, clean, data));
+    if (now && !clean.trim()) emptied.set(store, { noteId, draft: now });
+    const last = emptied.get(store);
+    const back = last && last.noteId === noteId && last.draft.text === clean ? last.draft : null;
+    store.setDraft(withText(now ?? back, clean, data));
   };
 
   const choices = choicesOf(draft);
