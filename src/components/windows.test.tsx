@@ -27,6 +27,11 @@ const lesson = (y: CommonplaceYear | null, number: string) => y!.lessons.find((l
 const latest = (sn: App['sn'], opened: CommonplaceYear) => (sn.saves().length > 0 ? parseMarkdown(sn.saves().at(-1)!.text) : opened);
 const who = (y: CommonplaceYear | null, ids: string[] = []) => ids.map((id) => y!.sources.find((s) => s.id === id)?.name);
 
+/** A finger at a place on the screen. */
+const tap = (el: HTMLElement, clientX: number, clientY: number) => {
+  for (const type of ['pointerdown', 'pointerup', 'click']) fireEvent(el, new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY }));
+};
+
 beforeEach(() => void vi.useFakeTimers({ shouldAdvanceTime: true }));
 afterEach(() => {
   vi.useRealTimers();
@@ -297,6 +302,37 @@ describe('every window', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('the second half of a double tap presses nothing in the window that has come up', async () => {
+    const { user, sn } = openApp(yearOf(YEAR));
+    const open = () => screen.getByRole('dialog', { name: 'Lesson 26#1' });
+    for (const under of [() => screen.getByRole('button', { name: 'Remove Marcus Aurelius' }), () => screen.getByRole('button', { name: 'Delete' }), () => screen.getByRole('button', { name: 'Done' }), () => open().parentElement!]) {
+      tap(screen.getByRole('article', { name: 'Lesson 26#1' }), 40, 600);
+      tap(under(), 45, 595);
+      expect(open()).toBeInTheDocument();
+      await user.keyboard('{Escape}');
+    }
+    expect(sn.saves()).toHaveLength(0);
+
+    // Elsewhere, a moment later, or after something was done, it is a press like any other. Next goes as fast as he likes.
+    const next = () => screen.getByRole('button', { name: 'Next lesson' });
+    tap(screen.getByRole('article', { name: 'Lesson 26#1' }), 40, 600);
+    tap(next(), 380, 20);
+    tap(next(), 380, 20);
+    expect(screen.getByRole('dialog', { name: 'Lesson 26#3' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await view(user, 'Themes');
+    tap(screen.getByRole('button', { name: 'Edit theme path' }), 480, 700);
+    act(() => void vi.advanceTimersByTime(600));
+    tap(screen.getByRole('button', { name: 'Plum' }), 480, 700);
+    act(() => void vi.advanceTimersByTime(400));
+    expect(sn.saves()).toHaveLength(1);
+    await user.keyboard('{Escape}');
+    tap(screen.getByRole('button', { name: 'Edit theme path' }), 480, 700);
+    await user.keyboard('{Tab}');
+    tap(screen.getByRole('button', { name: 'Done' }), 480, 700);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('is gone when the note became plain text, and does not come up again with the year', async () => {
     const { user, sn } = openApp(yearOf(YEAR));
     await user.click(screen.getByRole('article', { name: 'Lesson 26#3' }));
@@ -506,15 +542,15 @@ describe('the lesson window', () => {
     expect(screen.getByRole('button', { name: 'Previous lesson' })).toBeDisabled();
   });
 
-  it('a double tap on Delete deletes one lesson, not the next one too', async () => {
-    const { user, saved } = openApp(yearOf(YEAR));
-    await user.click(screen.getByRole('article', { name: 'Lesson 26#1' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+  it('a double tap on Delete deletes one lesson, not the next one too', () => {
+    const { saved } = openApp(yearOf(YEAR));
+    tap(screen.getByRole('article', { name: 'Lesson 26#1' }), 200, 300);
+    tap(screen.getByRole('button', { name: 'Delete' }), 40, 600);
+    tap(screen.getByRole('button', { name: 'Delete' }), 42, 601);
     expect(saved()!.lessons.map((l) => l.number)).toEqual(['26#2', '26#3']);
     expect(status()).toHaveTextContent('26#1 deleted.');
     act(() => void vi.advanceTimersByTime(600));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    tap(screen.getByRole('button', { name: 'Delete' }), 40, 600);
     expect(saved()!.lessons.map((l) => l.number)).toEqual(['26#3']);
   });
 
@@ -897,6 +933,18 @@ describe('with the keyboard alone', () => {
     list.remove();
     await user.keyboard('e');
     expect(screen.getByRole('dialog', { name: 'Edit year' })).toBeInTheDocument();
+  });
+
+  it('a double tap on Undo in the message undoes, and does not do it again', async () => {
+    const { user, saved } = openApp(yearOf(YEAR));
+    await user.click(screen.getByRole('article', { name: 'Lesson 26#1' }));
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(within(status()).getByRole('button', { name: 'Undo' }), { detail: 1 });
+    fireEvent.click(within(status()).getByRole('button', { name: 'Redo' }), { detail: 2 });
+    expect(saved()!.lessons).toHaveLength(3);
+    expect(status()).toHaveTextContent('26#1 is back.');
+    fireEvent.click(within(status()).getByRole('button', { name: 'Redo' }), { detail: 1 });
+    expect(saved()!.lessons).toHaveLength(2);
   });
 
   it('Ctrl+Z works with the Arabic layout on', async () => {

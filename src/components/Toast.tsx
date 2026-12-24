@@ -24,7 +24,9 @@ export function Toast({ toast, onDismiss }: ToastProps) {
             <button
               type="button"
               className="cp-toast-action"
-              onClick={() => {
+              onClick={(e) => {
+                // The second half of a double tap on Undo would press the Redo that has come in its place.
+                if (e.detail > 1) return;
                 onDismiss(toast.id);
                 toast.action!.run();
               }}
