@@ -2,6 +2,7 @@
  * What divides a page: dividers, the numbers of lessons, and the marks in
  * front of the items of a list.
  */
+import { readDate } from './dates';
 import { DIGIT, westernDigits } from './text';
 
 const RULE = /^\s*(?:[—–―\-_=*~•·.]\s*){3,}$/;
@@ -90,8 +91,9 @@ export function readMark(s: string): Mark | null {
   const [, indent, head = '', open, digits, before, sign, , after, text] = m;
   if (open ? sign !== ')' : before.length > 1) return null;
   const arabic = /[٠-٩]/.test(digits);
-  // Without a space behind it, "1.5 hours" is a number and "١-الصبر" an item.
-  if (!after && !/^[\p{L}"“«„‘*]/u.test(text)) return null;
+  // Without a space behind it, "1.5 hours" is a number and "١-الصبر" an item; "14-May" is a day.
+  if (!after && (!/^[\p{L}"“«„‘*]/u.test(text) || !(arabic || /[.)]/.test(sign)))) return null;
+  if (readDate(s, 2000)) return null;
   const strong = after ? (!before && /[.)]/.test(sign)) || (!before && sign === '-') || arabic : arabic && /[.)-]/.test(sign);
   const bold = head === '**';
   const heading = !!head && (!bold || /\*\*\s*$/.test(text));

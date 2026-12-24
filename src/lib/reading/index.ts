@@ -10,7 +10,7 @@ import type { CommonplaceYear } from '../../types/commonplace';
 import { divide } from './divide';
 import { readBlock } from './lesson';
 import { isDivider } from './marks';
-import { cleanLines } from './text';
+import { cleanLines, normalizeBreaks } from './text';
 import type { Line, ReadLesson, ReadOptions, Reading, Split } from './types';
 
 export { isDivider, isNumberLine } from './marks';
@@ -44,7 +44,7 @@ export function readLessons(raw: string, options: ReadOptions): Reading {
   const saved = lines.findIndex((l) => /^@(?:lesson|commonplace):/.test(l.s));
   if (saved >= 0) return fromNote(raw, lines, options);
 
-  const page = divide(lines, options);
+  const page = divide(lines, options, normalizeBreaks(raw).split('\n'));
   const reading: Reading = { ...(page.year ? { year: page.year } : {}), ...(page.theme ? { theme: page.theme } : {}), lessons: [], leftOut: [...page.left], split: 'one', splits: [] };
   const count = new Map<Split, number>();
   for (const found of page.found) {

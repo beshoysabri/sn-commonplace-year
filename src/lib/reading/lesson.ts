@@ -342,7 +342,9 @@ function readTolerant(out: ReadLesson, block: Block, head: string, options: Read
   takeDate(out, text, options);
   let rest = text;
   const own = rest.filter((p) => !p.name).map((p) => p.s);
-  if (!block.keepBreaks && brokenByPage(own)) {
+  // A printed page has its name at the end, not between its lines.
+  const inside = rest.some((p, i) => p.name && rest.slice(i + 1).some((x) => x.s && !x.name));
+  if (!block.keepBreaks && !inside && brokenByPage(own)) {
     rest = [look({ s: joinBroken(own), n: rest[0].n }, block, options), ...rest.filter((p) => p.name)];
     out.checks.push('Broken lines were joined');
   }
@@ -398,7 +400,9 @@ function unbulleted(line: string, text: string, above: boolean, pieces: Piece[],
     const name = readCredit(credit, options.isKnown).who[0] ?? '';
     const last = [...pieces].reverse().find((p) => p.s);
     const quote = !!last && isQuotation(last.s);
-    if (options.isKnown?.(name) || (isOnlyName(name) && !SENTENCE_END.test(credit)) || (quote && isArabic(name) && words(name).length <= 5 && !SENTENCE_END.test(name))) return `— ${text}`;
+    const finished = quote || (!!last && !block.bulleted && SENTENCE_END.test(last.s));
+    const somebody = isOnlyName(name) ? !SENTENCE_END.test(credit) : isArabic(name) ? quote && words(name).length <= 5 && !SENTENCE_END.test(name) : finished && isHomely(credit);
+    if (options.isKnown?.(name) || somebody) return `— ${text}`;
   }
   return block.bulleted || readLabel(line) ? text : line;
 }
@@ -608,7 +612,7 @@ function readQuotes(out: ReadLesson, pieces: Piece[], block: Block, options: Rea
     }
   });
   next();
-  if (thought.some(Boolean) && block.number && standsApart(pieces, thought)) {
+  if (thought.some(Boolean) && standsApart(pieces, thought)) {
     guess('The words below the name are taken as the reflection', 'reflection');
   }
   writeQuotes(out, quotes, options);

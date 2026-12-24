@@ -260,7 +260,8 @@ function couldBeSomebody(t: string, isKnown?: Knows, own = false): boolean {
   const first = list[0].replace(/[^\p{L}'’]/gu, '').replace('’', "'").toLowerCase();
   if (SENTENCE_END.test(said) && !/(?:\b(?:\p{Lu}|Jr|Sr|St|Anon)\.)["”)]*$/u.test(said)) {
     const core = said.replace(/[.!?…؟]+["”“»’')]*$/, '');
-    return !CLAUSES.has(first) && isOnlyName(core.replace(/[,،].*$/, ''));
+    // "Viktor Frankl." is a name; "Nothing, Lucilius, is ours, except time." is not one with its book.
+    return !CLAUSES.has(first) && isOnlyName(core.replace(/[,،].*$/, '')) && !/[,،]\s*\p{Ll}/u.test(core);
   }
   if (isTitleCase(said)) return true;
   if (CLAUSES.has(first)) return list.length === 1 && /^(?:i|he|she|we|you|they)$/.test(first);
@@ -269,8 +270,11 @@ function couldBeSomebody(t: string, isKnown?: Knows, own = false): boolean {
 
 const DASH_LINE = new RegExp(`^${DASH}\\s*(\\S.*)$`);
 
-/** Somebody without capitals: "my mother", "A friend at work". */
-export const isHomely = (name: string) => HOMELY.test(name) && words(name).length <= 8 && !SENTENCE_END.test(name) && !VERB.test(name);
+/** "English proverb", "Zen saying" */
+const SAYING = /^(?:\p{L}[\p{L}-]*\s+){0,2}(?:proverb|saying|motto|hymn|prayer)s?$/iu;
+
+/** Somebody without a name: "my mother", "A friend at work", "English proverb". */
+export const isHomely = (name: string) => SAYING.test(name) || (HOMELY.test(name) && words(name).length <= 8 && !SENTENCE_END.test(name) && !VERB.test(name));
 
 /**
  * A line that is only a name behind a dash; returns what stands behind it.
@@ -361,10 +365,14 @@ function isTail(text: string, tail: string, { isKnown, dashed }: InlineOptions):
   const name = readCredit(tail, isKnown).who[0] ?? '';
   if (!name || SENTENCE_END.test(tail) || opensQuote(tail)) return false;
   if (isKnown?.(name)) return true;
-  if (isArabic(name)) return !!dashed && words(tail).length <= 5 && couldBeCredit(tail);
+  if (isArabic(name)) return couldBeCredit(tail) && (dashed ? words(tail).length <= 5 : words(text).length >= 3 && isArabicName(name));
   if (NO_NAMES.has(words(name)[0])) return false;
   return words(text).length >= 3 && (isOnlyName(name) || isVerse(name) || (!!dashed && (isHomely(name) || couldBeCredit(tail) && words(tail).length <= 4)));
 }
+
+/** Without capitals to show it: up to three words, or more with a word that only names have, and none that makes a sentence. */
+const isArabicName = (s: string) =>
+  words(s).length <= (/(?:^|\s)(?:بن|ابن|بنت|أبو|أبي|أبا|عبد|آل)(?=\s)/.test(s) ? 7 : 3) && !/(?:^|\s)(?:و?هو|و?هي|في|من|على|إلى|عن|مع|لا|لم|لن|ما|كل|يا|كان|كانت|أن|إن|ثم|قد|بلا|حتى|والحمد)(?=\s|$)/.test(s);
 
 function behind(text: string, dashed: boolean, isKnown?: Knows, quotation = false): Omit<Inline, 'text'> | null {
   if (isArabic(text)) return behindArabic(text, dashed, isKnown);

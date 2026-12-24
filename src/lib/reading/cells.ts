@@ -197,12 +197,15 @@ function tabTables(lines: string[]): Table[] {
   const rows = rowsFromText(lines.join('\n'));
   const isRow = (r: Row | undefined) => !!r && r.cells.length > 1 && !r.cells[0].trimStart().startsWith('\\') && filled(r) >= 2;
   const follows = (a: Row, b: Row | undefined) => !!b && b.lines[0] === a.lines[1] + 1;
+  // Below a row, one with empty cells is a row too; below a header even one that lost them, unless it has a name of its own.
+  const goesOn = (r: Row, headed: boolean) => (r.cells.length > 1 && !!r.cells[0].trim() && !ONLY_MARK.test(r.cells[0])) || (headed && r.cells.length === 1 && !inlineName(r.cells[0]));
   const runs: Row[][] = [];
   for (let i = 0; i < rows.length; i++) {
     if (!isRow(rows[i])) continue;
     const run = [rows[i]];
     // A row with one cell belongs to the table when it stands between two others.
-    while (follows(rows[i], rows[i + 1]) && (isRow(rows[i + 1]) || (follows(rows[i + 1], rows[i + 2]) && isRow(rows[i + 2])))) {
+    const headed = isHeader(rows[i].cells);
+    while (follows(rows[i], rows[i + 1]) && (isRow(rows[i + 1]) || goesOn(rows[i + 1], headed) || (follows(rows[i + 1], rows[i + 2]) && isRow(rows[i + 2])))) {
       i += 1;
       run.push(rows[i]);
     }
