@@ -85,9 +85,10 @@ export interface Plan {
 }
 
 /** What he decided, by the keys of the plan. */
-export interface Choices extends Omit<PageChoices, 'split'> {
+export interface Choices extends Omit<PageChoices, 'split' | Decided>, Required<Pick<PageChoices, Decided>> {
   split?: ReadOptions['split'];
 }
+type Decided = 'as' | 'ticks' | 'remove' | 'names';
 
 export const NO_CHOICES: Choices = { as: {}, ticks: {}, remove: [], names: {} };
 

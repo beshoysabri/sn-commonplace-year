@@ -11,7 +11,7 @@ const LINE = '@choices: ';
 export function writeChoices(choices: PageChoices | undefined): string | null {
   if (!choices) return null;
   const { as, ticks, names, takeYear, keepNumbers, split } = choices;
-  const some = <T extends object>(x: T) => (Object.keys(x).length > 0 ? x : undefined);
+  const some = <T extends object>(x?: T) => (x && Object.keys(x).length > 0 ? x : undefined);
   const said = JSON.stringify({ as: some(as), ticks: some(ticks), names: some(names), takeYear, keepNumbers, split });
   return said === '{}' ? null : `${LINE}${said}`;
 }
@@ -25,7 +25,7 @@ export function readChoices(lines: string[]): { choices?: PageChoices } {
       Object.fromEntries(Object.entries(x && typeof x === 'object' ? x : {}).filter((e): e is [string, T] => fits(e[1])));
     const isText = (v: unknown): v is string => typeof v === 'string';
     const isTick = (v: unknown): v is boolean => typeof v === 'boolean';
-    const isAs = (v: unknown): v is PageChoices['as'][string] => v === 'skip' || v === 'new' || v === 'that';
+    const isAs = (v: unknown): v is NonNullable<PageChoices['as']>[string] => v === 'skip' || v === 'new' || v === 'that';
     return {
       choices: {
         as: all(said.as, isAs),

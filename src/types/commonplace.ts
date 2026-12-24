@@ -153,13 +153,13 @@ export interface Draft {
 /** Decisions about lessons on the Desk's page, by the lesson's key there (see lib/plan). */
 export interface PageChoices {
   /** Left out, added as new although it looks known, or taken for the one it is much like. */
-  as: Record<string, 'skip' | 'new' | 'that'>;
+  as?: Record<string, 'skip' | 'new' | 'that'>;
   /** Ticks that differ from the start: `${key}|${field}`. */
-  ticks: Record<string, boolean>;
+  ticks?: Record<string, boolean>;
   /** Lessons to delete because they are gone from the page. */
-  remove: UUID[];
+  remove?: UUID[];
   /** Answers about names: the name it is the same as, or '' for somebody else. */
-  names: Record<string, string>;
+  names?: Record<string, string>;
   /** Take the year of the list for the note. */
   takeYear?: boolean;
   /** Keep numbers of another year as they are written. */

@@ -11,7 +11,7 @@ import { isLeftOut, lessonsOnPage, makePlan, NO_CHOICES, numberIn, plural, sayAp
 import { readLessons, type ReadLesson } from './reading';
 import { fingerprint, likeness, textKey } from './similar';
 import type { StoreState, YearStore } from './store';
-import type { CommonplaceYear, Draft, Lesson, UUID } from '../types/commonplace';
+import type { CommonplaceYear, Draft, Lesson, PageChoices, UUID } from '../types/commonplace';
 
 // ---------------------------------------------------------------
 // Steps
@@ -51,7 +51,15 @@ export function stepsOnPage(store: YearStore, { draft, undo, redo }: Pick<StoreS
   };
 }
 
-export const choicesOf = (draft: Draft | null): Choices => (draft?.choices as Choices | undefined) ?? NO_CHOICES;
+const whole = new WeakMap<PageChoices, Choices>();
+
+/** What was decided so far; the same object as long as that is the same. */
+export function choicesOf(draft: Draft | null): Choices {
+  if (!draft?.choices) return NO_CHOICES;
+  const known = whole.get(draft.choices) ?? ({ ...NO_CHOICES, ...draft.choices } as Choices);
+  whole.set(draft.choices, known);
+  return known;
+}
 
 // ---------------------------------------------------------------
 // Choices stay with their lesson
