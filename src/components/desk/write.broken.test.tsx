@@ -1,5 +1,6 @@
 import { screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { Plan } from '../../lib/plan';
 import { openApp, yearOf } from '../../test/openApp';
 
 /** Nothing is known that the reading fails on; should it ever, it must not take the page away from him. */
@@ -10,6 +11,10 @@ vi.mock('../../lib/plan', async (original) => {
     makePlan: (text: string, ...rest: unknown[]) => {
       if (text.includes('unreadable')) throw new Error('unreadable');
       return (plan.makePlan as (...a: unknown[]) => unknown)(text, ...rest);
+    },
+    cardsOf: (made: Plan) => {
+      if (made.items.some((i) => i.read.body.includes('undrawable'))) throw new Error('undrawable');
+      return plan.cardsOf(made);
     },
   };
 });
@@ -33,4 +38,19 @@ it('a page that can’t be read is still his to write on, and is kept', async ()
   await user.type(field, 'Something else');
   await user.click(screen.getByRole('button', { name: 'Add 1 lesson' }));
   expect(saved()!.lessons.map((l) => l.body)).toEqual(['One thing.', 'Something else']);
+});
+
+it('a card that can’t be drawn takes only the cards away', async () => {
+  const { user, desk, saved } = openApp(yearOf('26#1\nOne thing.'));
+  await desk('Write');
+  const field = screen.getByLabelText<HTMLTextAreaElement>('Your page');
+  await user.click(field);
+  await user.type(field, 'An undrawable thing');
+  expect(screen.getByText('This part could not be shown')).toBeInTheDocument();
+  await user.type(field, ', and more');
+  expect(saved()!.draft?.text).toBe('An undrawable thing, and more');
+  await user.click(screen.getByRole('button', { name: 'Clear the page' }));
+  await user.type(field, 'Something else');
+  expect(screen.getByRole('button', { name: 'Add 1 lesson' })).toBeInTheDocument();
+  expect(screen.queryByText('This part could not be shown')).toBeNull();
 });
