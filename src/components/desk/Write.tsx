@@ -34,6 +34,7 @@ interface WriteProps {
 export function Write({ store, data, draft, locked, startAt, onDone, onClose }: WriteProps) {
   const narrow = useMedia(NARROW);
   const page = useRef<HTMLTextAreaElement>(null);
+  const pasted = useRef(0);
   const [text, setText] = useState(draft?.text ?? '');
   const [pushed, setPushed] = useState(draft?.text ?? '');
   /** The page as a step, Undo or another device left it: what he typed since is the browser's to undo. */
@@ -127,12 +128,14 @@ export function Write({ store, data, draft, locked, startAt, onDone, onClose }: 
     }
     // After a list is pasted on a phone, what matters is what became of it.
     if (narrow) {
-      setTimeout(() => {
+      clearTimeout(pasted.current);
+      pasted.current = window.setTimeout(() => {
         const now = store.getSnapshot().draft;
         if (now && lessonsOnPage(now.text, data, choicesOf(now)).length > 1) lookAt('read');
       }, 60);
     }
   };
+  useEffect(() => () => clearTimeout(pasted.current), []);
 
   const close = () => {
     sides.delete(store);

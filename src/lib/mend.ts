@@ -112,24 +112,32 @@ function sameWords(a: Token[], b: Token[], same: (x: Token, y: Token) => boolean
 
 /**
  * The words the reader sees of the lesson's text, as they stand in it. What it
- * doesn't see (a > in front, a name on the last line) goes along in the gaps.
+ * doesn't see (a > in front, a name on the last line) goes along in the gaps;
+ * only a sign that the page has kept is one of the words.
  */
-function visible(own: string, seen: string): { tokens: Token[]; end: string } | null {
+function visible(own: string, seen: string, page: string): { tokens: Token[]; end: string } | null {
   const words = split(own);
   if (own === seen) return { tokens: words, end: '' };
-  const wanted = split(seen);
   const loosest = (t: Token) => evenQuotes(withoutStars(t.text)).replace(/"/g, '');
-  const keys = new Map([...words, ...wanted].map((t) => [t, loosest(t)]));
-  const pairs = sameWords(words, wanted, (x, y) => keys.get(x) === keys.get(y));
-  if (pairs?.length !== wanted.length) return null;
+  const keys = new Map<Token, string>();
+  const keyOf = (t: Token) => keys.get(t) ?? keys.set(t, loosest(t)).get(t)!;
+  const inBoth = (list: Token[]) => sameWords(words, list, (x, y) => keyOf(x) === keyOf(y)) ?? [];
+  const wanted = split(seen);
+  const pairs = inBoth(wanted);
+  if (pairs.length !== wanted.length) return null;
+  const shown = new Set(pairs.map(([i]) => i));
+  for (const [i] of inBoth(split(page))) if (!/[\p{L}\p{N}]/u.test(words[i].text)) shown.add(i);
   const tokens: Token[] = [];
-  let next = 0;
-  const upTo = (at: number) => words.slice(next, at).map((t) => t.gap + t.text).join('');
-  for (const [i] of pairs) {
-    tokens.push({ ...words[i], gap: upTo(i) + words[i].gap });
-    next = i + 1;
-  }
-  return { tokens, end: upTo(words.length) };
+  let gap = '';
+  words.forEach((t, i) => {
+    gap += t.gap;
+    if (!shown.has(i)) gap += t.text;
+    else {
+      tokens.push({ ...t, gap });
+      gap = '';
+    }
+  });
+  return { tokens, end: gap };
 }
 
 interface Stars {
@@ -176,7 +184,7 @@ export function mend(own: string, seen: string, page: string): string {
 }
 
 function put(own: string, seen: string, page: string): string | null {
-  const held = visible(own, seen);
+  const held = visible(own, seen, page);
   if (!held) return null;
   const mine = read(held.tokens);
   const theirs = read(split(page));

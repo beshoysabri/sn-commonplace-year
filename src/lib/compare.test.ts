@@ -100,6 +100,14 @@ describe('what got lost on the way is no change', () => {
     expect(lesson(applyPlan(book, p).data, '26#17').body).toBe(NOTE.replace('sentence', 'short sentence'));
   });
 
+  it('a page that kept the > has it once', () => {
+    const book = update(y, '26#17', { body: NOTE });
+    for (const mark of ['\\> ', '> ', '']) {
+      const page = `26#17\nIf I cannot say it in one short sentence, I have not learned it yet.\n${mark}Said to me by R., on the 5_am_ train.`;
+      expect(listed(makePlan(page, book))).toEqual([['body', NOTE, NOTE.replace('sentence', 'short sentence'), true]]);
+    }
+  });
+
   it('curly quotation marks that come back straight, a verse that comes back on one line', () => {
     const page =
       '26#01 ★ Begin before the map\n"Traveller, there is no road; the road is only made by walking."\n— Antonio Machado\n\n26#19\nYour children are not your own children. They are the sons and daughters of Life\'s longing for itself.\n— Kahlil Gibran';

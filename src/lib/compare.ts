@@ -227,12 +227,12 @@ function partOf(r: ReadLesson, field: Part): Partial<ReadLesson> {
   return Object.fromEntries(keys.filter((k) => r[k] !== undefined).map((k) => [k, r[k]]));
 }
 
-/** How many words are in one of two texts only. */
+/** How many words and signs stand in one of two texts only. */
 function apart(a: string, b: string): number {
   const left = new Map<string, number>();
-  for (const w of words(a)) left.set(w, (left.get(w) ?? 0) + 1);
+  for (const w of loose(a).split(' ')) left.set(w, (left.get(w) ?? 0) + 1);
   let n = 0;
-  for (const w of words(b)) {
+  for (const w of loose(b).split(' ')) {
     const k = left.get(w) ?? 0;
     if (k > 0) left.set(w, k - 1);
     else n += 1;
