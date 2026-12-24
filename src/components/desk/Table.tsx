@@ -34,7 +34,7 @@ import { Field, type FieldActions, type To } from './Field';
 import { lessonsWord, link, newNames, sayPasted } from './kinds';
 import { away, holding, isRange, oneCell, samePlace, stretch, type Mark, type Place, type Sheet } from './mark';
 import { Picker } from './Picker';
-import { Typing } from './typing';
+import { PROSE, Typing } from './typing';
 
 const PICKED: Partial<Record<ColumnId, LinkKind>> = { who: 'sources', themes: 'themes', from: 'references' };
 const labelOf = (column: ColumnId) => COLUMNS.find((c) => c.id === column)!.label;
@@ -108,6 +108,8 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
   /** The press began in a cell. The click of a drag goes to what the two cells have in common. */
   const inCell = useRef(false);
   const lastTicked = useRef<UUID | null>(null);
+  /** Lessons were selected since he was last in a cell. */
+  const chosenLast = useRef(false);
   const touch = useMedia('(pointer: coarse)');
   useInSight('.cp-cell-box');
 
@@ -164,6 +166,19 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
     },
     [lastWords, onBlock],
   );
+
+  useEffect(() => {
+    chosenLast.current = selected.size > 0;
+  }, [selected]);
+  /**
+   * He ticks two lessons and presses Delete: that is not meant for the cell that is still marked
+   * somewhere else. Nothing that changes a cell unopened does so before he goes to one again.
+   */
+  const forLessons = () => {
+    if (!chosenLast.current || selected.size === 0) return false;
+    store.toast(`${lessonsWord(selected.size)} ${selected.size === 1 ? 'is' : 'are'} selected. What you can do with ${selected.size === 1 ? 'it' : 'them'} is in the bar below.`);
+    return true;
+  };
 
   // ---------------------------------------------------------------
   // The open cell
@@ -281,6 +296,7 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
 
   const go = (to: Place, extend = false) => {
     leave();
+    chosenLast.current = false;
     setMarked(extend && mark ? stretch(mark, to, sheet) : oneCell(to));
     requestAnimationFrame(show);
   };
@@ -357,20 +373,25 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
   // ---------------------------------------------------------------
 
   const copy = (e: React.ClipboardEvent) => {
-    if (!block || block.rows.length === 0) return;
+    const chosen = chosenLast.current && selected.size > 0;
+    const what = chosen ? { rows: rows.filter((l) => selected.has(l.id)).map((l) => l.id), columns } : block;
+    if (!what || what.rows.length === 0) return;
     e.preventDefault();
+    if (e.type === 'cut' && forLessons()) return;
     // With its numbers a block may come back from a spreadsheet: the headings say what is what.
-    const copied = copyBlock(data, block, block.columns.length > 1 && block.columns.includes('number'));
+    const copied = copyBlock(data, what, what.columns.length > 1 && what.columns.includes('number'));
     e.clipboardData.setData('text/plain', copied.text);
     e.clipboardData.setData('text/html', copied.html);
-    if (e.type === 'cut') store.change(`Cut ${block.rows.length * block.columns.length} cells`, (y) => clearBlock(y, block));
-    else if (block.rows.length > 1) store.toast(`${lessonsWord(block.rows.length)} copied.`);
+    if (e.type === 'cut') store.change(`Cut ${what.rows.length * what.columns.length} cells`, (y) => clearBlock(y, what));
+    else if (chosen || what.rows.length > 1) store.toast(`${lessonsWord(what.rows.length)} copied.`);
   };
 
   const paste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const plain = e.clipboardData.getData('text/plain');
     const html = e.clipboardData.getData('text/html');
-    if (writing) {
+    // The empty last row is no lesson yet: a list pasted into it is a list, also when a tap has opened it.
+    if (writing && mark?.at.row === blank.id && !e.currentTarget.value.trim()) leave();
+    else if (writing) {
       // Into the open cell it goes like into any field, only without the marks a sheet puts around it.
       const bare = bareCell(plain, html);
       if (bare === plain) return;
@@ -381,6 +402,7 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
     e.preventDefault();
     if (!mark || !block) return;
     if (locked) return sayLocked();
+    if (forLessons()) return;
     const { text, cells, heading, columns: named } = readPaste(plain, html, mark.at.column, data);
     const values = cells ?? (text === undefined ? [] : [[text]]);
     const last = block.rows.length === 0; // the empty last row
@@ -445,10 +467,11 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
       store.redo();
     } else if (ctrl && key === 'a') {
       e.preventDefault();
+      chosenLast.current = false;
       if (rows.length > 0) setMarked(stretch(oneCell({ row: rows[0].id, column: columns[0] }), { row: rows[rows.length - 1].id, column: columns[columns.length - 1] }, sheet));
     } else if (ctrl && key === 'd') {
       e.preventDefault();
-      if (!block) return;
+      if (!block || forLessons()) return;
       // One cell: the one above it is copied down.
       const above = rows[rows.findIndex((l) => l.id === mark.at.row) - 1];
       const down = block.rows.length > 1 || !above ? block : { ...block, rows: [above.id, ...block.rows] };
@@ -487,9 +510,14 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
       }
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
-      if (!block || block.rows.length === 0) return;
-      const cells = block.rows.length * block.columns.filter((c) => c !== 'number').length;
-      if (cells > 0) store.change(cells === 1 ? 'Clear a cell' : `Clear ${cells} cells`, (y) => clearBlock(y, block), cells > 1 ? { toast: `${cells} cells cleared.` } : {});
+      if (!block || block.rows.length === 0 || forLessons()) return;
+      const [column, ...others] = block.columns.filter((c) => c !== 'number');
+      if (!column) return;
+      const cells = block.rows.length * (others.length + 1);
+      const what = `${labelOf(column)} of ${lessons.get(block.rows[0])!.number}`;
+      // One key can wipe a whole passage: that is said.
+      const said = cells > 1 ? `${cells} cells cleared.` : PROSE.has(column) ? `${what} cleared.` : '';
+      store.change(cells > 1 ? `Clear ${cells} cells` : what, (y) => clearBlock(y, block), said ? { toast: said } : {});
     } else if (e.key === ' ') {
       e.preventDefault();
       if (lessons.has(mark.at.row)) onOpen(mark.at.row);
@@ -498,6 +526,7 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
   /** The keyboard comes in through the door, and stands on the first cell. */
   const enter = () => {
     setResting(false);
+    chosenLast.current = false;
     if (sheet.rows.length > 0) setMarked(oneCell({ row: sheet.rows[0], column: columns[0] }));
   };
 
@@ -511,6 +540,7 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
     if (e.pointerType !== 'mouse') return; // a tap is a click, a drag scrolls
     if (e.button !== 0) return;
     e.preventDefault();
+    chosenLast.current = false;
     const again = mark && !isRange(mark) && samePlace(mark.at, at) && document.activeElement === field();
     if (e.shiftKey && mark) {
       leave();
@@ -571,6 +601,7 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
       return;
     }
     leave();
+    chosenLast.current = false;
     // In a locked note there is nothing to write: a tap opens the lesson, to be read in full.
     if ((at.column === 'number' || locked) && lessons.has(at.row)) {
       onOpen(at.row);
@@ -611,6 +642,8 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
     return `minmax(${least}px, ${c === 'text' ? '1fr' : c === 'reflection' || c === 'title' || c === 'original' ? '0.7fr' : `${width}px`})`;
   });
   const least = columns.reduce((sum, c) => sum + (c === 'number' ? 0 : COLUMNS.find((x) => x.id === c)!.least), 0);
+  // "26#100" fits its column. "2026#100" needs more room, or its last sign goes under the words beside it.
+  const signs = rows.reduce((most, l) => Math.max(most, l.number.length), 7);
 
   return (
     <div
@@ -626,7 +659,13 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
         e.stopPropagation();
         onSelect(new Set());
       }}
-      style={{ '--cp-columns': widths.join(' '), '--cp-table-width': `calc(${least}px + var(--cp-number))` } as React.CSSProperties}
+      style={
+        {
+          '--cp-columns': widths.join(' '),
+          '--cp-table-width': `calc(${least}px + var(--cp-number))`,
+          ...(signs > 7 ? { '--cp-number': `${(4.875 + 0.45 * (Math.min(signs, 14) - 7)).toFixed(3)}rem` } : {}),
+        } as React.CSSProperties
+      }
     >
       {!mark && (
         <div

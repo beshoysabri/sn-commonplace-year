@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, createEvent, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseMarkdown, serializeMarkdown } from '../../lib/markdown';
 import { removeLessons, updateLessons, withBody } from '../../lib/ops';
@@ -397,6 +397,44 @@ describe('what is marked', () => {
     expect(line()).toContain('Without a theme: 12');
   });
 
+  it('is let alone by Delete, cut, paste and Ctrl+D while lessons were chosen last', async () => {
+    const app = await openTable();
+    const change = async () => {
+      await app.user.keyboard('{Delete}{Backspace}{Control>}d{/Control}');
+      fireEvent.cut(document.activeElement!, { clipboardData: { setData: () => {} } });
+      fireEvent.paste(document.activeElement!, { clipboardData: { getData: (type: string) => (type === 'text/html' ? '' : 'Pasted.') } });
+    };
+    await click(app, 3, TEXT);
+    await app.user.click(screen.getByRole('checkbox', { name: 'Select 26#1' }));
+    await app.user.click(screen.getByRole('checkbox', { name: 'Select 26#2' }));
+    await change();
+    expect(app.sn.saves()).toHaveLength(0);
+    expect(screen.getByText('2 lessons are selected. What you can do with them is in the bar below.')).toBeInTheDocument();
+    // Copying takes what he has chosen.
+    const held: Record<string, string> = {};
+    fireEvent.copy(document.activeElement!, { clipboardData: { setData: (type: string, text: string) => (held[type] = text) } });
+    expect(held['text/plain'].split('\n').map((l) => l.split('\t')[0])).toEqual(['Number', '26#1', '26#2']);
+    // He goes to a cell: now it is meant, by the mouse or by the keys.
+    await click(app, 3, DATE);
+    await app.user.keyboard('{Delete}{ArrowUp}{Delete}');
+    expect(app.saved()!.lessons.map((l) => l.date)).toEqual(['2026-03-01', '2026-03-02', undefined, undefined, undefined, undefined]);
+    expect(screen.getByRole('toolbar')).toHaveTextContent('2 lessons');
+  });
+
+  it('is emptied by Delete, with a word about it when a passage goes', async () => {
+    const app = await openTable();
+    const message = () => screen.getByRole('status').textContent;
+    await click(app, 3, DATE);
+    await app.user.keyboard('{Delete}');
+    expect(message()).toBe('');
+    await click(app, 3, TEXT);
+    await app.user.keyboard('{Delete}');
+    expect(message()).toContain('Text of 26#4 cleared.');
+    expect([lesson(app.saved(), '26#4')!.body, lesson(app.saved(), '26#4')!.date]).toEqual(['', undefined]);
+    await app.user.click(within(screen.getByRole('status')).getByRole('button', { name: 'Undo' }));
+    expect(lesson(app.saved(), '26#4')!.body).toBe('The heart has its reasons.');
+  });
+
   it('counts only the lessons that are still there', async () => {
     const app = await openTable();
     await click(app, 1, THEMES);
@@ -558,6 +596,16 @@ describe('the keys', () => {
   });
 });
 
+describe('the column of numbers', () => {
+  it('has room for the longest of them', async () => {
+    const width = () => document.querySelector<HTMLElement>('.cp-table')!.style.getPropertyValue('--cp-number');
+    const app = await openTable();
+    expect(width()).toBe('');
+    app.arrives((y) => ({ ...y, lessons: y.lessons.map((l, i) => ({ ...l, number: `2026#${99 + i}` })) }));
+    expect(width()).toBe('5.325rem');
+  });
+});
+
 describe('the View menu', () => {
   const choose = async (app: App, name: string, role = 'menuitemcheckbox') => {
     await app.user.click(screen.getByRole('button', { name: 'View' }));
@@ -626,6 +674,26 @@ describe('pasting', () => {
     expect(app.store.getSnapshot().data.lessons).toHaveLength(6);
     await app.user.click(within(screen.getByRole('status')).getByRole('button', { name: 'Undo' }));
     expect(app.store.getSnapshot().draft).toBeNull();
+  });
+
+  it('into the empty last row is the same when it is open already, as it is after a tap', async () => {
+    const app = await openTable();
+    await app.user.pointer({ keys: '[TouchA]', target: cell(6, TEXT) });
+    expect(editor()).toHaveFocus();
+    paste('“Be kind.”\n— Philo');
+    expect(message()).toContain('26#7 added. “Philo” is a new person.');
+    // More goes on behind it, and a paste behind half a sentence is part of the sentence.
+    await app.user.keyboard('He says so.');
+    await app.user.pointer({ keys: '[TouchA]', target: cell(7, TEXT) });
+    await app.user.keyboard('Two things: ');
+    const event = createEvent.paste(editor()!, { clipboardData: { getData: (type: string) => (type === 'text/html' ? '' : '1. Walk.\n2. Read.') } });
+    fireEvent(editor()!, event);
+    expect(event.defaultPrevented).toBe(false);
+    await app.user.pointer({ keys: '[TouchA]', target: cell(0, DATE) });
+    await app.user.pointer({ keys: '[TouchA]', target: cell(8, TEXT) });
+    paste('1. Be kind to the unkind people.\n2. They need it the most.');
+    expect(message()).toContain('This looks like 2 lessons. Look before they go in.');
+    expect(app.saved()!.lessons.slice(6).map((l) => l.body)).toEqual(['“Be kind.” He says so.', 'Two things:']);
   });
 
   it('cells with their headings find their columns, also in another order', async () => {
