@@ -3846,11 +3846,12 @@
       "lessons": [
         {
           "number": "24#3",
-          "body": "Two men agree. /\nNobody knows who said this one.\n\nWhat does not kill me makes me stronger.",
+          "body": "Two men agree. /\nNobody knows who said this one. /\nWhat does not kill me makes me stronger.",
           "whoByQuote": [
             [
               "Marcus Aurelius"
             ],
+            [],
             [
               "Friedrich Nietzsche"
             ]

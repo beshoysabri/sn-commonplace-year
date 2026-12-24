@@ -43,6 +43,29 @@ export function readReadable(lines: Line[]): Reading | null {
   };
 }
 
+interface Quote {
+  text: string[];
+  names: string[];
+}
+
+/**
+ * The quotes of one block. A name ends one; the file of version 0.1 had all of
+ * a lesson's in one block, an empty line between them: a name in the middle of
+ * it gives that away.
+ */
+function quotesIn(text: string[]): Quote[] {
+  const inside = text.slice(0, -1).some((l, i) => CREDIT.test(l) && !text[i + 1].trim());
+  const parts: string[][] = [[]];
+  for (const l of text) {
+    if (inside && !l.trim()) parts.push([]);
+    else parts[parts.length - 1].push(l);
+  }
+  return parts.filter((p) => p.length > 0).map((lines) => {
+    const credit = CREDIT.exec(lines[lines.length - 1]);
+    return { text: credit ? [...lines.slice(0, -1), credit[1]] : lines, names: credit ? namesIn(credit[2]) : [] };
+  });
+}
+
 function readOne(lines: Line[], left: Line[]): ReadLesson {
   const [, number, star, title] = LESSON.exec(lines[0].s)!;
   const lesson: ReadLesson = {
@@ -60,17 +83,14 @@ function readOne(lines: Line[], left: Line[]): ReadLesson {
   const own = lines.slice(1, end < 0 ? undefined : end);
   if (end >= 0) left.push(...lines.slice(end + 1).filter((l) => l.s.trim()));
 
-  const quotes: Array<{ text: string[]; names: string[] }> = [];
+  const quotes: Quote[] = [];
   for (let i = 0; i < own.length; i++) {
     const s = own[i].s.trim();
     if (!s) continue;
     if (s.startsWith('>')) {
       const from = i;
       while (i + 1 < own.length && own[i + 1].s.trim().startsWith('>')) i += 1;
-      const text = own.slice(from, i + 1).map((l) => l.s.trimStart().replace(/^> ?/, ''));
-      const credit = CREDIT.exec(text[text.length - 1]);
-      if (credit) text[text.length - 1] = credit[1];
-      quotes.push({ text, names: credit ? namesIn(credit[2]) : [] });
+      quotes.push(...quotesIn(own.slice(from, i + 1).map((l) => l.s.trimStart().replace(/^> ?/, ''))));
       continue;
     }
     // These two go on to the next mark.
