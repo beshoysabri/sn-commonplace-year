@@ -249,7 +249,8 @@ body.sn-embedded {
   align-items: center;
   justify-content: center;
   z-index: 100;
-  padding: 20px;
+  /* Below the window is the message's place: it never lies on the window, nor moves it. */
+  padding: 20px 20px 76px;
 }
 .cp-modal-content {
   background: var(--cp-bg);
@@ -262,7 +263,7 @@ body.sn-embedded {
   width: 100%;
   outline: none;
 }
-/* The message at the bottom has the edge of the screen to itself: a window makes room for it. */
+/* On a phone, where a window reaches the edge, it makes room while there is a message. */
 .app:has(.cp-toast) .cp-modal-overlay { padding-bottom: 76px; }
 .cp-modal-sm { max-width: 440px; }
 .cp-modal-md { max-width: 620px; }
