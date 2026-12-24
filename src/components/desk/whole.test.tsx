@@ -148,14 +148,34 @@ describe('what is pasted at the end', () => {
     expect(field().value).toBe(`${YEAR}\n\n26#4\nBread is a slow teacher.`);
   });
 
-  it('takes its place, when it is a list or has a number of its own', async () => {
+  it('is numbered on, when it is a list, and Undo takes all of it off again', async () => {
     const { user, saved } = await open();
-    paste({ 'text/plain': '1. Bread is a slow teacher.\n2. Salt remembers the sea.' });
-    expect(field().value).toBe(`${YEAR}\n\n1. Bread is a slow teacher.\n2. Salt remembers the sea.`);
+    paste({ 'text/plain': 'Here are two:\n\n1. Bread is a slow teacher.\n2. **Seneca**: "While we are postponing, life speeds by."' });
+    expect(field().value).toBe(`${YEAR}\n\n// Here are two:\n\n26#4\nBread is a slow teacher.\n\n26#5\n"While we are postponing, life speeds by."\n— Seneca`);
+    expect(within(message()).getByText('2 lessons put on the page.')).toBeInTheDocument();
+    await user.keyboard('{Control>}z{/Control}');
+    expect(field().value).toBe(`${YEAR}\n\n26#4\n`);
+    expect(button('No changes')).toBeDisabled();
+    await user.keyboard('{Control>}{Shift>}z{/Shift}{/Control}');
     await user.click(await screen.findByRole('button', { name: 'Add 2 lessons' }));
-    expect(lessons(saved())!.slice(3)).toEqual(['26#4 Bread is a slow teacher.', '26#5 Salt remembers the sea.']);
+    // The words around the list go with it, and nothing of them is in the lesson above.
+    expect(lessons(saved())!.slice(2)).toEqual(['26#3 Answer the message you have been avoiding.', '26#4 Bread is a slow teacher.', '26#5 "While we are postponing, life speeds by."']);
+    expect(field().value).not.toContain('Here are two');
+  });
+
+  it('takes its place, when it has a number of its own', async () => {
+    await open();
     paste({ 'text/plain': '26#7 ★\nA closed door is also an answer.' });
-    expect(field().value.endsWith('26#5\nSalt remembers the sea.\n\n26#7 ★\nA closed door is also an answer.')).toBe(true);
+    expect(field().value).toBe(`${YEAR}\n\n26#7 ★\nA closed door is also an answer.\n`);
+  });
+
+  it('into the middle of a lesson is a part of it', async () => {
+    const { user } = await open();
+    const at = field().value.indexOf('simplicity!');
+    await user.click(field());
+    field().setSelectionRange(at, at);
+    await user.paste('one thing.\n\nAnother thing, ');
+    expect(field().value).toContain('Simplicity, simplicity, one thing.\n\nAnother thing, simplicity!\n— Henry David Thoreau');
   });
 
   it('cells as well', async () => {

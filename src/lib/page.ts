@@ -343,6 +343,15 @@ export function writeItem(item: PlanItem, r: ReadLesson, number: string, year: n
   return add(plain, r.from.flatMap((w) => (w.author || w.year ? [writeAside(`${w.title}: ${[w.author, w.year].filter(Boolean).join(', ')}`)] : [])));
 }
 
+/** All lessons of a page in our own form, and the lines that belong to none of them as notes, each at its place. */
+export function writePage({ items, reading }: Plan, numberOf: (item: PlanItem) => string, year: number): string {
+  const pieces = [
+    ...items.map((i) => ({ n: i.source.lines[0], note: false, text: writeItem(i, i.source, numberOf(i), year) })),
+    ...reading.leftOut.map((l) => ({ n: l.n, note: true, text: writeAside(l.s) })),
+  ].sort((a, b) => a.n - b.n || Number(a.note) - Number(b.note));
+  return pieces.map((p, i) => (i === 0 ? '' : p.note && pieces[i - 1].note && pieces[i - 1].n === p.n - 1 ? '\n' : '\n\n') + p.text).join('');
+}
+
 const signature = (plan: Plan) =>
   JSON.stringify([
     plan.items.map((i) => [i.lesson?.id, i.like?.id, i.twin, i.deleted, i.number, i.changes.map((c) => [c.field, c.before, c.after, c.on]), i.asks]),
@@ -359,15 +368,9 @@ export function tidyPage(text: string, data: CommonplaceYear, loaded: Loaded[], 
   const plan = makePlan(text, data, loaded, choices);
   if (plan.whole || plan.items.length === 0) return null;
   const inYear = { ...data, year: plan.year };
-  const numberOf = (i: PlanItem) => (i.source.number && writtenNumber(i.source.number, inYear, true)) || i.lesson?.number || i.number || '#';
-  const pieces = [
-    ...plan.items.map((i) => ({ n: i.source.lines[0], note: false, text: writeItem(i, i.source, numberOf(i), plan.year) })),
-    ...plan.reading.leftOut.map((l) => ({ n: l.n, note: true, text: writeAside(l.s) })),
-  ].sort((a, b) => a.n - b.n || Number(a.note) - Number(b.note));
   const { year, theme } = plan.reading;
   const head = year ? `${year}${theme ? `|${theme}` : ''}\n\n` : '';
-  const tidy =
-    head + pieces.map((p, i) => (i === 0 ? '' : p.note && pieces[i - 1].note && pieces[i - 1].n === p.n - 1 ? '\n' : '\n\n') + p.text).join('');
+  const tidy = head + writePage(plan, (i) => (i.source.number && writtenNumber(i.source.number, inYear, true)) || i.lesson?.number || i.number || '#', plan.year);
   const names = lessonsOnPage(tidy, inYear, { ...choices, split: undefined }, loaded);
   if (names.length !== plan.items.length) return null;
   const next = { ...renamed(choices, new Map(plan.items.map((item, i) => [item.key, names[i].key]))) };

@@ -4,8 +4,11 @@ import { insertByNumber } from './numbering';
 import { removeLessons, updateLessons } from './ops';
 import { withText } from './page';
 import { applyPlan, makePlan, NO_CHOICES, sayTally, tally, toCheck, type Choices } from './plan';
-import { addBelow, asRead, bringBack, completePage, followBook, loadedOnWhole, mergeWhole, nextOnPage, numberBelow, restingPage, samePage, saysTheYear, startPage, waitsAt, wholeAfterAdding, withNext, withoutWaiting } from './whole-page';
+import corpus from './reading/reading.corpus.json';
+import { addBelow, bringBack, completePage, followBook, loadedOnWhole, mergeWhole, nextOnPage, numberBelow, planWhole, putList, restingPage, samePage, saysTheYear, startPage, waitsAt, wholeAfterAdding, withNext, withoutWaiting, writtenOn } from './whole-page';
+import { lessonOf } from './reading';
 import { foldPage, unfoldPage, yearPage } from './year-page';
+import { demoYear } from '../sample/demo';
 import { lesson, says } from '../test/years';
 import type { CommonplaceYear, Draft, Lesson } from '../types/commonplace';
 
@@ -29,11 +32,7 @@ const YEAR = yearOf(LIST);
 
 /** He writes on the page. */
 const write = (y: CommonplaceYear, change: (text: string) => string, from: Draft = startPage(y)) => withText(from, change(from.text), y);
-const planOf = (d: Draft, y: CommonplaceYear) => {
-  const choices = { ...NO_CHOICES, ...d.choices } as Choices;
-  const loaded = loadedOnWhole(d, y);
-  return makePlan(asRead(d.text, y, choices), y, loaded, choices);
-};
+const planOf = (d: Draft, y: CommonplaceYear) => planWhole(d.text, y, loadedOnWhole(d, y), { ...NO_CHOICES, ...d.choices } as Choices);
 const button = (d: Draft, y: CommonplaceYear) => sayTally(tally(planOf(d, y), { ...NO_CHOICES, ...d.choices } as Choices));
 const edit = (y: CommonplaceYear, number: string, patch: Partial<Lesson>) => updateLessons(y, [lesson(y, number).id], (l) => ({ ...l, ...patch }));
 const add = (y: CommonplaceYear, number: string, body: string) => insertByNumber(y, [createNewLesson(number, { body })]);
@@ -131,11 +130,12 @@ describe('a lesson that is written once more further on', () => {
     expect(changes(list)).toEqual([['26#1', 'body', 'Who does not thank for little will not thank for anything.']]);
     const words = also('“Answer the message you have been avoiding.”\nThemes: work\n\nSalt remembers the sea.');
     expect(button(words, YEAR)).toBe('Add 1 and change 1');
-    expect(changes(words)).toEqual([['26#3', 'body', '“Answer the message you have been avoiding.”'], ['26#3', 'themes', 'work']]);
+    // Pasted, and not brought: marks around it are no change, and what it does not say is not missing.
+    expect(changes(words)).toEqual([['26#3', 'themes', 'work']]);
   });
 
   it('and all of them, when the whole list comes back corrected', () => {
-    const back = also(LIST.replace('little', 'less').replace('Themes: simplicity', 'Themes: simplicity, work'));
+    const back = also(LIST.replace('Who does not', 'He who does not').replace('Themes: simplicity', 'Themes: simplicity, work'));
     expect(button(back, YEAR)).toBe('Change 2 lessons');
     expect(planOf(back, YEAR).items).toHaveLength(3);
     // The same list once more says nothing.
@@ -348,6 +348,17 @@ describe('two devices write on the same page', () => {
     expect(news.map((i) => [i.number, i.read.body])).toEqual([['26#4', 'Bread is a slow teacher.'], ['26#5', 'From the phone.']]);
   });
 
+  it('the same new lessons in another order are there once, and in one order on both', () => {
+    const [one, other] = ['26#4\nBread is a slow teacher.', '26#5\nSalt remembers the sea.\n\nAnd the ship.'];
+    const mine = write(YEAR, (t) => `${t}\n\n${one}\n\n${other}`);
+    const theirs = write(YEAR, (t) => `${t}\n\n${other}\n\n${one}`);
+    const both = merged(null, mine, theirs)!;
+    expect(both.text).toBe(merged(null, theirs, mine)!.text);
+    expect(button(both, YEAR)).toBe('Add 2 lessons');
+    const more = write(YEAR, (t) => `${t}\n\n${other}\n\n${one}\n\n26#6\nWind.`);
+    for (const [x, z] of [[mine, more], [more, mine]]) expect(button(merged(null, x, z)!, YEAR)).toBe('Add 3 lessons');
+  });
+
   it('what one of them took back is gone, and the page is the year again', () => {
     const was = write(YEAR, (t) => t + NEW);
     expect(merged(was, startPage(YEAR), was)).toBeNull();
@@ -358,6 +369,57 @@ describe('two devices write on the same page', () => {
     expect(samePage(page, { ...page, text: `${page.text}\n\n26#5\n` }, YEAR)).toBe(true);
     expect(samePage(page, { ...page, text: `${page.text}\n\n26#5\nx` }, YEAR)).toBe(false);
     expect(samePage(page, null, YEAR)).toBe(false);
+  });
+});
+
+describe('a list that is pasted onto the whole year', () => {
+  const put = (list: string, page = restingPage(YEAR)) => putList(page, [page.length, page.length], list, YEAR);
+
+  it('gets our form and the next numbers; what stands around it belongs to no lesson', () => {
+    const list = put('Here are two:\n\n1. **Seneca**: "While we are postponing, life speeds by."\n2. Festina lente.\n\nWould you like more?')!;
+    expect(list.count).toBe(2);
+    expect(list.text).toBe(`${LIST}\n\n// Here are two:\n\n26#4\n"While we are postponing, life speeds by."\n— Seneca\n\n26#5\nFestina lente.\n\n// Would you like more?`);
+    const one = put('Here is one:\n\n"Festina lente." — Augustus')!;
+    expect(one.text).toBe(`${LIST}\n\n// Here is one:\n\n26#4\n"Festina lente."\n— Augustus`);
+  });
+
+  it('counts on from what he has written there, and stands apart from it', () => {
+    const page = `${LIST}${NEW}`;
+    expect(put('- One thing.\n- Another thing.', page)!.text).toBe(`${page}\n\n26#5\nOne thing.\n\n26#6\nAnother thing.`);
+    const between = `${LIST.slice(0, LIST.indexOf('26#2'))}\n${LIST.slice(LIST.indexOf('26#2'))}`;
+    const at = between.indexOf('26#2') - 1;
+    expect(putList(between, [at, at], '- One thing.\n- Another thing.', YEAR)!.text).toContain('— Estonian Proverb\n\n26#4\nOne thing.\n\n26#5\nAnother thing.\n\n26#2\n');
+  });
+
+  it('keeps the numbers of lessons it knows, and the day of another year', () => {
+    const list = put('2024|CODE\n\n24#01\nBread is a slow teacher.\nDate: 28 Dec\n\n24#02\nAnswer the message you have been avoiding.\nThemes: work')!;
+    expect(list.text).toBe(`${LIST}\n\n26#4\nBread is a slow teacher.\nDate: 2024-12-28\n\n26#3\nAnswer the message you have been avoiding.\nThemes: work`);
+  });
+
+  it('but not one lesson, nor a text in the middle of a lesson', () => {
+    expect(put('Bread is a slow teacher.\n— Somebody')).toBeNull();
+    expect(put('')).toBeNull();
+    const at = LIST.indexOf('simplicity!');
+    expect(putList(LIST, [at, at], 'One thing.\n\nAnother thing.', YEAR)).toBeNull();
+  });
+
+  it('is read as it would be by itself, whatever list it is', () => {
+    const y = demoYear();
+    const page = restingPage(y);
+    const asIs: string[] = [];
+    const saved = (data: CommonplaceYear) => data.lessons.map((l) => lessonOf(data, l.id));
+    for (const { name, text } of corpus) {
+      const alone = makePlan(text, y);
+      const list = putList(page, [page.length, page.length], text, y);
+      if (!list) {
+        if (alone.items.length > 1) asIs.push(name);
+        continue;
+      }
+      const d = writtenOn(null, list.text, y)!;
+      const [there, here] = [planOf(d, y), alone].map((p) => saved(applyPlan(y, p).data));
+      expect(there, name).toEqual(here);
+    }
+    expect(asIs).toEqual([]);
   });
 });
 

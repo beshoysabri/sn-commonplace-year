@@ -119,3 +119,15 @@ export function mergePage(was: string, mine: string, theirs: string): string {
   };
   return mergePieces(was.split('\n'), mine.split('\n'), theirs.split('\n'), both)!.join('\n');
 }
+
+/**
+ * A list of texts, changed in two places: each text is kept whole. Where both
+ * changed the same one it is merged by words, or else both are there.
+ */
+export function mergeList(was: string[], mine: string[], theirs: string[]): string[] {
+  const both = (o: Pieces, a: Pieces, b: Pieces): Pieces => {
+    if (o.length === a.length && o.length === b.length) return o.flatMap((x, i) => (a[i] === b[i] || b[i] === x ? a[i] : a[i] === x ? b[i] : (mergeText(x, a[i], b[i]) ?? [a[i], b[i]])));
+    return [...a, ...b.filter((x) => !a.includes(x))];
+  };
+  return mergePieces(was, mine, theirs, both)!;
+}

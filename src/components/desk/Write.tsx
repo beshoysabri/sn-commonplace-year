@@ -9,7 +9,7 @@ import { withHeadings } from '../../lib/reading/headings';
 import { normalizeBreaks } from '../../lib/reading/text';
 import type { YearStore } from '../../lib/store';
 import { cellsToText } from '../../lib/table';
-import { asRead, loadedOnWhole, nextOnPage, numberBelow, restingPage, waitsAt, wholeAfterAdding, withNext, withoutWaiting, writtenOn } from '../../lib/whole-page';
+import { asRead, loadedOnWhole, nextOnPage, numberBelow, planWhole, putList, restingPage, waitsAt, wholeAfterAdding, withNext, withoutWaiting, writtenOn } from '../../lib/whole-page';
 import type { CommonplaceYear, Draft } from '../../types/commonplace';
 import { ErrorBoundary } from '../ErrorBoundary';
 import { Understood, type Choose } from './Understood';
@@ -169,7 +169,8 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
   };
 
   const tidy = useSteady(() => {
-    const neat = tidyPage(whole ? asRead(text, data, choices) : withoutWaiting(text, data), data, loaded, choices);
+    const page = whole ? asRead(text, data, loaded, choices) : { text: withoutWaiting(text, data), loaded };
+    const neat = tidyPage(page.text, data, page.loaded, choices);
     if (!neat) store.toast('The page stays as it is. Written anew, it would be read differently.');
     else if (neat.text !== withoutWaiting(text, data).trimEnd()) changePage(store, 'tidy', { ...draft, text: neat.text, choices: neat.choices }, 'Page tidied.');
     else store.toast('The page is tidy already.');
@@ -182,9 +183,13 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
     const plain = e.clipboardData.getData('text/plain');
     const html = e.clipboardData.getData('text/html');
     const rows = rowsFromHtml(html) ?? (plain.includes('\t') ? rowsFromText(plain).map((r) => r.cells) : null);
-    // Where a number waits, one lesson is pasted below it. A list has numbers of its own, or gets them: it takes the place of the one that waits.
+    // Where a number waits, one lesson is pasted below it. What has a number of its own takes its place.
     const waits = waitsAt(text, data);
     const [from, to] = waits >= 0 && el.selectionStart >= waits ? [waits, text.length] : [el.selectionStart, el.selectionEnd];
+    const caretAt = (at: number) => {
+      page.current?.setSelectionRange(at, at);
+      if (page.current) follow(page.current);
+    };
     let isList = false;
     if (rows && looksLikeCells(rows.map((cells, i) => ({ cells, lines: [i, i] })))) {
       const readable = cellsToText(withHeader(rows, html), data);
@@ -193,17 +198,24 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
         isList = true;
         const put = insertApart(text, from, to, readable);
         changePage(store, 'cells', pageWith(put.text), 'The cells are on the page, as text.');
-        requestAnimationFrame(() => page.current?.setSelectionRange(put.caret, put.caret));
+        requestAnimationFrame(() => caretAt(put.caret));
       }
     } else {
       const headed = withHeadings(normalizeBreaks(plain), html);
       const lessons = lessonsIn(headed, data);
       isList = lessons.length > 1;
       const takesPlace = from !== el.selectionStart && (isList || !!lessons[0]?.read.number);
-      if (takesPlace || headed !== normalizeBreaks(plain)) {
+      const put = (resting || whole) && data.lessons.length > 0 ? putList(text, [el.selectionStart, el.selectionEnd], headed, data) : null;
+      if (put) {
         e.preventDefault();
-        if (takesPlace) el.setSelectionRange(from, to);
+        changePage(store, 'list', pageWith(put.text), `${plural(put.count, 'lesson')} put on the page.`);
+        requestAnimationFrame(() => caretAt(put.caret));
+      } else if (takesPlace || headed !== normalizeBreaks(plain)) {
+        e.preventDefault();
+        // The line break behind the number stays: Chrome could not do it again after an Undo.
+        if (takesPlace) el.setSelectionRange(from, text.trimEnd().length);
         insertText(el, headed);
+        follow(el);
       }
     }
     // After a list is pasted on a phone, what matters is what became of it.
@@ -290,7 +302,7 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
       insertText(el, next.slice(same));
     }
     el.setSelectionRange(el.value.length, el.value.length);
-    el.scrollTop = el.scrollHeight;
+    follow(el);
   };
 
   const nextCheck = useSteady(() => {
@@ -309,9 +321,8 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
       if (!next) return;
       e.preventDefault();
       given.current = el.value;
-      el.setSelectionRange(el.selectionEnd, el.value.length);
       insertText(el, `\n${next}\n`);
-      el.scrollTop = el.scrollHeight;
+      follow(el);
       return;
     }
     if (!e.ctrlKey && !e.metaKey) return;
@@ -544,7 +555,7 @@ function Resting({ data, locked, added, onShow }: { data: CommonplaceYear; locke
 /** Whatever stands on the page, writing goes on: a reading that fails is no reason to take the page away from him. */
 function planFor(text: string, data: CommonplaceYear, loaded: Loaded[], choices: Choices, whole: boolean): Plan | null {
   try {
-    return makePlan(whole ? asRead(text, data, choices) : withoutWaiting(text, data), data, loaded, choices);
+    return whole ? planWhole(text, data, loaded, choices) : makePlan(withoutWaiting(text, data), data, loaded, choices);
   } catch (error) {
     console.error(error);
     return null;
@@ -613,6 +624,16 @@ function topOf(el: HTMLTextAreaElement, at: number): number {
   const top = mark.offsetTop;
   copy.remove();
   return top;
+}
+
+/** Brings the caret into sight. The browser does it for what is typed, not for what is put in from here. */
+function follow(el: HTMLTextAreaElement) {
+  if (!el.value.slice(el.selectionEnd).trim()) {
+    el.scrollTop = el.scrollHeight;
+    return;
+  }
+  const top = topOf(el, el.selectionEnd);
+  if (top < el.scrollTop || top > el.scrollTop + el.clientHeight * 0.8) el.scrollTop = Math.max(0, top - el.clientHeight / 2);
 }
 
 const EXAMPLES: Array<{ label: string; text: string }> = [

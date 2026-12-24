@@ -4,8 +4,8 @@ import { parseMarkdown, serializeMarkdown } from './markdown';
 import { insertByNumber, nextNumber } from './numbering';
 import { ensureNamed, removeLessons, renumber, updateLessons } from './ops';
 import { choicesOf } from './page';
-import { applyPlan, makePlan } from './plan';
-import { asRead, loadedOnWhole, restingPage, wholeAfterAdding, withNext, wordsOn, writtenOn } from './whole-page';
+import { applyPlan } from './plan';
+import { loadedOnWhole, planWhole, restingPage, wholeAfterAdding, withNext, wordsOn, writtenOn } from './whole-page';
 import { NewDevice, OldDevice, Server, type Device } from '../test/devices';
 import * as old from '../test/markdown-0.1.11';
 import { seeded, type Random } from '../test/random';
@@ -563,7 +563,7 @@ describe('random days with two or three devices', () => {
     const press = ({ store }: NewDevice) => {
       const { data, draft } = store.getSnapshot();
       if (!draft) return;
-      const plan = makePlan(asRead(draft.text, data, choicesOf(draft)), data, loadedOnWhole(draft, data), choicesOf(draft));
+      const plan = planWhole(draft.text, data, loadedOnWhole(draft, data), choicesOf(draft));
       const applied = applyPlan(data, plan, choicesOf(draft));
       if (applied.data !== data) store.change('Add', applied.data, { draft: wholeAfterAdding(draft, plan, choicesOf(draft), data, applied.data) });
     };
