@@ -53,17 +53,13 @@ describe('YearStore inside Standard Notes', () => {
     expect(sn.saves()[0].preview).toMatch(/^5 lessons · A year spent learning/);
   });
 
-  it('saves typing 300 ms after the last key, as one step to undo', () => {
+  it('typing in one window is one step to undo', () => {
     open();
     const type = (title: string) =>
       store.change('Edit 23#1', (y) => ({ ...y, lessons: y.lessons.map((l) => (l.number === '23#1' ? { ...l, title } : l)) }), { key: 'window-1' });
     type('B');
-    vi.advanceTimersByTime(200);
     type('Be');
-    vi.advanceTimersByTime(299);
-    expect(sn.saves()).toHaveLength(0);
-    vi.advanceTimersByTime(1);
-    expect(sn.saves()).toHaveLength(1);
+    expect(lesson(parseMarkdown(sn.saves().at(-1)!.text), '23#1').title).toBe('Be');
     store.undo();
     expect(lesson(store.getSnapshot().data, '23#1').title).toBeUndefined();
     expect(store.getSnapshot().undo).toBeNull();
@@ -166,7 +162,8 @@ describe('YearStore inside Standard Notes', () => {
 
     it('keeps an unsaved change made here and saves both', () => {
       open();
-      store.change('Star', star('23#1'), { key: 'typing' });
+      vi.spyOn(sn.bridge, 'save').mockReturnValueOnce(false);
+      store.change('Star', star('23#1'));
       elsewhere(add('23#6', 'From the phone.'));
       vi.advanceTimersByTime(300);
       const saved = parseMarkdown(sn.saves().at(-1)!.text);

@@ -31,8 +31,12 @@
   --cp-warning: var(--sn-stylekit-warning-color, #cc8800);
   --cp-danger: var(--sn-stylekit-danger-color, #f80324);
 
+  /* What lies under the views: Standard Notes' own editor background. */
+  --cp-page: var(--sn-stylekit-editor-background-color, var(--cp-bg));
+
   /* -------- Commonplace-specific semantics -------- */
   --cp-priority: #C19A3E;
+  --cp-star: var(--cp-priority);
   --cp-priority-rule: rgba(193, 154, 62, 0.25);
   --cp-paper: #FDFBF7;
   --cp-ink: #2B2724;
@@ -60,9 +64,18 @@
  * light vars on light themes, so the iframe's appearance follows SN's
  * choice without us second-guessing it. */
 
+/* Many themes give their secondary text the full text colour, so numbers and
+ * labels were as loud as the quotes. Quiet is a share of the text colour. */
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+  :root { --cp-muted: color-mix(in srgb, var(--cp-fg) 68%, transparent); }
+}
+
 /* Paper mode: opt-in warm parchment reading surface. */
 .cp-paper-mode {
   --cp-bg: var(--cp-paper);
+  --cp-page: var(--cp-paper);
+  background: var(--cp-paper);
+  color: var(--cp-ink);
   --cp-fg: var(--cp-ink);
   --cp-surface: #F5F0E4;
   --cp-border: rgba(43, 39, 36, 0.15);
@@ -76,6 +89,9 @@
  * dark parchment, muted tokens have to work harder to stay legible. */
 .cp-paper-mode.cp-paper-mode-dark {
   --cp-bg: #1C1814;
+  --cp-page: #1C1814;
+  background: #1C1814;
+  color: #F2E8D1;
   --cp-fg: #F2E8D1;
   --cp-surface: #2A2620;
   --cp-surface-hover: #34302A;
@@ -1004,6 +1020,20 @@ body.sn-embedded {
   opacity: 0.6;
 }
 
+/* Verses keep their lines, and Arabic runs from the right, wherever his words stand. */
+.cp-book-paragraph,
+.cp-book-original-text,
+.cp-book-reflection-text,
+.cp-quote-text,
+.cp-source-lesson-body,
+.cp-chapter-summary {
+  white-space: pre-line;
+  unicode-bidi: plaintext;
+}
+.cp-book-paragraph,
+.cp-book-reflection-text,
+.cp-quote-text { text-align: start; }
+
 /* Per-fragment attribution — sits inline after the quote it belongs to. */
 .cp-book-fragment-attribution {
   font-style: italic;
@@ -1011,86 +1041,6 @@ body.sn-embedded {
   font-size: 0.9375rem;
   letter-spacing: 0.01em;
   white-space: nowrap;
-}
-
-/* =============================================================
- * Lesson quick preview (Phase 4 placeholder; Phase 5 replaces
- * with a full edit modal).
- * ============================================================= */
-.cp-preview-body {
-  padding-bottom: 24px;
-}
-.cp-preview-title {
-  font-family: var(--font-serif);
-  font-size: 1.125rem;
-  font-weight: 600;
-  margin: 0 0 14px 0;
-  color: var(--cp-fg);
-}
-.cp-preview-original {
-  text-align: center;
-  margin: 0 0 20px;
-}
-.cp-preview-original p {
-  font-family: var(--font-serif);
-  font-style: italic;
-  font-size: 1.125rem;
-  line-height: 1.5;
-  color: var(--cp-fg);
-  margin: 0;
-}
-.cp-preview-paragraph {
-  font-family: var(--font-serif);
-  font-size: 1rem;
-  line-height: 1.75;
-  letter-spacing: 0.005em;
-  color: var(--cp-fg);
-  margin: 0 0 14px 0;
-}
-.cp-preview-paragraph + .cp-preview-paragraph {
-  position: relative;
-  padding-top: 14px;
-}
-.cp-preview-paragraph + .cp-preview-paragraph::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 40px;
-  height: 1px;
-  background: var(--cp-border);
-  opacity: 0.6;
-}
-.cp-preview-attribution {
-  font-family: var(--font-serif);
-  font-style: italic;
-  font-size: 0.9375rem;
-  color: var(--cp-muted);
-  text-align: right;
-  margin: 16px 0 0;
-}
-.cp-preview-reflection {
-  margin: 20px 0 0;
-  padding: 12px 16px;
-  border-left: 2px solid var(--cp-border);
-  background: rgba(127, 127, 127, 0.04);
-  border-radius: 0 var(--cp-radius-xs) var(--cp-radius-xs) 0;
-}
-.cp-preview-reflection p {
-  font-family: var(--font-sans);
-  font-size: 0.9375rem;
-  line-height: 1.6;
-  color: var(--cp-fg);
-  margin: 6px 0 0 0;
-}
-.cp-preview-phase-note {
-  margin-top: 24px;
-  font-family: var(--font-sans);
-  font-size: 0.6875rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--cp-muted);
 }
 
 /* =============================================================
@@ -1228,14 +1178,8 @@ body.sn-embedded {
 }
 
 /* =============================================================
- * List view
+ * Toolbar of Quotes and References
  * ============================================================= */
-.cp-list-view {
-  overflow-y: auto;
-  flex: 1;
-  padding: 20px 24px 80px;
-  width: 100%;
-}
 .cp-list-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -1266,93 +1210,8 @@ body.sn-embedded {
   letter-spacing: 0;
   text-transform: none;
 }
-.cp-list-bulk {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.cp-list-bulk-count {
-  font-family: var(--font-sans);
-  font-size: 0.75rem;
-  color: var(--cp-muted);
-  padding-right: 8px;
-  border-right: 1px solid var(--cp-border);
-}
-
-.cp-list-group-title {
-  font-family: var(--font-sans);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--cp-muted);
-  margin: 24px 0 8px;
-  padding-left: 4px;
-}
-.cp-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  border-top: 1px solid var(--cp-border);
-}
-.cp-list-row {
-  display: grid;
-  grid-template-columns: 64px 1fr auto auto;
-  gap: 12px;
-  align-items: center;
-  padding: 12px 8px;
-  border-bottom: 1px solid var(--cp-border);
-  cursor: pointer;
-  transition: background var(--cp-transition);
-  user-select: none;
-}
-.cp-list-row:hover {
-  background: var(--cp-surface);
-}
-.cp-list-row.selected {
-  background: rgba(8, 109, 214, 0.08);
-  box-shadow: inset 2px 0 0 var(--cp-accent);
-}
-.cp-list-row.important .cp-lesson-num-pill {
-  border-color: var(--cp-priority-rule);
-  color: var(--cp-priority);
-}
-.cp-list-title {
-  font-family: var(--font-serif);
-  font-size: 1rem;
-  line-height: 1.45;
-  color: var(--cp-fg);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.cp-list-meta {
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-  flex-wrap: nowrap;
-  max-width: 100%;
-  overflow: hidden;
-}
-.cp-list-more {
-  font-family: var(--font-sans);
-  font-size: 0.6875rem;
-  color: var(--cp-muted);
-  padding: 2px 6px;
-  border-radius: 999px;
-  background: var(--cp-surface);
-}
-@media (max-width: 680px) {
-  .cp-list-row {
-    grid-template-columns: 52px 1fr auto;
-  }
-  .cp-list-meta { display: none; }
-}
-
 /* =============================================================
- * Forms (used inside LessonModal)
+ * Forms (used in the windows)
  * ============================================================= */
 .cp-lesson-form {
   display: flex;
@@ -1654,80 +1513,6 @@ body.sn-embedded {
   display: flex;
   flex-direction: column;
   gap: 2px;
-}
-
-/* =============================================================
- * FragmentAttributionEditor
- * ============================================================= */
-.cp-fragment-editor {
-  border: 1px solid var(--cp-border);
-  border-radius: var(--cp-radius-sm);
-  padding: 14px 16px;
-  background: var(--cp-surface);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.cp-fragment-editor-label {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-family: var(--font-sans);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--cp-muted);
-}
-.cp-fragment-editor-hint {
-  letter-spacing: 0.04em;
-  text-transform: none;
-  font-weight: 400;
-  color: var(--cp-muted);
-}
-.cp-fragment-editor-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.cp-fragment-editor-item {
-  display: grid;
-  grid-template-columns: 24px 1fr;
-  gap: 8px;
-  align-items: start;
-}
-.cp-fragment-editor-index {
-  font-family: var(--font-sans);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--cp-muted);
-  background: var(--cp-bg);
-  border: 1px solid var(--cp-border);
-  border-radius: 50%;
-  width: 24px;
-  height: 24px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-variant-numeric: tabular-nums;
-}
-.cp-fragment-editor-fields {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.cp-fragment-editor-text {
-  font-family: var(--font-serif);
-  font-size: 0.9375rem;
-  line-height: 1.55;
-  color: var(--cp-fg);
-  margin: 0;
-  padding: 2px 0;
 }
 
 /* =============================================================
@@ -2750,86 +2535,6 @@ body.sn-embedded {
   border: 1px solid var(--cp-border);
 }
 
-/* =============================================================
- * Import dialog
- * ============================================================= */
-.cp-textarea-mono {
-  font-family: var(--font-mono);
-  font-size: 0.8125rem;
-  line-height: 1.5;
-  min-height: 220px;
-}
-.cp-import-preview {
-  background: var(--cp-surface);
-  border: 1px solid var(--cp-border);
-  border-radius: var(--cp-radius-sm);
-  padding: 12px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.cp-import-preview-head {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  align-items: baseline;
-  font-family: var(--font-sans);
-  font-size: 0.75rem;
-  color: var(--cp-muted);
-}
-.cp-import-meta strong {
-  color: var(--cp-fg);
-  font-weight: 600;
-}
-.cp-import-stats {
-  display: flex;
-  gap: 16px;
-  flex-wrap: wrap;
-  font-family: var(--font-sans);
-  font-size: 0.8125rem;
-  color: var(--cp-fg);
-}
-.cp-import-stats strong {
-  color: var(--cp-accent);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.cp-import-warnings {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.cp-import-warnings li {
-  font-family: var(--font-sans);
-  font-size: 0.75rem;
-  color: var(--cp-warning);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.cp-import-numbers summary {
-  font-family: var(--font-sans);
-  font-size: 0.75rem;
-  color: var(--cp-muted);
-  cursor: pointer;
-  user-select: none;
-}
-.cp-import-numbers code {
-  display: block;
-  margin-top: 6px;
-  padding: 8px 10px;
-  background: var(--cp-bg);
-  border: 1px solid var(--cp-border);
-  border-radius: var(--cp-radius-xs);
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  color: var(--cp-fg);
-  word-break: break-word;
-}
-
 /* Small hint text under form fields. */
 .cp-form-hint {
   font-family: var(--font-sans);
@@ -3042,15 +2747,6 @@ body.sn-embedded {
   .cp-source-title-block { grid-area: title; }
   .cp-source-header > button { grid-area: edit; justify-self: start; }
   .cp-source-name { font-size: 1.5rem; }
-
-  /* List view: hide meta column entirely; number + title only. */
-  .cp-list-view { padding: 12px 8px 80px; }
-  .cp-list-row {
-    grid-template-columns: 52px 1fr auto;
-    gap: 8px;
-    padding: 10px 6px;
-  }
-  .cp-list-meta { display: none; }
 
   /* Quotes view */
   .cp-quotes-view { padding: 10px 8px 80px; }

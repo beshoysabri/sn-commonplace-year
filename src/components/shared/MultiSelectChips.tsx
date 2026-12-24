@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { CloseIcon, PlusIcon } from '../../lib/icons';
+import { fold, textKey } from '../../lib/similar';
 
 export interface MultiSelectOption {
   id: string;
@@ -49,19 +50,19 @@ export function MultiSelectChips({
     .map((id) => optionById.get(id))
     .filter((o): o is MultiSelectOption => !!o);
 
-  const q = input.trim().toLowerCase();
+  const q = fold(input.trim());
   const suggestions = useMemo(() => {
     const notSelected = options.filter((o) => !selectedIds.includes(o.id));
     if (!q) return notSelected.slice(0, 10);
     return notSelected
-      .filter((o) => o.label.toLowerCase().includes(q))
+      .filter((o) => fold(o.label).includes(q))
       .slice(0, 12);
   }, [options, selectedIds, q]);
 
   const canCreate =
     !!onCreate &&
     q.length > 0 &&
-    !options.some((o) => o.label.toLowerCase() === q);
+    !options.some((o) => textKey(o.label) === textKey(input));
 
   const addById = (id: string) => {
     if (selectedIds.includes(id)) return;
@@ -79,6 +80,18 @@ export function MultiSelectChips({
     onChange([...selectedIds, newId]);
     setInput('');
     inputRef.current?.focus();
+  };
+
+  /**
+   * A phone's keyboard moves on without an Enter: what was typed must not be
+   * lost then. An existing name if it is one, otherwise a new one.
+   */
+  const commitTyped = () => {
+    if (!q) return;
+    const known = options.find((o) => textKey(o.label) === textKey(input));
+    if (known) addById(known.id);
+    else if (canCreate) createNow();
+    setInput('');
   };
 
   return (
@@ -117,7 +130,10 @@ export function MultiSelectChips({
             setOpen(true);
           }}
           onFocus={() => setOpen(true)}
+          enterKeyHint="done"
+          dir="auto"
           onBlur={() => {
+            commitTyped();
             // delay so suggestion click registers
             setTimeout(() => setOpen(false), 120);
           }}

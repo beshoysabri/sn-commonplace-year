@@ -15,11 +15,13 @@ import {
 interface LessonBookEntryProps {
   lesson: Lesson;
   data: CommonplaceYear;
-  showNumbers: boolean;
-  focused: boolean;
-  onTogglePriority: () => void;
-  onOpen: () => void;
-  onFocus: () => void;
+  showNumbers?: boolean;
+  focused?: boolean;
+  /** Only the printed lesson: no number, no star, nothing to press. */
+  compact?: boolean;
+  onTogglePriority?: () => void;
+  onOpen?: () => void;
+  onFocus?: () => void;
 }
 
 /**
@@ -28,7 +30,7 @@ interface LessonBookEntryProps {
  */
 export const LessonBookEntry = forwardRef<HTMLElement, LessonBookEntryProps>(
   function LessonBookEntry(
-    { lesson, data, showNumbers, focused, onTogglePriority, onOpen, onFocus },
+    { lesson, data, showNumbers = false, focused = false, compact = false, onTogglePriority, onOpen, onFocus },
     ref,
   ) {
     const sources: Source[] = lesson.sourceIds
@@ -48,14 +50,14 @@ export const LessonBookEntry = forwardRef<HTMLElement, LessonBookEntryProps>(
     return (
       <article
         ref={ref}
-        className={`cp-book-entry ${lesson.important ? 'important' : ''} ${focused ? 'focused' : ''}`}
-        tabIndex={0}
+        className={`cp-book-entry ${compact ? 'cp-book-entry-compact' : ''} ${lesson.important ? 'important' : ''} ${focused ? 'focused' : ''}`}
+        tabIndex={compact ? undefined : 0}
         role="article"
         aria-label={`Lesson ${lesson.number}`}
         onClick={onOpen}
         onFocus={onFocus}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') {
+          if (e.key === 'Enter' && onOpen) {
             e.preventDefault();
             onOpen();
           }
@@ -67,13 +69,15 @@ export const LessonBookEntry = forwardRef<HTMLElement, LessonBookEntryProps>(
           </aside>
         )}
 
-        <div className="cp-book-actions">
-          <PriorityToggle
-            important={lesson.important}
-            onToggle={onTogglePriority}
-            size={16}
-          />
-        </div>
+        {onTogglePriority && (
+          <div className="cp-book-actions">
+            <PriorityToggle
+              important={lesson.important}
+              onToggle={onTogglePriority}
+              size={16}
+            />
+          </div>
+        )}
 
         {lesson.title && <h2 className="cp-book-title">{lesson.title}</h2>}
 

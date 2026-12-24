@@ -5,14 +5,14 @@ import {
   CalendarIcon,
   DownloadIcon,
   KeyboardIcon,
-  MenuIcon,
   PlusIcon,
   QuillIcon,
   SearchIcon,
   StarOutlineIcon,
   StarFilledIcon,
   TagIcon,
-  UploadIcon,
+  UndoIcon,
+  QuoteIcon,
   UserSilhouetteIcon,
   InfoIcon,
   BookmarkIcon,
@@ -31,7 +31,11 @@ interface HeaderProps {
   paperMode: boolean;
   onTogglePaperMode: () => void;
   onNewLesson: () => void;
-  onShowImport: () => void;
+  /** What Undo would take back, or null. */
+  undoLabel: string | null;
+  onUndo: () => void;
+  /** The Desk holds an unfinished page. */
+  deskWaiting: boolean;
   onShowExport: () => void;
   onShowShortcuts: () => void;
   searchRef?: React.Ref<HTMLInputElement>;
@@ -47,8 +51,8 @@ const VIEW_META: Record<
   { label: string; Icon: React.FC<{ size?: number }>; shortcut: string }
 > = {
   book:       { label: 'Book',       Icon: BookOpenIcon,        shortcut: '1' },
-  list:       { label: 'List',       Icon: MenuIcon,            shortcut: '2' },
-  quotes:     { label: 'Quotes',     Icon: QuillIcon,           shortcut: '3' },
+  desk:       { label: 'Desk',       Icon: QuillIcon,           shortcut: '2' },
+  quotes:     { label: 'Quotes',     Icon: QuoteIcon,           shortcut: '3' },
   calendar:   { label: 'Calendar',   Icon: CalendarIcon,        shortcut: '4' },
   people:     { label: 'People',     Icon: UserSilhouetteIcon,  shortcut: '5' },
   themes:     { label: 'Themes',     Icon: TagIcon,             shortcut: '6' },
@@ -58,7 +62,7 @@ const VIEW_META: Record<
 
 const ALL_VIEWS: ViewMode[] = [
   'book',
-  'list',
+  'desk',
   'quotes',
   'calendar',
   'people',
@@ -80,7 +84,9 @@ export const Header = forwardRef<HTMLElement, HeaderProps>(function Header(
     paperMode,
     onTogglePaperMode,
     onNewLesson,
-    onShowImport,
+    undoLabel,
+    onUndo,
+    deskWaiting,
     onShowExport,
     onShowShortcuts,
     searchRef,
@@ -136,6 +142,7 @@ export const Header = forwardRef<HTMLElement, HeaderProps>(function Header(
             >
               <meta.Icon size={14} />
               <span className="cp-view-tab-label">{meta.label}</span>
+              {v === 'desk' && deskWaiting && <span className="cp-dot" aria-label="Unfinished page" />}
             </button>
           );
         })}
@@ -194,15 +201,17 @@ export const Header = forwardRef<HTMLElement, HeaderProps>(function Header(
         >
           <BookOpenIcon size={14} />
         </button>
-        <button
-          type="button"
-          className="cp-btn cp-btn-ghost cp-btn-icon cp-hdr-import"
-          onClick={onShowImport}
-          title="Import"
-          aria-label="Import"
-        >
-          <UploadIcon size={14} />
-        </button>
+        {undoLabel && (
+          <button
+            type="button"
+            className="cp-btn cp-btn-ghost cp-btn-icon cp-hdr-undo"
+            onClick={onUndo}
+            title={`Undo: ${undoLabel}`}
+            aria-label="Undo"
+          >
+            <UndoIcon size={14} />
+          </button>
+        )}
         <button
           type="button"
           className="cp-btn cp-btn-ghost cp-btn-icon cp-hdr-export"

@@ -5,12 +5,17 @@ import { Modal } from './shared/Modal';
 import { ConfirmDialog } from './shared/ConfirmDialog';
 import { ColorPicker } from './shared/ColorPicker';
 import { TrashIcon } from '../lib/icons';
+import { textKey } from '../lib/similar';
+import { MergeInto } from './shared/MergeInto';
 
 interface SourceModalProps {
   source: Source;
   isNew?: boolean;
   citationCount?: number;
+  /** The other entries: two can be one. */
+  others?: Source[];
   onSave: (updated: Source) => void;
+  onMerge?: (into: Source) => void;
   onDelete?: () => void;
   onClose: () => void;
 }
@@ -19,7 +24,9 @@ export function SourceModal({
   source,
   isNew = false,
   citationCount = 0,
+  others = [],
   onSave,
+  onMerge,
   onDelete,
   onClose,
 }: SourceModalProps) {
@@ -30,8 +37,10 @@ export function SourceModal({
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
+  const twin = others.find((o) => textKey(o.name) === textKey(form.name)) ?? null;
   const handleSave = () => {
-    onSave({ ...form, updatedAt: new Date().toISOString() });
+    if (!form.name.trim() || twin) return;
+    onSave({ ...form, name: form.name.trim(), updatedAt: new Date().toISOString() });
     onClose();
   };
 
@@ -176,6 +185,18 @@ export function SourceModal({
               placeholder="Biographical or contextual notes in your own words."
             />
           </label>
+
+          {onMerge && (!isNew || twin) && (
+            <MergeInto
+              others={others}
+              nameOf={(o) => o.name}
+              twin={twin}
+              onMerge={(into) => {
+                if (!isNew) onMerge(into);
+                onClose();
+              }}
+            />
+          )}
 
           {!isNew && citationCount > 0 && (
             <p className="cp-form-note">

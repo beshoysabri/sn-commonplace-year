@@ -288,7 +288,9 @@ function parseMetadataSection(lines: string[]): MetadataResult {
         if (value) settings.numberFormat = value;
         break;
       case 'defaultView':
-        if (isViewMode(value)) settings.defaultView = value;
+        // The Desk took the place of the list.
+        if (value === 'list') settings.defaultView = 'desk';
+        else if (isViewMode(value)) settings.defaultView = value;
         break;
       case 'paperMode':
         settings.paperMode = parseBool(value, settings.paperMode);

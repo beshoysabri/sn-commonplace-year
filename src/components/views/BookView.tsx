@@ -4,12 +4,15 @@ import { ChapterOpener } from '../ChapterOpener';
 import { LessonBookEntry } from '../LessonBookEntry';
 import { EmptyState } from '../shared/EmptyState';
 import { BookOpenIcon } from '../../lib/icons';
+import { filterLessons } from '../../lib/search';
 
 interface BookViewProps {
   data: CommonplaceYear;
   onChange: (next: CommonplaceYear) => void;
   onOpenLesson: (lesson: Lesson) => void;
   onEditYear?: () => void;
+  /** To the page where many lessons are pasted or typed. */
+  onWriteMany?: () => void;
   showImportantOnly: boolean;
   searchQuery?: string;
 }
@@ -19,6 +22,7 @@ export function BookView({
   onChange,
   onOpenLesson,
   onEditYear,
+  onWriteMany,
   showImportantOnly,
   searchQuery = '',
 }: BookViewProps) {
@@ -27,18 +31,8 @@ export function BookView({
     if (showImportantOnly) {
       ls = ls.filter((l) => l.important);
     }
-    const q = searchQuery.trim().toLowerCase();
-    if (q) {
-      ls = ls.filter((l) => {
-        const hay = [l.title, l.body, l.reflection, l.number]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase();
-        return hay.includes(q);
-      });
-    }
-    return ls;
-  }, [data.lessons, showImportantOnly, searchQuery]);
+    return filterLessons(ls, data, searchQuery);
+  }, [data, showImportantOnly, searchQuery]);
 
   const [focusIndex, setFocusIndex] = useState<number>(-1);
   const entryRefs = useRef<(HTMLElement | null)[]>([]);
@@ -131,7 +125,14 @@ export function BookView({
                 ? 'Flag any lesson as important to see it here.'
                 : searchQuery
                   ? 'Try different words, or clear the search.'
-                  : 'Press n to write your first lesson of the year.'
+                  : 'Write your first lesson, or paste a list you already have.'
+            }
+            action={
+              !showImportantOnly && !searchQuery && onWriteMany ? (
+                <button type="button" className="cp-btn cp-btn-primary" onClick={onWriteMany}>
+                  Write or paste lessons
+                </button>
+              ) : undefined
             }
           />
         )}

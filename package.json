@@ -26,7 +26,8 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "preview:page": "node scripts/preview-page.mjs preview.local/desk/index.html"
   },
   "dependencies": {
     "@fontsource-variable/source-serif-4": "^5.3.1",

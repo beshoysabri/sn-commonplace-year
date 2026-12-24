@@ -10,7 +10,7 @@ const DEFAULT_SHORTCUTS: ShortcutGroup[] = [
     title: 'Views',
     items: [
       { keys: ['1'], description: 'Book view' },
-      { keys: ['2'], description: 'List view' },
+      { keys: ['2'], description: 'Desk' },
       { keys: ['3'], description: 'Quotes view' },
       { keys: ['4'], description: 'Calendar view' },
       { keys: ['5'], description: 'People view' },
@@ -23,6 +23,7 @@ const DEFAULT_SHORTCUTS: ShortcutGroup[] = [
     title: 'Create',
     items: [
       { keys: ['n'], description: 'New lesson' },
+      { keys: ['a'], description: 'Write or paste many lessons' },
       { keys: ['s'], description: 'New source' },
       { keys: ['r'], description: 'New reference' },
       { keys: ['t'], description: 'New theme' },
@@ -43,10 +44,23 @@ const DEFAULT_SHORTCUTS: ShortcutGroup[] = [
     ],
   },
   {
+    title: 'In the Table',
+    items: [
+      { keys: ['Enter'], description: 'Open a cell; again to write it and go down' },
+      { keys: ['Tab'], description: 'Next cell' },
+      { keys: ['Shift', '↓'], description: 'Select more cells' },
+      { keys: ['Ctrl', 'C'], description: 'Copy cells, Ctrl V to paste them' },
+      { keys: ['Ctrl', 'D'], description: 'Fill down' },
+      { keys: ['Ctrl', 'Enter'], description: 'Write into every selected cell' },
+      { keys: ['Alt', 'Enter'], description: 'Line break in a cell' },
+      { keys: ['Space'], description: 'Open the lesson' },
+    ],
+  },
+  {
     title: 'Other',
     items: [
       { keys: ['?'], description: 'Show this help overlay' },
-      { keys: ['Ctrl', 'S'], description: 'Force-save' },
+      { keys: ['Ctrl', 'Z'], description: 'Undo, Ctrl Shift Z to redo' },
     ],
   },
 ];

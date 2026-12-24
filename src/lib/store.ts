@@ -3,8 +3,8 @@
  * from other devices.
  *
  * On a phone, Back removes the editor without telling it. So a change is
- * saved the moment it is made; only typing waits, and never longer than a
- * third of a second. Nothing is saved on load or into a locked note, and each
+ * saved the moment it is made; only typing on the Desk's page waits, and
+ * never longer than a third of a second. Nothing is saved on load or into a locked note, and each
  * save names its note.
  */
 import { createEmptyYear } from './data';
@@ -257,11 +257,8 @@ export class YearStore {
     }
     this.future = [];
     this.set({ data: after, ...(drafts ? { draft: drafts.after } : {}), undo: label, redo: null });
-    if (key) this.saveSoon();
-    else {
-      this.dirty = true;
-      this.flush();
-    }
+    this.dirty = true;
+    this.flush();
     if (toast) this.toast(toast, { label: 'Undo', run: () => this.undoStep(step) });
     return true;
   }

@@ -27,4 +27,9 @@ export default defineConfig([
       globals: globals.browser,
     },
   },
+  {
+    // A page of its own, started by hand: nothing here is hot-reloaded.
+    files: ['preview/**/*.tsx'],
+    rules: { 'react-refresh/only-export-components': 'off' },
+  },
 ])

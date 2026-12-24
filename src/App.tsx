@@ -1,116 +1,110 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { snApi } from './lib/sn-api';
-import { parseMarkdown, serializeMarkdown } from './lib/markdown';
-import {
-  createEmptyYear,
-  createNewLesson,
-  createNewReference,
-  createNewSource,
-  createNewTheme,
-  createSampleYear,
-} from './lib/data';
-import type {
-  CommonplaceYear,
-  Lesson,
-  Reference,
-  Source,
-  Theme,
-  ViewMode,
-} from './types/commonplace';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { createEmptyYear, createNewReference, createNewSource, createNewTheme, createSampleYear } from './lib/data';
+import { onThisDayLessons } from './lib/calendar';
+import { NARROW, useMedia, useStore } from './lib/hooks';
+import { parseMarkdown } from './lib/markdown';
+import { mergeEntities, removeEntity, type LinkKind } from './lib/ops';
+import { YearStore, type Standalone } from './lib/store';
+import { readSnThemeIsDark, SN_THEME_CHANGED_EVENT } from './lib/theme-luminance';
+import { VIEW_MODES, type CommonplaceYear, type Lesson, type Reference, type Source, type Theme, type UUID, type ViewMode } from './types/commonplace';
+import { Desk, type DeskPage } from './components/desk/Desk';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { ExportDialog } from './components/ExportDialog';
+import { Header } from './components/Header';
+import { LessonWindow } from './components/LessonWindow';
+import { OnThisDayBanner } from './components/OnThisDayBanner';
+import { PlainNote } from './components/PlainNote';
+import { ReferenceModal } from './components/ReferenceModal';
+import { SourceModal } from './components/SourceModal';
+import { ThemeModal } from './components/ThemeModal';
+import { Toast } from './components/Toast';
+import { YearSummaryModal } from './components/YearSummaryModal';
+import { ShortcutsHelp } from './components/shared/ShortcutsHelp';
 import { BookView } from './components/views/BookView';
-import { ListView } from './components/views/ListView';
-import { QuotesView } from './components/views/QuotesView';
+import { CalendarView } from './components/views/CalendarView';
 import { PeopleView } from './components/views/PeopleView';
+import { QuotesView } from './components/views/QuotesView';
 import { ReferencesView } from './components/views/ReferencesView';
 import { ThemesView } from './components/views/ThemesView';
-import { CalendarView } from './components/views/CalendarView';
-// Recharts is ~400KB; lazy-load the Insights view so the main bundle stays
-// under the 500KB Vite chunk-size warning threshold.
+
+// Recharts is ~400KB; it is only fetched when Insights is opened.
 const InsightsView = lazy(() =>
   import('./components/views/InsightsView').then((m) => ({ default: m.InsightsView })),
 );
-import { Header } from './components/Header';
-import { ShortcutsHelp } from './components/shared/ShortcutsHelp';
-import { LessonModal, type DataPatches } from './components/LessonModal';
-import { SourceModal } from './components/SourceModal';
-import { ReferenceModal } from './components/ReferenceModal';
-import { ThemeModal } from './components/ThemeModal';
-import { OnThisDayBanner } from './components/OnThisDayBanner';
-import { onThisDayLessons } from './lib/calendar';
-import { ExportDialog } from './components/ExportDialog';
-import { ImportDialog } from './components/ImportDialog';
-import { YearSummaryModal } from './components/YearSummaryModal';
-import {
-  readSnThemeIsDark,
-  SN_THEME_CHANGED_EVENT,
-} from './lib/theme-luminance';
 
-const INSIDE_SN =
-  typeof window !== 'undefined' && window.parent !== window;
+const KEPT_AS = 'sn-commonplace-year';
 
-const IMPLEMENTED_VIEWS: readonly ViewMode[] = [
-  'book',
-  'list',
-  'quotes',
-  'calendar',
-  'people',
-  'themes',
-  'references',
-  'insights',
-] as const;
-
-function loadStandaloneInitialData(): CommonplaceYear {
-  try {
-    const saved =
-      typeof localStorage !== 'undefined'
-        ? localStorage.getItem('sn-commonplace-year')
-        : null;
-    if (saved && saved.trim()) return parseMarkdown(saved);
-  } catch {
-    // fall through to sample
-  }
-  return createSampleYear();
+/** Outside Standard Notes (development), a sample year kept in the browser. */
+function browserStorage(): Standalone {
+  return {
+    load(): CommonplaceYear {
+      try {
+        const saved = localStorage.getItem(KEPT_AS);
+        if (saved?.trim()) return parseMarkdown(saved);
+      } catch {
+        // No storage here: the sample will do.
+      }
+      return createSampleYear();
+    },
+    save(text) {
+      try {
+        localStorage.setItem(KEPT_AS, text);
+      } catch {
+        // Nothing to keep it in.
+      }
+    },
+  };
 }
 
-function App() {
-  const [data, setData] = useState<CommonplaceYear>(() =>
-    INSIDE_SN
-      ? createEmptyYear(new Date().getFullYear())
-      : loadStandaloneInitialData(),
-  );
-  const [loaded, setLoaded] = useState<boolean>(!INSIDE_SN);
+type Dialog =
+  | { kind: 'lesson'; id: UUID | null; seed?: Partial<Lesson>; among: UUID[]; turn: number }
+  | { kind: 'source'; source: Source; isNew: boolean }
+  | { kind: 'reference'; reference: Reference; isNew: boolean }
+  | { kind: 'theme'; theme: Theme; isNew: boolean }
+  | { kind: 'year' }
+  | { kind: 'export' }
+  | { kind: 'shortcuts' };
+
+function App({ store: given }: { store?: YearStore }) {
+  const [store] = useState(() => given ?? new YearStore(null, browserStorage()));
+  const state = useStore(store);
+  const { data, kind, draft, locked } = state;
   const [view, setView] = useState<ViewMode>('book');
+  const [page, setPage] = useState<DeskPage>('table');
   const [showImportantOnly, setShowImportantOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [showShortcuts, setShowShortcuts] = useState(false);
-  const [showExport, setShowExport] = useState(false);
-  const [showImport, setShowImport] = useState(false);
-  const [showYearSummary, setShowYearSummary] = useState(false);
+  // Narrow layouts hide the search field until it is opened.
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
   const [otdDismissed, setOtdDismissed] = useState(false);
+  const [waitingSeen, setWaitingSeen] = useState(false);
+  const [slow, setSlow] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const narrow = useMedia(NARROW);
 
-  const [editingLesson, setEditingLesson] = useState<{
-    lesson: Lesson;
-    isNew: boolean;
-  } | null>(null);
-  const [editingSource, setEditingSource] = useState<{
-    source: Source;
-    isNew: boolean;
-  } | null>(null);
-  const [editingReference, setEditingReference] = useState<{
-    reference: Reference;
-    isNew: boolean;
-  } | null>(null);
-  const [editingTheme, setEditingTheme] = useState<{
-    theme: Theme;
-    isNew: boolean;
-  } | null>(null);
+  // Another note, or the first: its own view, nothing left over from the last one.
+  const opened = `${kind === 'loading' ? '' : (state.noteId ?? 'here')}`;
+  const [shownNote, setShownNote] = useState('');
+  if (opened !== shownNote) {
+    setShownNote(opened);
+    setView(data.settings.defaultView);
+    setPage('table');
+    setDialog(null);
+    setSearchQuery('');
+    setShowImportantOnly(false);
+    setOtdDismissed(false);
+    setWaitingSeen(false);
+  }
+
+  useEffect(() => {
+    if (kind !== 'loading') return;
+    const timer = setTimeout(() => setSlow(true), 4000);
+    return () => clearTimeout(timer);
+  }, [kind]);
 
   const paperMode = data.settings.paperMode;
-
-  // Pick the Paper Mode parchment variant from SN's injected background —
-  // warm cream when SN is light, candle-lit leather when SN is dark. Only
-  // read when Paper Mode is actually on, and re-read when SN swaps themes.
-  const [snThemeIsDark, setSnThemeIsDark] = useState<boolean>(false);
+  // The parchment follows Standard Notes' own light or dark, read when it is on.
+  const [snThemeIsDark, setSnThemeIsDark] = useState(false);
   useEffect(() => {
     if (!paperMode) return;
     const sync = () => setSnThemeIsDark(readSnThemeIsDark());
@@ -119,628 +113,248 @@ function App() {
     return () => window.removeEventListener(SN_THEME_CHANGED_EVENT, sync);
   }, [paperMode]);
 
-  const dataReceived = useRef(false);
-  const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const searchInputRef = useRef<HTMLInputElement>(null);
-  // Narrow layouts hide the search field until it is opened.
-  const [searchOpen, setSearchOpen] = useState(false);
-
-  useEffect(() => {
-    if (!INSIDE_SN) return;
-    document.body.classList.add('sn-embedded');
-    const timeout = setTimeout(() => {
-      if (!dataReceived.current) setLoaded(true);
-    }, 4000);
-
-    snApi.initialize((text: string) => {
-      dataReceived.current = true;
-      clearTimeout(timeout);
-      const parsed = text.trim()
-        ? parseMarkdown(text)
-        : createEmptyYear(new Date().getFullYear());
-      setData(parsed);
-      setView(parsed.settings.defaultView);
-      setLoaded(true);
-    });
-
-    return () => {
-      clearTimeout(timeout);
-      if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
-      document.body.classList.remove('sn-embedded');
-      snApi.destroy();
-    };
-  }, []);
-
-  const persist = useCallback((next: CommonplaceYear) => {
-    const md = serializeMarkdown(next);
-    if (INSIDE_SN) {
-      if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
-      saveTimeoutRef.current = setTimeout(() => {
-        snApi.saveText(md);
-        saveTimeoutRef.current = null;
-      }, 300);
-    } else {
-      localStorage.setItem('sn-commonplace-year', md);
-    }
-  }, []);
-
-  const handleChange = useCallback(
-    (next: CommonplaceYear) => {
-      const bumped: CommonplaceYear = {
-        ...next,
-        updatedAt: new Date().toISOString(),
-      };
-      setData(bumped);
-      persist(bumped);
-    },
-    [persist],
-  );
-
   const togglePaperMode = useCallback(() => {
-    setData((prev) => {
-      const next: CommonplaceYear = {
-        ...prev,
-        settings: { ...prev.settings, paperMode: !prev.settings.paperMode },
-        updatedAt: new Date().toISOString(),
-      };
-      persist(next);
-      return next;
-    });
-  }, [persist]);
+    store.change('Paper mode', (y) => ({ ...y, settings: { ...y.settings, paperMode: !y.settings.paperMode } }));
+  }, [store]);
 
-  // --- Lesson modal wiring ---
-
-  const nextLessonNumber = useMemo(() => {
-    const yy = data.year % 100;
-    let maxIndex = 0;
-    for (const l of data.lessons) {
-      const m = l.number.match(/(\d+)[^0-9]+(\d+)/);
-      if (!m) continue;
-      const idx = Number(m[2]);
-      if (Number(m[1]) === yy && Number.isFinite(idx) && idx > maxIndex) {
-        maxIndex = idx;
-      }
-    }
-    return `${yy}#${maxIndex + 1}`;
-  }, [data.year, data.lessons]);
-
-  const openNewLesson = useCallback(() => {
-    setEditingLesson({ lesson: createNewLesson(nextLessonNumber), isNew: true });
-  }, [nextLessonNumber]);
-
-  const openNewSource = useCallback(() => {
-    setEditingSource({ source: createNewSource(''), isNew: true });
+  const openLesson = useCallback(
+    (id: UUID | null, among: UUID[], seed?: Partial<Lesson>) =>
+      setDialog((d) => ({ kind: 'lesson', id, among, ...(seed ? { seed } : {}), turn: d?.kind === 'lesson' ? d.turn + 1 : 0 })),
+    [],
+  );
+  const inBook = data.lessons.map((l) => l.id);
+  const openFromView = (l: Lesson) => openLesson(l.id, inBook);
+  const newLesson = useCallback(() => {
+    if (!locked) openLesson(null, []);
+  }, [locked, openLesson]);
+  const goWrite = useCallback(() => {
+    setView('desk');
+    setPage('write');
   }, []);
 
-  const openNewReference = useCallback(() => {
-    setEditingReference({
-      reference: createNewReference(''),
-      isNew: true,
-    });
-  }, []);
-
-  const openNewTheme = useCallback(() => {
-    setEditingTheme({ theme: createNewTheme(''), isNew: true });
-  }, []);
-
-  const handleLessonSave = useCallback(
-    (updated: Lesson, patches: DataPatches) => {
-      setData((prev) => {
-        const merged: CommonplaceYear = {
-          ...prev,
-          sources: [...prev.sources, ...patches.newSources],
-          themes: [...prev.themes, ...patches.newThemes],
-          references: [...prev.references, ...patches.newReferences],
-          updatedAt: new Date().toISOString(),
-        };
-        const existingIdx = prev.lessons.findIndex((l) => l.id === updated.id);
-        if (existingIdx >= 0) {
-          merged.lessons = prev.lessons.map((l) =>
-            l.id === updated.id ? updated : l,
-          );
-        } else {
-          merged.lessons = [...prev.lessons, updated];
-        }
-        persist(merged);
-        return merged;
-      });
-    },
-    [persist],
-  );
-
-  const handleLessonDelete = useCallback(
-    (lessonId: string) => {
-      setData((prev) => {
-        const next: CommonplaceYear = {
-          ...prev,
-          lessons: prev.lessons.filter((l) => l.id !== lessonId),
-          updatedAt: new Date().toISOString(),
-        };
-        persist(next);
-        return next;
-      });
-    },
-    [persist],
-  );
-
-  const handleSourceSave = useCallback(
-    (updated: Source, isNew: boolean) => {
-      setData((prev) => {
-        const next: CommonplaceYear = {
-          ...prev,
-          sources: isNew
-            ? [...prev.sources, updated]
-            : prev.sources.map((s) => (s.id === updated.id ? updated : s)),
-          updatedAt: new Date().toISOString(),
-        };
-        persist(next);
-        return next;
-      });
-    },
-    [persist],
-  );
-
-  const handleSourceDelete = useCallback(
-    (sourceId: string) => {
-      setData((prev) => {
-        const next: CommonplaceYear = {
-          ...prev,
-          sources: prev.sources.filter((s) => s.id !== sourceId),
-          lessons: prev.lessons.map((l) => ({
-            ...l,
-            sourceIds: l.sourceIds.filter((id) => id !== sourceId),
-            bodyAttributions: l.bodyAttributions?.map((ids) =>
-              ids.filter((id) => id !== sourceId),
-            ),
-          })),
-          updatedAt: new Date().toISOString(),
-        };
-        persist(next);
-        return next;
-      });
-    },
-    [persist],
-  );
-
-  const handleReferenceSave = useCallback(
-    (updated: Reference, isNew: boolean) => {
-      setData((prev) => {
-        const next: CommonplaceYear = {
-          ...prev,
-          references: isNew
-            ? [...prev.references, updated]
-            : prev.references.map((r) => (r.id === updated.id ? updated : r)),
-          updatedAt: new Date().toISOString(),
-        };
-        persist(next);
-        return next;
-      });
-    },
-    [persist],
-  );
-
-  const handleReferenceDelete = useCallback(
-    (refId: string) => {
-      setData((prev) => {
-        const next: CommonplaceYear = {
-          ...prev,
-          references: prev.references.filter((r) => r.id !== refId),
-          lessons: prev.lessons.map((l) => ({
-            ...l,
-            referenceIds: l.referenceIds.filter((id) => id !== refId),
-          })),
-          updatedAt: new Date().toISOString(),
-        };
-        persist(next);
-        return next;
-      });
-    },
-    [persist],
-  );
-
-  const handleThemeSave = useCallback(
-    (updated: Theme, isNew: boolean) => {
-      setData((prev) => {
-        const next: CommonplaceYear = {
-          ...prev,
-          themes: isNew
-            ? [...prev.themes, updated]
-            : prev.themes.map((t) => (t.id === updated.id ? updated : t)),
-          updatedAt: new Date().toISOString(),
-        };
-        persist(next);
-        return next;
-      });
-    },
-    [persist],
-  );
-
-  const handleThemeDelete = useCallback(
-    (themeId: string) => {
-      setData((prev) => {
-        const next: CommonplaceYear = {
-          ...prev,
-          themes: prev.themes.filter((t) => t.id !== themeId),
-          lessons: prev.lessons.map((l) => ({
-            ...l,
-            themeIds: l.themeIds.filter((id) => id !== themeId),
-          })),
-          updatedAt: new Date().toISOString(),
-        };
-        persist(next);
-        return next;
-      });
-    },
-    [persist],
-  );
-
-  const anyModalOpen =
-    !!editingLesson ||
-    !!editingSource ||
-    !!editingReference ||
-    !!editingTheme;
-
-  // Global keyboard shortcuts.
+  // One-letter shortcuts, outside fields and dialogs.
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      const tag = target?.tagName?.toLowerCase();
-      const typing =
-        tag === 'input' || tag === 'textarea' || target?.isContentEditable;
-
+      const typing = !!target?.closest?.('input, textarea, select, [contenteditable]');
       if (e.key === 'Escape') {
-        if (showShortcuts) {
-          setShowShortcuts(false);
-          e.preventDefault();
-          return;
-        }
-        if (showExport) {
-          setShowExport(false);
-          e.preventDefault();
-          return;
-        }
-        if (showImport) {
-          setShowImport(false);
-          e.preventDefault();
-          return;
-        }
-        if (showYearSummary) {
-          setShowYearSummary(false);
-          e.preventDefault();
-          return;
-        }
-        if (editingLesson) {
-          setEditingLesson(null);
-          e.preventDefault();
-          return;
-        }
-        if (editingSource) {
-          setEditingSource(null);
-          e.preventDefault();
-          return;
-        }
-        if (editingReference) {
-          setEditingReference(null);
-          e.preventDefault();
-          return;
-        }
-        if (editingTheme) {
-          setEditingTheme(null);
-          e.preventDefault();
-          return;
-        }
-        if (searchQuery && typing) {
-          setSearchQuery('');
-          e.preventDefault();
-          return;
-        }
+        if (dialog) setDialog(null);
+        else if (searchQuery && target === searchInputRef.current) setSearchQuery('');
+        else return;
+        e.preventDefault();
+        return;
       }
-      if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (anyModalOpen || showExport || showImport || showYearSummary) return;
-
-      switch (e.key) {
-        case '/':
+      if (typing || dialog || kind !== 'year') return;
+      if ((e.metaKey || e.ctrlKey) && !e.altKey) {
+        const key = e.key.toLowerCase();
+        if (key === 'z') {
           e.preventDefault();
+          if (e.shiftKey) store.redo();
+          else store.undo();
+        } else if (key === 'y') {
+          e.preventDefault();
+          store.redo();
+        }
+        return;
+      }
+      if (e.altKey) return;
+      const actions: Record<string, () => void> = {
+        '/': () => {
           setSearchOpen(true);
           requestAnimationFrame(() => searchInputRef.current?.focus());
-          break;
-        case 'i':
-          e.preventDefault();
-          setShowImportantOnly((v) => !v);
-          break;
-        case 'p':
-          e.preventDefault();
-          togglePaperMode();
-          break;
-        case '?':
-          e.preventDefault();
-          setShowShortcuts((v) => !v);
-          break;
-        case 'n':
-          e.preventDefault();
-          openNewLesson();
-          break;
-        case 's':
-          e.preventDefault();
-          openNewSource();
-          break;
-        case 'r':
-          e.preventDefault();
-          openNewReference();
-          break;
-        case 't':
-          e.preventDefault();
-          openNewTheme();
-          break;
-        case 'e':
-          e.preventDefault();
-          setShowYearSummary(true);
-          break;
-        case '1':
-          e.preventDefault();
-          setView('book');
-          break;
-        case '2':
-          e.preventDefault();
-          setView('list');
-          break;
-        case '3':
-          e.preventDefault();
-          setView('quotes');
-          break;
-        case '4':
-          e.preventDefault();
-          setView('calendar');
-          break;
-        case '5':
-          e.preventDefault();
-          setView('people');
-          break;
-        case '6':
-          e.preventDefault();
-          setView('themes');
-          break;
-        case '7':
-          e.preventDefault();
-          setView('references');
-          break;
-        case '8':
-          e.preventDefault();
-          setView('insights');
-          break;
-      }
+        },
+        i: () => setShowImportantOnly((v) => !v),
+        p: togglePaperMode,
+        '?': () => setDialog({ kind: 'shortcuts' }),
+        n: newLesson,
+        a: goWrite,
+        s: () => setDialog({ kind: 'source', source: createNewSource(''), isNew: true }),
+        r: () => setDialog({ kind: 'reference', reference: createNewReference(''), isNew: true }),
+        t: () => setDialog({ kind: 'theme', theme: createNewTheme(''), isNew: true }),
+        e: () => setDialog({ kind: 'year' }),
+      };
+      VIEW_MODES.forEach((v, i) => {
+        actions[String(i + 1)] = () => setView(v);
+      });
+      const action = actions[e.key];
+      if (!action) return;
+      e.preventDefault();
+      action();
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [
-    showShortcuts,
-    showExport,
-    showImport,
-    showYearSummary,
-    editingLesson,
-    editingSource,
-    editingReference,
-    editingTheme,
-    searchQuery,
-    togglePaperMode,
-    openNewLesson,
-    openNewSource,
-    openNewReference,
-    openNewTheme,
-    anyModalOpen,
-  ]);
+  }, [dialog, kind, searchQuery, store, togglePaperMode, newLesson, goWrite]);
 
-  if (!loaded) {
-    return (
-      <div className="app">
-        <div className="cp-loading">Loading…</div>
-      </div>
+  const shell = (children: React.ReactNode, className = '') => (
+    <div className={`app ${paperMode ? `cp-paper-mode ${snThemeIsDark ? 'cp-paper-mode-dark' : ''}` : ''} ${className}`}>
+      {children}
+      <Toast toast={state.toast} onDismiss={(id) => store.dismissToast(id)} />
+    </div>
+  );
+
+  if (kind === 'loading') {
+    return shell(<div className="cp-loading">{slow ? 'Waiting for the note…' : 'Loading…'}</div>);
+  }
+  if (kind === 'other') {
+    const start = () => store.start(createEmptyYear(new Date().getFullYear()), { text: state.otherText });
+    return shell(
+      <PlainNote
+        text={state.otherText}
+        locked={locked}
+        onTurn={() => {
+          start();
+          goWrite();
+        }}
+        onStart={() => {
+          start();
+          setView('desk');
+        }}
+      />,
     );
   }
 
-  // Citation counts for confirm-delete messaging.
-  const sourceCitationCount = (sourceId: string): number =>
-    data.lessons.filter((l) => l.sourceIds.includes(sourceId)).length;
-  const refCitationCount = (refId: string): number =>
-    data.lessons.filter((l) => l.referenceIds.includes(refId)).length;
-  const themeCitationCount = (themeId: string): number =>
-    data.lessons.filter((l) => l.themeIds.includes(themeId)).length;
+  const cited = (field: 'sourceIds' | 'referenceIds' | 'themeIds', id: UUID) => data.lessons.filter((l) => l[field].includes(id)).length;
+  const save = <T extends { id: UUID }>(list: LinkKind, entity: T, name: string) =>
+    store.change(name, (y) => {
+      const all = y[list] as unknown as T[];
+      return { ...y, [list]: all.some((x) => x.id === entity.id) ? all.map((x) => (x.id === entity.id ? entity : x)) : [...all, entity] };
+    });
+  const merge = (list: LinkKind, from: UUID, into: UUID, said: string) =>
+    store.change(said, (y) => mergeEntities(y, list, from, into), { toast: `${said}.` });
+  const remove = (list: LinkKind, id: UUID, name: string) =>
+    store.change(`Delete ${name}`, (y) => removeEntity(y, list, id), { toast: `${name} deleted.` });
+  const change = (label: string) => (next: CommonplaceYear) => {
+    store.change(label, next);
+  };
+  const writing = view === 'desk' && page === 'write' && narrow;
 
-  return (
-    <div
-      className={`app ${
-        paperMode
-          ? snThemeIsDark
-            ? 'cp-paper-mode cp-paper-mode-dark'
-            : 'cp-paper-mode'
-          : ''
-      }`}
-    >
+  return shell(
+    <>
       <Header
         year={data.year}
         themeLabel={data.theme}
         view={view}
         onViewChange={setView}
-        enabledViews={IMPLEMENTED_VIEWS}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         showImportantOnly={showImportantOnly}
         onToggleImportant={() => setShowImportantOnly((v) => !v)}
         paperMode={paperMode}
         onTogglePaperMode={togglePaperMode}
-        onNewLesson={openNewLesson}
-        onShowImport={() => setShowImport(true)}
-        onShowExport={() => setShowExport(true)}
-        onShowShortcuts={() => setShowShortcuts(true)}
+        onNewLesson={newLesson}
+        undoLabel={view === 'desk' ? null : state.undo}
+        onUndo={() => store.undo()}
+        deskWaiting={!!draft && view !== 'desk'}
+        onShowExport={() => setDialog({ kind: 'export' })}
+        onShowShortcuts={() => setDialog({ kind: 'shortcuts' })}
         searchRef={searchInputRef}
         searchOpen={searchOpen}
         onSearchOpenChange={setSearchOpen}
       />
-      {!otdDismissed && (
-        <OnThisDayBanner
-          lessons={onThisDayLessons(data.lessons)}
-          onOpenLesson={(l) =>
-            setEditingLesson({ lesson: l, isNew: false })
-          }
-          onDismiss={() => setOtdDismissed(true)}
-        />
+      {locked && <div className="cp-line-banner">This note is locked. You can read it, not change it.</div>}
+      {state.unsaved && <div className="cp-line-banner">Not saved yet. It is tried again with the next change.</div>}
+      {draft && !waitingSeen && view !== 'desk' && (
+        <div className="cp-line-banner" role="note">
+          <span>There is an unfinished page on the Desk.</span>
+          <button type="button" className="cp-link" onClick={goWrite}>
+            Go on with it
+          </button>
+          <span className="cp-spacer" />
+          <button type="button" className="cp-link" onClick={() => setWaitingSeen(true)}>
+            Later
+          </button>
+        </div>
       )}
-      {view === 'book' && (
-        <BookView
+      {!otdDismissed && view !== 'desk' && (
+        <OnThisDayBanner lessons={onThisDayLessons(data.lessons)} onOpenLesson={openFromView} onDismiss={() => setOtdDismissed(true)} />
+      )}
+      <ErrorBoundary resetKey={`${opened} ${view} ${page}`} text={() => store.noteText()}>
+        {view === 'book' && (
+          <BookView data={data} onChange={change('Star')} onOpenLesson={openFromView} onEditYear={() => setDialog({ kind: 'year' })} onWriteMany={goWrite} showImportantOnly={showImportantOnly} searchQuery={searchQuery} />
+        )}
+        {view === 'desk' && (
+          <Desk store={store} state={state} page={page} onPage={setPage} searchQuery={searchQuery} showImportantOnly={showImportantOnly} onOpenLesson={(id, among) => openLesson(id, among)} onNewLesson={newLesson} />
+        )}
+        {view === 'quotes' && (
+          <QuotesView data={data} onChange={change('Star')} onOpenLesson={openFromView} showImportantOnly={showImportantOnly} searchQuery={searchQuery} />
+        )}
+        {view === 'calendar' && <CalendarView data={data} onOpenLesson={openFromView} showImportantOnly={showImportantOnly} searchQuery={searchQuery} />}
+        {view === 'people' && (
+          <PeopleView data={data} onOpenLesson={openFromView} onOpenSource={(source) => setDialog({ kind: 'source', source, isNew: false })} onNewSource={() => setDialog({ kind: 'source', source: createNewSource(''), isNew: true })} />
+        )}
+        {view === 'themes' && (
+          <ThemesView data={data} onOpenLesson={openFromView} onOpenTheme={(theme) => setDialog({ kind: 'theme', theme, isNew: false })} onNewTheme={() => setDialog({ kind: 'theme', theme: createNewTheme(''), isNew: true })} />
+        )}
+        {view === 'references' && (
+          <ReferencesView data={data} onOpenLesson={openFromView} onOpenReference={(reference) => setDialog({ kind: 'reference', reference, isNew: false })} onNewReference={() => setDialog({ kind: 'reference', reference: createNewReference(''), isNew: true })} />
+        )}
+        {view === 'insights' && (
+          <Suspense fallback={<div className="cp-loading">Loading insights…</div>}>
+            <InsightsView data={data} />
+          </Suspense>
+        )}
+      </ErrorBoundary>
+      {dialog?.kind === 'lesson' && (
+        <LessonWindow
+          key={dialog.turn}
+          store={store}
           data={data}
-          onChange={handleChange}
-          onOpenLesson={(l) => setEditingLesson({ lesson: l, isNew: false })}
-          onEditYear={() => setShowYearSummary(true)}
-          showImportantOnly={showImportantOnly}
-          searchQuery={searchQuery}
-        />
-      )}
-      {view === 'list' && (
-        <ListView
-          data={data}
-          onChange={handleChange}
-          onOpenLesson={(l) => setEditingLesson({ lesson: l, isNew: false })}
-          showImportantOnly={showImportantOnly}
-          searchQuery={searchQuery}
-        />
-      )}
-      {view === 'quotes' && (
-        <QuotesView
-          data={data}
-          onChange={handleChange}
-          onOpenLesson={(l) => setEditingLesson({ lesson: l, isNew: false })}
-          showImportantOnly={showImportantOnly}
-          searchQuery={searchQuery}
-        />
-      )}
-      {view === 'calendar' && (
-        <CalendarView
-          data={data}
-          onOpenLesson={(l) => setEditingLesson({ lesson: l, isNew: false })}
-          showImportantOnly={showImportantOnly}
-          searchQuery={searchQuery}
-        />
-      )}
-      {view === 'people' && (
-        <PeopleView
-          data={data}
-          onOpenLesson={(l) => setEditingLesson({ lesson: l, isNew: false })}
-          onOpenSource={(s) => setEditingSource({ source: s, isNew: false })}
-          onNewSource={openNewSource}
-        />
-      )}
-      {view === 'themes' && (
-        <ThemesView
-          data={data}
-          onOpenLesson={(l) => setEditingLesson({ lesson: l, isNew: false })}
-          onOpenTheme={(t) => setEditingTheme({ theme: t, isNew: false })}
-          onNewTheme={openNewTheme}
-        />
-      )}
-      {view === 'references' && (
-        <ReferencesView
-          data={data}
-          onOpenLesson={(l) => setEditingLesson({ lesson: l, isNew: false })}
-          onOpenReference={(r) =>
-            setEditingReference({ reference: r, isNew: false })
-          }
-          onNewReference={openNewReference}
-        />
-      )}
-      {view === 'insights' && (
-        <Suspense
-          fallback={<div className="cp-loading">Loading insights…</div>}
-        >
-          <InsightsView data={data} />
-        </Suspense>
-      )}
-      {showShortcuts && (
-        <ShortcutsHelp onClose={() => setShowShortcuts(false)} />
-      )}
-      {showExport && (
-        <ExportDialog data={data} onClose={() => setShowExport(false)} />
-      )}
-      {showImport && (
-        <ImportDialog
-          data={data}
-          onApply={(next) => handleChange(next)}
-          onClose={() => setShowImport(false)}
-        />
-      )}
-      {showYearSummary && (
-        <YearSummaryModal
-          data={data}
-          onSave={(patch) => {
-            handleChange({ ...data, ...patch });
+          locked={locked}
+          id={dialog.id}
+          seed={dialog.seed}
+          among={dialog.among}
+          onGo={(id, seed) => openLesson(id, dialog.among, seed)}
+          onClose={() => setDialog(null)}
+          onMany={(text) => {
+            store.setDraft({ ...draft, text: [draft?.text.trimEnd(), text].filter(Boolean).join('\n\n') });
+            setDialog(null);
+            goWrite();
           }}
-          onClose={() => setShowYearSummary(false)}
         />
       )}
-      {editingLesson && (
-        <LessonModal
-          lesson={editingLesson.lesson}
-          data={data}
-          isNew={editingLesson.isNew}
-          onSave={handleLessonSave}
-          onDelete={
-            editingLesson.isNew
-              ? undefined
-              : () => handleLessonDelete(editingLesson.lesson.id)
-          }
-          onClose={() => setEditingLesson(null)}
-        />
-      )}
-      {editingSource && (
+      {dialog?.kind === 'source' && (
         <SourceModal
-          source={editingSource.source}
-          isNew={editingSource.isNew}
-          citationCount={
-            editingSource.isNew ? 0 : sourceCitationCount(editingSource.source.id)
-          }
-          onSave={(s) => handleSourceSave(s, editingSource.isNew)}
-          onDelete={
-            editingSource.isNew
-              ? undefined
-              : () => handleSourceDelete(editingSource.source.id)
-          }
-          onClose={() => setEditingSource(null)}
+          source={dialog.source}
+          isNew={dialog.isNew}
+          citationCount={dialog.isNew ? 0 : cited('sourceIds', dialog.source.id)}
+          others={data.sources.filter((s) => s.id !== dialog.source.id)}
+          onSave={(s) => save('sources', s, dialog.isNew ? `Add ${s.name}` : `Edit ${s.name}`)}
+          onMerge={(into) => merge('sources', dialog.source.id, into.id, `${dialog.source.name} merged into ${into.name}`)}
+          onDelete={dialog.isNew ? undefined : () => remove('sources', dialog.source.id, dialog.source.name)}
+          onClose={() => setDialog(null)}
         />
       )}
-      {editingReference && (
+      {dialog?.kind === 'reference' && (
         <ReferenceModal
-          reference={editingReference.reference}
-          isNew={editingReference.isNew}
-          citationCount={
-            editingReference.isNew
-              ? 0
-              : refCitationCount(editingReference.reference.id)
-          }
-          onSave={(r) => handleReferenceSave(r, editingReference.isNew)}
-          onDelete={
-            editingReference.isNew
-              ? undefined
-              : () => handleReferenceDelete(editingReference.reference.id)
-          }
-          onClose={() => setEditingReference(null)}
+          reference={dialog.reference}
+          isNew={dialog.isNew}
+          citationCount={dialog.isNew ? 0 : cited('referenceIds', dialog.reference.id)}
+          others={data.references.filter((r) => r.id !== dialog.reference.id)}
+          onSave={(r) => save('references', r, dialog.isNew ? `Add ${r.title}` : `Edit ${r.title}`)}
+          onMerge={(into) => merge('references', dialog.reference.id, into.id, `${dialog.reference.title} merged into ${into.title}`)}
+          onDelete={dialog.isNew ? undefined : () => remove('references', dialog.reference.id, dialog.reference.title)}
+          onClose={() => setDialog(null)}
         />
       )}
-      {editingTheme && (
+      {dialog?.kind === 'theme' && (
         <ThemeModal
-          theme={editingTheme.theme}
-          isNew={editingTheme.isNew}
-          citationCount={
-            editingTheme.isNew ? 0 : themeCitationCount(editingTheme.theme.id)
-          }
-          onSave={(t) => handleThemeSave(t, editingTheme.isNew)}
-          onDelete={
-            editingTheme.isNew
-              ? undefined
-              : () => handleThemeDelete(editingTheme.theme.id)
-          }
-          onClose={() => setEditingTheme(null)}
+          theme={dialog.theme}
+          isNew={dialog.isNew}
+          citationCount={dialog.isNew ? 0 : cited('themeIds', dialog.theme.id)}
+          others={data.themes.filter((t) => t.id !== dialog.theme.id)}
+          onSave={(t) => save('themes', t, dialog.isNew ? `Add ${t.name}` : `Edit ${t.name}`)}
+          onMerge={(into) => merge('themes', dialog.theme.id, into.id, `${dialog.theme.name} merged into ${into.name}`)}
+          onDelete={dialog.isNew ? undefined : () => remove('themes', dialog.theme.id, dialog.theme.name)}
+          onClose={() => setDialog(null)}
         />
       )}
-    </div>
+      {dialog?.kind === 'year' && (
+        <YearSummaryModal data={data} onSave={(patch) => store.change('Edit the year', (y) => ({ ...y, ...patch }))} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === 'export' && <ExportDialog data={data} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'shortcuts' && <ShortcutsHelp onClose={() => setDialog(null)} />}
+    </>,
+    writing ? 'cp-app-writing' : '',
   );
 }
 

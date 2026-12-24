@@ -53,6 +53,37 @@ export function cellText(data: CommonplaceYear, lesson: Lesson, column: ColumnId
   return joinItems((said.from ?? []).map((w) => w.title), ';');
 }
 
+/** Names by id, for drawing many cells. */
+export interface Names {
+  year: number;
+  people: Map<UUID, string>;
+  themes: Map<UUID, string>;
+  works: Map<UUID, string>;
+}
+
+export function namesIn(data: Pick<CommonplaceYear, 'year' | 'sources' | 'themes' | 'references'>): Names {
+  return {
+    year: data.year,
+    people: new Map(data.sources.map((s) => [s.id, s.name])),
+    themes: new Map(data.themes.map((t) => [t.id, t.name])),
+    works: new Map(data.references.map((r) => [r.id, r.title])),
+  };
+}
+
+/** A lesson's names, themes or books in one line, to be read rather than edited. */
+export function showLinks(lesson: Lesson, column: 'who' | 'themes' | 'from', names: Names): string {
+  const say = (ids: UUID[], from: Map<UUID, string>) => ids.flatMap((id) => from.get(id) ?? []);
+  if (column === 'themes') return say(lesson.themeIds, names.themes).join(', ');
+  if (column === 'from') return say(lesson.referenceIds, names.works).join(' · ');
+  const slots = lesson.bodyAttributions;
+  if (!slots?.some((s) => s.length > 0)) return say(lesson.sourceIds, names.people).join(', ');
+  const placed = new Set(slots.flat());
+  return [
+    slots.map((s) => say(s, names.people).join(', ') || '?').join(' / '),
+    ...say(lesson.sourceIds.filter((id) => !placed.has(id)), names.people),
+  ].join(' · ');
+}
+
 export interface CellResult {
   data: CommonplaceYear;
   /** Why the cell was left as it was. */

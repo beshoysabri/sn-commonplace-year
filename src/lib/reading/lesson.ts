@@ -221,9 +221,11 @@ function setNames(out: ReadLesson, names: string, isKnown?: (name: string) => bo
 // ---------------------------------------------------------------
 
 function readTolerant(out: ReadLesson, block: Block, head: string, options: ReadOptions) {
-  let lines = block.lines.map(({ s }) => {
+  let lines = block.lines.map(({ s }, i) => {
     const quoted = s.replace(/^\s*(?:>\s?)+/, '');
-    const isName = /^\s*-/.test(quoted) && nameLine(quoted.trim());
+    // Inside a bulleted list "- Name" is a name only below a text, and only when capitals show it.
+    const isName =
+      /^\s*-\s*\p{Lu}/u.test(quoted) && !!nameLine(quoted.trim()) && (!!head || block.lines.slice(0, i).some((l) => l.s.trim()));
     return (block.bulleted && !isName ? quoted.replace(/^\s*[-•]\s+(?=\S)/, '') : quoted).trim();
   });
 

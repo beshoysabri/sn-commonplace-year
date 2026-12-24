@@ -5,10 +5,16 @@ import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/source-serif-4'
 import '@fontsource-variable/source-serif-4/wght-italic.css'
 import './styles.css'
+import './desk.css'
 import App from './App.tsx'
+import { StandardNotesBridge } from './lib/sn-bridge'
+import { YearStore } from './lib/store'
+
+// Standard Notes speaks while the page loads, before React is there to listen.
+const store = window.parent !== window ? new YearStore(new StandardNotesBridge()) : undefined
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <App store={store} />
   </StrictMode>,
 )

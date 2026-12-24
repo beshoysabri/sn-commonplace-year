@@ -4,7 +4,7 @@ export type ISODateTime = string;
 
 export type ViewMode =
   | 'book'
-  | 'list'
+  | 'desk'
   | 'quotes'
   | 'calendar'
   | 'people'
@@ -188,7 +188,7 @@ export const REFERENCE_STATUSES: readonly ReferenceStatus[] = [
 
 export const VIEW_MODES: readonly ViewMode[] = [
   'book',
-  'list',
+  'desk',
   'quotes',
   'calendar',
   'people',

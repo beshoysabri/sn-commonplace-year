@@ -9,12 +9,17 @@ import { REFERENCE_KINDS, REFERENCE_STATUSES } from '../types/commonplace';
 import { Modal } from './shared/Modal';
 import { ConfirmDialog } from './shared/ConfirmDialog';
 import { TrashIcon } from '../lib/icons';
+import { textKey } from '../lib/similar';
+import { MergeInto } from './shared/MergeInto';
 
 interface ReferenceModalProps {
   reference: Reference;
   isNew?: boolean;
   citationCount?: number;
+  /** The other entries: two can be one. */
+  others?: Reference[];
   onSave: (updated: Reference) => void;
+  onMerge?: (into: Reference) => void;
   onDelete?: () => void;
   onClose: () => void;
 }
@@ -23,7 +28,9 @@ export function ReferenceModal({
   reference,
   isNew = false,
   citationCount = 0,
+  others = [],
   onSave,
+  onMerge,
   onDelete,
   onClose,
 }: ReferenceModalProps) {
@@ -34,8 +41,10 @@ export function ReferenceModal({
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
+  const twin = others.find((o) => textKey(o.title) === textKey(form.title)) ?? null;
   const handleSave = () => {
-    onSave({ ...form, updatedAt: new Date().toISOString() });
+    if (!form.title.trim() || twin) return;
+    onSave({ ...form, title: form.title.trim(), updatedAt: new Date().toISOString() });
     onClose();
   };
 
@@ -202,6 +211,18 @@ export function ReferenceModal({
               placeholder="Your notes on the work as a whole."
             />
           </label>
+
+          {onMerge && (!isNew || twin) && (
+            <MergeInto
+              others={others}
+              nameOf={(o) => o.title}
+              twin={twin}
+              onMerge={(into) => {
+                if (!isNew) onMerge(into);
+                onClose();
+              }}
+            />
+          )}
 
           {!isNew && citationCount > 0 && (
             <p className="cp-form-note">
