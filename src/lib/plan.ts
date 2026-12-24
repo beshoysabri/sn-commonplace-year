@@ -633,7 +633,8 @@ function probablySameTitle(a: string, b: string): boolean {
 function wholeYear(text: string, data: CommonplaceYear, yearFrom: Plan['yearFrom']): WholeYear | null {
   const start = text.search(/^@commonplace:/m);
   if (start < 0) return null;
-  const { draft, ...year } = parseMarkdown(text.slice(start));
+  const { draft, seen, homeless, ...year } = parseMarkdown(text.slice(start));
+  void [seen, homeless];
   const taken = data.lessons.length === 0 && (yearFrom?.taken ?? true);
   /** Entries that say more than a name, and more than this book has already. */
   const more = (kind: LinkKind) => {
@@ -649,7 +650,7 @@ function wholeYear(text: string, data: CommonplaceYear, yearFrom: Plan['yearFrom
           const n = more(kind);
           return n > 0 ? `what it says about ${n} ${n === 1 ? one : many}` : '';
         })),
-    draft?.text.trim() ? 'its unfinished page' : '',
+    draft?.text.trim() && /^@draft:/m.test(text) ? 'its unfinished page' : '',
   ].filter(Boolean);
   return { year, taken, left };
 }

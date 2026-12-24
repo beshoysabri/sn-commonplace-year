@@ -863,7 +863,8 @@ export function parseMarkdown(raw: string): CommonplaceYear {
   if (head.seen) year.seen = head.seen;
   const page = [above, head.draft?.text, leftText(note)].filter(Boolean).join('\n\n');
   if (page) year.draft = { ...year.draft, text: page };
-  if (note.left.size > 0) year.homeless = note.left.size;
+  const before = raw.slice(0, start).split('\n').length - 1;
+  if (note.left.size > 0) year.homeless = [...note.left].map((i) => before + i).sort((a, b) => a - b);
 
   return year;
 }

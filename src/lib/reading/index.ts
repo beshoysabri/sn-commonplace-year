@@ -49,7 +49,7 @@ export function readLessons(raw: string, options: ReadOptions): Reading {
   const lines = cleanLines(raw);
   if (lines.every(blank)) return { lessons: [], leftOut: [], split: 'one', splits: [] };
   const saved = lines.findIndex((l) => /^@(?:lesson|commonplace):/.test(l.s));
-  if (saved >= 0) return fromNote(raw, lines, options);
+  if (saved >= 0) return fromNote(raw, lines);
 
   const page = divide(lines, options, normalizeBreaks(raw).split('\n'));
   const reading: Reading = { ...(page.year ? { year: page.year } : {}), ...(page.theme ? { theme: page.theme } : {}), lessons: [], leftOut: [...page.left], split: 'one', splits: [] };
@@ -94,16 +94,18 @@ function withSplit(reading: Reading, count: Map<Split, number>, any: boolean): R
 // A saved note
 // ---------------------------------------------------------------
 
-function fromNote(raw: string, lines: Line[], options: ReadOptions): Reading {
+function fromNote(raw: string, lines: Line[]): Reading {
   const whole = lines.some((l) => l.s.startsWith('@commonplace:'));
   const start = raw.search(whole ? /^@commonplace:/m : /^@lesson:/m);
-  const note = raw.slice(start);
-  const year = parseMarkdown(whole ? note : `@commonplace: year\n---\n---\n---\n---\n${note}`);
+  const year = parseMarkdown(whole ? raw.slice(start) : `@commonplace: year\n---\n${raw.slice(start)}`);
+  // What belonged to nothing in it is left out like any other line.
+  const at = raw.slice(0, start).split('\n').length - (whole ? 1 : 3);
+  const homeless = new Set(year.homeless?.map((n) => at + n));
   const starts = lines.filter((l) => l.s.startsWith('@lesson:')).map((l) => l.n);
   const first = whole ? lines.findIndex((l) => l.s.startsWith('@commonplace:')) : (starts[0] ?? 0);
   return {
     ...(whole ? { year: year.year, ...(year.theme ? { theme: year.theme } : {}) } : {}),
-    ...above(lines.slice(0, first), options),
+    leftOut: lines.filter((l) => !blank(l) && (l.n < first || homeless.has(l.n))),
     lessons: year.lessons.map((l, i) => ({
       ...lessonOf(year, l.id),
       lines: [starts[i] ?? 0, (starts[i + 1] ?? lines.length) - 1],
@@ -112,11 +114,6 @@ function fromNote(raw: string, lines: Line[], options: ReadOptions): Reading {
     splits: ['numbers'],
   };
 }
-
-const above = (lines: Line[], options: ReadOptions): { leftOut: Line[] } => {
-  void options;
-  return { leftOut: lines.filter((l) => !blank(l)) };
-};
 
 /** A lesson of a year in the shape the reader gives. */
 export function lessonOf(year: CommonplaceYear, id: string): ReadLesson {

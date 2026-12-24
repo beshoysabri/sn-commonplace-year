@@ -71,7 +71,7 @@ export function Understood({ data, plan, choices, checks, looking, line, onChoos
         <span className="cp-read-split">
           {plural(plan.items.length, 'lesson')},{' '}
           <button type="button" className="cp-link" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)}>
-            {SPLIT_WORDS[plan.reading.split] ?? 'divided in several ways'}
+            {((plan.reading.splits?.length ?? 1) < 2 && SPLIT_WORDS[plan.reading.split]) || 'divided in several ways'}
           </button>
           {menu && <SplitMenu now={choices.split} onPick={(split) => { setMenu(false); onChoose({ split }); }} onClose={() => setMenu(false)} />}
         </span>

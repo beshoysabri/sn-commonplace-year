@@ -565,7 +565,7 @@ function readNote(text: string): Read {
     return { kind: 'year', data: createEmptyYear(new Date().getFullYear()), draft: null, otherText: '', signs: [], homeless: 0 };
   }
   const read = parseMarkdown(text);
-  const { rawFallback, draft: page = null, seen, homeless = 0, ...data } = read;
+  const { rawFallback, draft: page = null, seen, homeless = [], ...data } = read;
   // Whatever would be gone with the first save goes onto the page. There should be nothing.
   const lost = rawFallback === undefined ? lostLines(text, read) : [];
   const draft = lost.length > 0 ? { ...page, text: [page?.text, ...lost.map((l) => l.trim())].filter(Boolean).join('\n') } : page;
@@ -575,7 +575,7 @@ function readNote(text: string): Read {
     data: withNumbers(data),
     draft,
     otherText: rawFallback ?? '',
-    homeless: homeless + lost.length,
+    homeless: homeless.length + lost.length,
   };
 }
 
