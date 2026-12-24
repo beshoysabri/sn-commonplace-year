@@ -43,28 +43,22 @@ function nowIso(): string {
 }
 
 // ---------------------------------------------------------------
-// Attribute helpers: [key:value] [key2:value2]
+// Entity header: `@source: Carl Jung [kind:person] [years:1875–1961]`.
+// Brackets that belong to a name or a value are written `\[` and `\]`.
 // ---------------------------------------------------------------
 
-const ATTR_RE = /\[([a-zA-Z]+):([^\]]*)\]/g;
-
-function parseAttrs(line: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  let match: RegExpExecArray | null;
-  ATTR_RE.lastIndex = 0;
-  while ((match = ATTR_RE.exec(line)) !== null) {
-    out[match[1]] = match[2].trim();
-  }
-  return out;
+/** Names, titles and attribute values are single-line fields. */
+function oneLine(value: string): string {
+  return value.replace(/\s*[\r\n]+\s*/g, ' ').trim();
 }
 
-function stripAttrs(line: string): string {
-  return line.replace(ATTR_RE, '').trim();
+function escapeBrackets(value: string): string {
+  return oneLine(value).replace(/\\(?=[[\]\\]|$)|[[\]]/g, (c) => `\\${c}`);
 }
 
 function formatAttr(key: string, value: string | number | undefined | null): string {
   if (value === undefined || value === null || value === '') return '';
-  return `[${key}:${value}]`;
+  return `[${key}:${escapeBrackets(String(value))}]`;
 }
 
 function joinAttrs(pairs: string[]): string {
@@ -72,9 +66,7 @@ function joinAttrs(pairs: string[]): string {
   return parts.length > 0 ? ' ' + parts.join(' ') : '';
 }
 
-// ---------------------------------------------------------------
-// Entity header: `@source: Carl Jung [kind:person] [years:...]`
-// ---------------------------------------------------------------
+const ATTR_RE = /^\[([a-zA-Z]+):((?:\\[[\]\\]|[^\]])*)\]/;
 
 function parseEntityHeader(
   line: string,
@@ -82,10 +74,35 @@ function parseEntityHeader(
 ): { identifier: string; attrs: Record<string, string> } | null {
   const prefix = `@${entityKey}:`;
   if (!line.startsWith(prefix)) return null;
-  const rest = line.slice(prefix.length).trim();
-  const attrs = parseAttrs(rest);
-  const identifier = stripAttrs(rest);
-  return { identifier, attrs };
+  const rest = line.slice(prefix.length);
+  const attrs: Record<string, string> = {};
+  let identifier = '';
+  let i = 0;
+  while (i < rest.length) {
+    if (rest[i] === '\\' && /[[\]\\]/.test(rest[i + 1] ?? '')) {
+      identifier += rest[i + 1];
+      i += 2;
+      continue;
+    }
+    const attr = rest[i] === '[' ? ATTR_RE.exec(rest.slice(i)) : null;
+    if (attr) {
+      attrs[attr[1]] = attr[2].replace(/\\([[\]\\])/g, '$1').trim();
+      i += attr[0].length;
+      continue;
+    }
+    identifier += rest[i];
+    i += 1;
+  }
+  return { identifier: identifier.trim(), attrs };
+}
+
+/**
+ * An entity starts in the first column. Inside an entity's own text the same
+ * words are indented, so they stay text.
+ */
+function startsEntity(raw: string, entityKey: string, insideEntity: boolean): boolean {
+  const marker = `@${entityKey}:`;
+  return raw.startsWith(marker) || (!insideEntity && raw.trimStart().startsWith(marker));
 }
 
 // ---------------------------------------------------------------
@@ -104,12 +121,29 @@ function serializeBool(v: boolean): string {
   return v ? 'yes' : 'no';
 }
 
-function parseList(value: string | undefined): string[] {
-  if (!value) return [];
-  return value
-    .split(',')
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
+/** Reads `Lao Tzu, "Martin Luther King, Jr."`: quotes keep a comma inside a name. */
+export function parseList(value: string | undefined): string[] {
+  const out: string[] = [];
+  let rest = (value ?? '').trim();
+  while (rest) {
+    const quoted = /^"((?:[^"]|"")*)"\s*(?:,|$)/.exec(rest);
+    if (quoted) {
+      out.push(quoted[1].replace(/""/g, '"').trim());
+      rest = rest.slice(quoted[0].length).trim();
+      continue;
+    }
+    const comma = rest.indexOf(',');
+    out.push((comma < 0 ? rest : rest.slice(0, comma)).trim());
+    rest = comma < 0 ? '' : rest.slice(comma + 1).trim();
+  }
+  return out.filter((s) => s.length > 0);
+}
+
+export function formatList(names: string[]): string {
+  return names
+    .map(oneLine)
+    .map((n) => (n.includes(',') || n.startsWith('"') ? `"${n.replace(/"/g, '""')}"` : n))
+    .join(', ');
 }
 
 function parseRating(value: string | undefined): Rating | undefined {
@@ -149,7 +183,8 @@ function splitSections(raw: string): string[][] {
   const lines = raw.split(/\r?\n/);
   const sections: string[][] = [[]];
   for (const line of lines) {
-    if (line.trim() === SECTION_SEPARATOR) {
+    // Only in the first column: an indented `---` belongs to someone's text.
+    if (line.trimEnd() === SECTION_SEPARATOR) {
       sections.push([]);
     } else {
       sections[sections.length - 1].push(line);
@@ -200,8 +235,7 @@ function parseMetadataSection(lines: string[]): MetadataResult {
         collected.push(next);
         i += 1;
       }
-      // Strip common leading whitespace (2 spaces, consistent with grammar)
-      summary = dedentBlock(collected).trim() || undefined;
+      summary = readBlock(collected, FIELD_INDENT) || undefined;
       continue;
     }
 
@@ -261,21 +295,28 @@ function parseMetadataSection(lines: string[]): MetadataResult {
 // ---------------------------------------------------------------
 
 /**
- * Strip the minimum common leading whitespace from non-empty lines.
- * Preserves relative indentation.
+ * The text of an indented block. Text written by the plugin has exactly
+ * `indent` in front of every line, so anything beyond it is the text's own;
+ * a block indented by hand loses what its lines have in common.
  */
-function dedentBlock(lines: string[]): string {
-  const nonEmpty = lines.filter((l) => l.trim().length > 0);
-  if (nonEmpty.length === 0) return '';
-  const indents = nonEmpty.map((l) => l.match(/^(\s*)/)![1].length);
-  const minIndent = Math.min(...indents);
-  return lines.map((l) => (l.length >= minIndent ? l.slice(minIndent) : l)).join('\n');
+function readBlock(lines: string[], indent: string): string {
+  const filled = lines.filter((l) => l.trim().length > 0);
+  if (filled.length === 0) return '';
+  const cut = filled.every((l) => l.startsWith(indent))
+    ? indent.length
+    : Math.min(...filled.map((l) => l.match(/^\s*/)![0].length));
+  return lines
+    .map((l) => (l.trim().length > 0 ? l.slice(cut) : ''))
+    .join('\n')
+    .replace(/^\n+/, '')
+    .replace(/\s+$/, '');
 }
 
 function indentBlock(text: string, indent: string): string {
   return text
-    .split('\n')
-    .map((l) => (l.length > 0 ? indent + l : l))
+    .replace(/\s+$/, '')
+    .split(/\r?\n/)
+    .map((l) => (l.trim().length > 0 ? indent + l : ''))
     .join('\n');
 }
 
@@ -290,7 +331,7 @@ function parseThemesSection(lines: string[]): Theme[] {
 
   const flush = () => {
     if (current) {
-      const desc = dedentBlock(descLines).trim();
+      const desc = readBlock(descLines, FIELD_INDENT);
       if (desc) current.description = desc;
       themes.push(current);
     }
@@ -299,10 +340,9 @@ function parseThemesSection(lines: string[]): Theme[] {
   };
 
   for (const raw of lines) {
-    const trimmed = raw.trimStart();
-    if (trimmed.startsWith('@theme:')) {
+    if (startsEntity(raw, 'theme', current !== null)) {
       flush();
-      const parsed = parseEntityHeader(trimmed, 'theme');
+      const parsed = parseEntityHeader(raw.trimStart(), 'theme');
       if (!parsed || !parsed.identifier) continue;
       const color = parsed.attrs.color || DEFAULT_THEME_COLOR;
       current = {
@@ -331,7 +371,7 @@ function parseSourcesSection(lines: string[]): Source[] {
 
   const flush = () => {
     if (current) {
-      const notes = dedentBlock(notesLines).trim();
+      const notes = readBlock(notesLines, FIELD_INDENT);
       if (notes) current.notes = notes;
       sources.push(current);
     }
@@ -340,10 +380,9 @@ function parseSourcesSection(lines: string[]): Source[] {
   };
 
   for (const raw of lines) {
-    const trimmed = raw.trimStart();
-    if (trimmed.startsWith('@source:')) {
+    if (startsEntity(raw, 'source', current !== null)) {
       flush();
-      const parsed = parseEntityHeader(trimmed, 'source');
+      const parsed = parseEntityHeader(raw.trimStart(), 'source');
       if (!parsed || !parsed.identifier) continue;
       const kindRaw = parsed.attrs.kind;
       const kind: SourceKind = kindRaw && isSourceKind(kindRaw) ? kindRaw : 'person';
@@ -380,7 +419,7 @@ function parseReferencesSection(lines: string[]): Reference[] {
 
   const flush = () => {
     if (current) {
-      const notes = dedentBlock(notesLines).trim();
+      const notes = readBlock(notesLines, FIELD_INDENT);
       if (notes) current.notes = notes;
       refs.push(current);
     }
@@ -389,10 +428,9 @@ function parseReferencesSection(lines: string[]): Reference[] {
   };
 
   for (const raw of lines) {
-    const trimmed = raw.trimStart();
-    if (trimmed.startsWith('@reference:')) {
+    if (startsEntity(raw, 'reference', current !== null)) {
       flush();
-      const parsed = parseEntityHeader(trimmed, 'reference');
+      const parsed = parseEntityHeader(raw.trimStart(), 'reference');
       if (!parsed || !parsed.identifier) continue;
       const kindRaw = parsed.attrs.kind;
       const kind: ReferenceKind =
@@ -484,16 +522,23 @@ function parseLessonsSection(lines: string[]): LessonAcc[] {
 
   const commitMultiline = () => {
     if (!current || !multilineField) return;
-    const text = dedentBlock(multilineBuffer).replace(/\s+$/, '');
+    if (multilineField === 'bodySources') {
+      // One line per fragment. Each line: comma-separated source names.
+      // Empty lines = no per-fragment attribution for that fragment.
+      const lines = [...multilineBuffer];
+      while (lines.length > 1 && !lines[lines.length - 1].trim()) lines.pop();
+      current.bodySourceNames = lines.map((l) => parseList(l));
+      multilineField = null;
+      multilineBuffer = [];
+      return;
+    }
+    const text = readBlock(multilineBuffer, BODY_INDENT);
     if (multilineField === 'body') {
       current.body = text;
     } else if (multilineField === 'reflection') {
       current.reflection = text || undefined;
-    } else if (multilineField === 'bodySources') {
-      // One line per fragment. Each line: comma-separated source names.
-      // Empty lines = no per-fragment attribution for that fragment.
-      const lines = text.split('\n');
-      current.bodySourceNames = lines.map((l) => parseList(l));
+    } else if (multilineField === 'original') {
+      current.originalText = text || undefined;
     } else if (multilineField === 'references') {
       // One reference title per line (titles may contain commas, so we
       // don't split on commas the way @sources / @themes do).
@@ -514,13 +559,10 @@ function parseLessonsSection(lines: string[]): LessonAcc[] {
   };
 
   for (const raw of lines) {
-    const trimStart = raw.trimStart();
-
     // New lesson
-    if (trimStart.startsWith('@lesson:')) {
+    if (startsEntity(raw, 'lesson', current !== null)) {
       flush();
-      const parsed = parseEntityHeader(trimStart, 'lesson');
-      current = emptyAcc(parsed?.identifier?.trim() || '');
+      current = emptyAcc(raw.trimStart().slice('@lesson:'.length).trim());
       continue;
     }
 
@@ -575,7 +617,12 @@ function parseLessonsSection(lines: string[]): LessonAcc[] {
         }
         break;
       case 'original':
-        current.originalText = rest.trim() || undefined;
+        if (rest.trim()) {
+          current.originalText = rest.trim();
+        } else {
+          multilineField = 'original';
+          multilineBuffer = [];
+        }
         break;
       case 'originalLanguage':
         current.originalLanguage = rest.trim() || undefined;
@@ -813,7 +860,7 @@ export function serializeMarkdown(data: CommonplaceYear): string {
   out.push('@commonplace: year');
   out.push(`@version: ${data.version}`);
   out.push(`@year: ${data.year}`);
-  if (data.theme) out.push(`@theme: ${data.theme}`);
+  if (data.theme) out.push(`@theme: ${oneLine(data.theme)}`);
   out.push(`@numberFormat: ${data.settings.numberFormat}`);
   out.push(`@defaultView: ${data.settings.defaultView}`);
   out.push(`@paperMode: ${serializeBool(data.settings.paperMode)}`);
@@ -837,7 +884,7 @@ export function serializeMarkdown(data: CommonplaceYear): string {
   // Themes
   for (const t of data.themes) {
     const attrs = joinAttrs([formatAttr('color', t.color)]);
-    out.push(`@theme: ${t.name}${attrs}`);
+    out.push(`@theme: ${escapeBrackets(t.name)}${attrs}`);
     if (t.description) {
       out.push(indentBlock(t.description, FIELD_INDENT));
     }
@@ -857,7 +904,7 @@ export function serializeMarkdown(data: CommonplaceYear): string {
       formatAttr('reverence', s.reverence),
       formatAttr('color', s.color),
     ]);
-    out.push(`@source: ${s.name}${attrs}`);
+    out.push(`@source: ${escapeBrackets(s.name)}${attrs}`);
     if (s.notes) {
       out.push(indentBlock(s.notes, FIELD_INDENT));
     }
@@ -878,7 +925,7 @@ export function serializeMarkdown(data: CommonplaceYear): string {
       formatAttr('status', r.status),
       formatAttr('rating', r.rating),
     ]);
-    out.push(`@reference: ${r.title}${attrs}`);
+    out.push(`@reference: ${escapeBrackets(r.title)}${attrs}`);
     if (r.notes) {
       out.push(indentBlock(r.notes, FIELD_INDENT));
     }
@@ -895,22 +942,23 @@ export function serializeMarkdown(data: CommonplaceYear): string {
   const numberById = new Map(data.lessons.map((l) => [l.id, l.number]));
 
   for (const l of data.lessons) {
-    out.push(`@lesson: ${l.number}`);
-    if (l.title) out.push(`${FIELD_INDENT}@title: ${l.title}`);
+    out.push(`@lesson: ${oneLine(l.number)}`);
+    if (l.title) out.push(`${FIELD_INDENT}@title: ${oneLine(l.title)}`);
     out.push(`${FIELD_INDENT}@important: ${serializeBool(l.important)}`);
     if (l.date) out.push(`${FIELD_INDENT}@date: ${l.date}`);
     const sourceNames = l.sourceIds
       .map((id) => sourceById.get(id)?.name)
       .filter((n): n is string => !!n);
-    out.push(`${FIELD_INDENT}@sources: ${sourceNames.join(', ')}`);
+    out.push(`${FIELD_INDENT}@sources: ${formatList(sourceNames)}`);
     const themeNames = l.themeIds
       .map((id) => themeById.get(id)?.name)
       .filter((n): n is string => !!n);
-    out.push(`${FIELD_INDENT}@themes: ${themeNames.join(', ')}`);
+    out.push(`${FIELD_INDENT}@themes: ${formatList(themeNames)}`);
     if (l.referenceIds.length > 0) {
       const titles = l.referenceIds
         .map((id) => refById.get(id)?.title)
-        .filter((t): t is string => !!t);
+        .filter((t): t is string => !!t)
+        .map(oneLine);
       if (titles.length === 1) {
         out.push(`${FIELD_INDENT}@references: ${titles[0]}`);
       } else if (titles.length > 1) {
@@ -918,18 +966,23 @@ export function serializeMarkdown(data: CommonplaceYear): string {
         for (const t of titles) out.push(`${BODY_INDENT}${t}`);
       }
     }
-    if (l.originalText) {
-      out.push(`${FIELD_INDENT}@original: ${l.originalText}`);
+    if (l.originalText?.trim()) {
+      if (/[\r\n]/.test(l.originalText.trim())) {
+        out.push(`${FIELD_INDENT}@original:`);
+        out.push(indentBlock(l.originalText, BODY_INDENT));
+      } else {
+        out.push(`${FIELD_INDENT}@original: ${l.originalText.trim()}`);
+      }
     }
     if (l.originalLanguage) {
-      out.push(`${FIELD_INDENT}@originalLanguage: ${l.originalLanguage}`);
+      out.push(`${FIELD_INDENT}@originalLanguage: ${oneLine(l.originalLanguage)}`);
     }
     if (l.linkedLessonIds.length > 0) {
       const linkedNumbers = l.linkedLessonIds
         .map((id) => numberById.get(id))
         .filter((n): n is string => !!n);
       if (linkedNumbers.length > 0) {
-        out.push(`${FIELD_INDENT}@linkedLessons: ${linkedNumbers.join(', ')}`);
+        out.push(`${FIELD_INDENT}@linkedLessons: ${formatList(linkedNumbers)}`);
       }
     }
     out.push(`${FIELD_INDENT}@visibility: ${l.visibility}`);
@@ -940,15 +993,18 @@ export function serializeMarkdown(data: CommonplaceYear): string {
     out.push(`${FIELD_INDENT}@body:`);
     out.push(indentBlock(l.body, BODY_INDENT));
 
-    // Per-fragment attributions, if any.
-    if (l.bodyAttributions && l.bodyAttributions.length > 0) {
-      out.push(`${FIELD_INDENT}@bodySources:`);
-      for (const ids of l.bodyAttributions) {
-        const names = ids
+    // Per-fragment attributions, if any. Quotes without a name at the end need no line.
+    const slots = (l.bodyAttributions ?? []).map((ids) =>
+      formatList(
+        ids
           .map((id) => sourceById.get(id)?.name)
-          .filter((n): n is string => !!n);
-        out.push(`${BODY_INDENT}${names.join(', ')}`);
-      }
+          .filter((n): n is string => !!n),
+      ),
+    );
+    while (slots.length > 0 && !slots[slots.length - 1]) slots.pop();
+    if (slots.length > 0) {
+      out.push(`${FIELD_INDENT}@bodySources:`);
+      for (const names of slots) out.push(`${BODY_INDENT}${names}`);
     }
 
     if (l.reflection) {
