@@ -14,7 +14,7 @@ import { lastIndex, numberDispenser, numberKey, numberWriter, readNumber } from 
 import { ensureNamed, insertByNumber, entityName, removeLessons, tidyNames, withBody, withField, withSlots, type Entity, type LinkKind } from './ops';
 import { readLessons, type Field, type ReadLesson, type Reading, type ReadOptions, type Work } from './reading';
 import { cleanLines } from './reading/text';
-import { fingerprint, likeness, probablySameName, textKey, type Fingerprint } from './similar';
+import { fingerprint, holding, likeness, probablySameName, textKey, type Fingerprint } from './similar';
 import { createNewLesson } from './data';
 import type { CommonplaceYear, Lesson, UUID } from '../types/commonplace';
 
@@ -184,7 +184,8 @@ function matchAll(reading: Reading, lines: string[], data: CommonplaceYear, load
   /** The names may still stand inside the lesson's text, or inside the pasted one. */
   const like = (x: (typeof reads)[number], l: Lesson) =>
     Math.max(likeness(x.print, print(l)), likeness(fingerprint(x.r.body || (x.r.title ?? '')), print(l)));
-  pass((x, l) => byNumber(x, l) && like(x, l) >= SIMILAR);
+  // A short quote that was finished, or a long one cut, is still the lesson of that number.
+  pass((x, l) => byNumber(x, l) && (like(x, l) >= SIMILAR || holding(x.print, print(l)) >= ALIKE));
   pass((x, l) => x.print.size > 0 && like(x, l) === 1);
   pass((x, l) => x.print.size > 2 && like(x, l) >= ALIKE);
   // Brought in to be edited: the number is enough, he rewrote it on purpose.

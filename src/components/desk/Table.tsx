@@ -75,6 +75,8 @@ export function Table({ store, data, rows, columns, full, selected, onSelect, on
   const catcher = useRef<HTMLTextAreaElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
+  /** What pressed last. The click that follows does not say so in every browser. */
+  const pointer = useRef('');
   const lastRow = rows.length + (canAdd ? 0 : -1);
 
   const { year, sources, themes, references } = data;
@@ -328,6 +330,7 @@ export function Table({ store, data, rows, columns, full, selected, onSelect, on
   // ---------------------------------------------------------------
 
   const onCellDown = (e: React.PointerEvent, s: Spot) => {
+    pointer.current = e.pointerType;
     if ((e.target as HTMLElement).closest('button, input, textarea')) return;
     tabStart.current = null;
     if (e.pointerType !== 'mouse') return; // a tap is a click, a drag scrolls
@@ -359,7 +362,7 @@ export function Table({ store, data, rows, columns, full, selected, onSelect, on
   }, []);
   const onCellClick = (e: React.MouseEvent, s: Spot) => {
     // Finger and pen: the first tap opens the cell, in a field the keyboard belongs to.
-    if ((e.nativeEvent as PointerEvent).pointerType === 'mouse' || (e.target as HTMLElement).closest('button, input, textarea')) return;
+    if (pointer.current === 'mouse' || (e.target as HTMLElement).closest('button, input, textarea')) return;
     setSpot(s);
     setFrom(null);
     open(s);

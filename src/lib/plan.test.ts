@@ -197,6 +197,16 @@ describe('pasting a list into a year that has lessons', () => {
     expect(change(p, '23#3', 'body')).toMatchObject({ on: false, why: 'Much shorter than the lesson' });
   });
 
+  it('a short quote that was finished is still the lesson of its number', () => {
+    const y = createEmptyYear(2026);
+    y.lessons.push(createNewLesson('26#1', { body: 'Simplicity, simplicity, simplicity!' }));
+    const p = makePlan('26#1\nSimplicity, simplicity, simplicity! I say, let your affairs be as two or three, and not a hundred or a thousand.', y);
+    expect(p.items[0]).toMatchObject({ kind: 'changed', number: '26#1' });
+    expect(change(p, '26#1', 'body')!.on).toBe(true);
+    // One word in common is not the same lesson.
+    expect(makePlan('26#1\nSimplicity is the last thing one learns.', y).items[0].kind).toBe('new');
+  });
+
   it('he can add a known lesson as a new one, or leave one out', () => {
     const y = createSampleYear();
     const p = makePlan('23#5\n"When you\'re sad, learn something new."\n\n23#6\nSkip me.', y);

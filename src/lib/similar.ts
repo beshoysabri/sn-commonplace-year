@@ -52,10 +52,20 @@ export function fingerprint(text: string): Fingerprint {
 export function likeness(a: Fingerprint, b: Fingerprint): number {
   if (a.size === 0 || b.size === 0) return a.size === b.size ? 1 : 0;
   if (a.key === b.key) return 1;
+  return (2 * shared(a, b)) / (a.size + b.size);
+}
+
+/** How much of the shorter text the longer one holds: 1 where words were only added, or only cut. */
+export function holding(a: Fingerprint, b: Fingerprint): number {
+  const least = Math.min(a.size, b.size);
+  return least === 0 ? 0 : shared(a, b) / least;
+}
+
+function shared(a: Fingerprint, b: Fingerprint): number {
   const [small, large] = a.counts.size <= b.counts.size ? [a, b] : [b, a];
-  let shared = 0;
-  for (const [w, n] of small.counts) shared += Math.min(n, large.counts.get(w) ?? 0);
-  return (2 * shared) / (a.size + b.size);
+  let n = 0;
+  for (const [w, times] of small.counts) n += Math.min(times, large.counts.get(w) ?? 0);
+  return n;
 }
 
 /** Letters to change to get from one word to the other, up to `max` + 1. */
