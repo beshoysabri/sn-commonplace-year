@@ -240,6 +240,18 @@ describe('the unfinished page and the rest of the plugin', () => {
     expect(saved()!.lessons.map((l) => [l.number, l.important, l.title])).toEqual([['26#1', false, undefined], ['26#2', false, undefined], ['26#3', false, 'Post'], ['26#4', false, undefined]]);
   });
 
+  it('a search, and the star, lead to the lessons in the Table; the page waits', async () => {
+    const { user, desk } = await open();
+    await user.type(field(), 'Bread is a slow teacher.', { skipClick: true });
+    await user.type(screen.getByRole('searchbox'), 'thoreau');
+    expect(screen.getByRole('searchbox')).toHaveValue('thoreau');
+    expect(screen.getByText('1 lesson of 3 shown')).toBeInTheDocument();
+    await desk('Write');
+    expect(field().value.endsWith('26#4\nBread is a slow teacher.')).toBe(true);
+    await user.click(button('Starred only'));
+    expect(screen.queryByLabelText('Your page')).toBeNull();
+  });
+
   it('“Edit as text” brings him to the lesson, and puts it back when he has taken it off', async () => {
     const { user, desk } = await open();
     fireEvent.change(field(), { target: { value: `${field().value.replace(/26#2[\s\S]*?\n\n/, '')}Bread is a slow teacher.` } });

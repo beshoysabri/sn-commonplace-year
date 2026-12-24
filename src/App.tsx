@@ -142,6 +142,14 @@ function App({ store: given }: { store?: YearStore }) {
     setView('desk');
     setPage('write');
   }, []);
+  /** The Write page is all lessons as one text: what narrows them leads to the Table. */
+  const toTable = useCallback(() => {
+    if (view === 'desk') setPage('table');
+  }, [view]);
+  const toggleImportant = useCallback(() => {
+    setShowImportantOnly((v) => !v);
+    toTable();
+  }, [toTable]);
   const star = useCallback(
     (l: Lesson) => store.change(`${l.important ? 'Star off' : 'Star'} ${l.number}`, (y) => setImportant(y, [l.id], !l.important)),
     [store],
@@ -179,7 +187,7 @@ function App({ store: given }: { store?: YearStore }) {
           setSearchOpen(true);
           requestAnimationFrame(() => searchInputRef.current?.focus());
         },
-        i: () => LISTS_LESSONS.has(view) && setShowImportantOnly((v) => !v),
+        i: () => LISTS_LESSONS.has(view) && toggleImportant(),
         p: togglePaperMode,
         '?': () => setDialog({ kind: 'shortcuts' }),
         n: newLesson,
@@ -199,7 +207,7 @@ function App({ store: given }: { store?: YearStore }) {
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [dialog, kind, view, searchQuery, store, togglePaperMode, newLesson, openEntity, goWrite]);
+  }, [dialog, kind, view, searchQuery, store, togglePaperMode, newLesson, openEntity, goWrite, toggleImportant]);
 
   const shell = (children: React.ReactNode, className = '') => (
     <div className={`app ${dark ? 'cp-dark' : 'cp-light'} ${paperMode ? `cp-paper-mode ${dark ? 'cp-paper-mode-dark' : ''}` : ''} ${className}`}>
@@ -239,9 +247,12 @@ function App({ store: given }: { store?: YearStore }) {
         view={view}
         onViewChange={setView}
         searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
+        onSearchChange={(q) => {
+          setSearchQuery(q);
+          if (q.trim()) toTable();
+        }}
         showImportantOnly={showImportantOnly}
-        onToggleImportant={() => setShowImportantOnly((v) => !v)}
+        onToggleImportant={toggleImportant}
         paperMode={paperMode}
         onTogglePaperMode={togglePaperMode}
         onNewLesson={newLesson}
