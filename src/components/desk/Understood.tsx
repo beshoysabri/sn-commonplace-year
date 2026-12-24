@@ -239,7 +239,7 @@ function ItemCard({ item, drawn, preview, names, choices, current, onChoose, onG
   const number = item.number || '#';
 
   return (
-    <article className={`cp-item ${current ? 'current' : ''} ${what === 'none' ? 'off' : ''}`} data-item={item.key}>
+    <article className={`cp-item ${current ? 'current' : ''} ${left ? 'off' : ''}`} data-item={item.key}>
       <header className="cp-item-head">
         <button type="button" className="cp-td-number cp-item-go" onClick={onGoTo} title="Go to it on the page">
           {number}

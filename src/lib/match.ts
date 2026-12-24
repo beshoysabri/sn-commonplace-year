@@ -90,9 +90,21 @@ const bare = (w: string) => {
 };
 const making = (ing: string, make: string) => ing.endsWith('ing') && `${ing.slice(0, -3)}e` === make;
 
+const pairsOfWords = new Map<string, boolean>();
+
 /** One word in two spellings, or with another ending. Short words are left alone: "wife" and "life" are two words. */
 function misspelt(a: string, b: string): boolean {
   if (a[0] !== b[0] && !isArabic(a)) return false;
+  const id = `${a} ${b}`;
+  let same = pairsOfWords.get(id);
+  if (same === undefined) {
+    if (pairsOfWords.size > 20_000) pairsOfWords.clear();
+    pairsOfWords.set(id, (same = isMisspelt(a, b)));
+  }
+  return same;
+}
+
+function isMisspelt(a: string, b: string): boolean {
   const x = a.replace(ARTICLE, '');
   const y = b.replace(ARTICLE, '');
   if (x === y || x === `و${y}` || y === `و${x}`) return true;
@@ -125,6 +137,8 @@ interface Sentence {
   /** The words that carry meaning, each once, and how many there are in all. */
   heavy: Set<string>;
   weight: number;
+  /** Those words and each "not", in their order. */
+  counted: string[];
 }
 
 const sentences = new Map<string, Sentence>();
@@ -134,7 +148,7 @@ function sentence(text: string): Sentence {
   if (!s) {
     const all = words(text);
     const heavy = all.filter((w) => weightOf(w) === 'heavy');
-    s = { key: all.join(' '), words: all, quotes: splitSynthesis(text).length, heavy: new Set(heavy), weight: heavy.length };
+    s = { key: all.join(' '), words: all, quotes: splitSynthesis(text).length, heavy: new Set(heavy), weight: heavy.length, counted: all.filter((w) => weightOf(w) !== 'small') };
     if (sentences.size > 4000) sentences.clear();
     sentences.set(text, s);
   }
@@ -264,20 +278,20 @@ interface Alignment {
 
 /** Lays the words that count of two texts beside each other, in their order. */
 function align(x: Sentence, y: Sentence, thin: boolean): Alignment {
-  const pick = (s: Sentence) => (thin ? s.words : s.words.filter((w) => weightOf(w) !== 'small')).slice(0, 400);
-  const a = pick(x);
-  const b = pick(y);
+  const a = (thin ? x.words : x.counted).slice(0, 400);
+  const b = (thin ? y.words : y.counted).slice(0, 400);
   const denies = (w: string) => !thin && weightOf(w) === 'denial';
-  const fit = (v: string, w: string): number => {
-    if (denies(v) || denies(w)) return denies(v) && denies(w) ? 1 : 0;
-    return v === w ? 5 : misspelt(v, w) ? 4 : 0;
+  const [no, not] = [a.map(denies), b.map(denies)];
+  const fit = (i: number, j: number): number => {
+    if (no[i] || not[j]) return no[i] && not[j] ? 1 : 0;
+    return a[i] === b[j] ? 5 : misspelt(a[i], b[j]) ? 4 : 0;
   };
   const width = b.length + 1;
   const fits = new Uint8Array(a.length * width);
   const best = new Uint16Array((a.length + 1) * width);
   for (let i = a.length - 1; i >= 0; i--) {
     for (let j = b.length - 1; j >= 0; j--) {
-      const f = fit(a[i], b[j]);
+      const f = fit(i, j);
       fits[i * width + j] = f;
       best[i * width + j] = Math.max(best[(i + 1) * width + j], best[i * width + j + 1], f ? f + best[(i + 1) * width + j + 1] : 0);
     }
