@@ -94,6 +94,13 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
   });
   useText(page, text);
 
+  /**
+   * What is to be done as soon as the page says something else, such as putting the caret
+   * behind a list. It must not wait for the next frame: he may have typed on by then.
+   */
+  const waiting = useRef<Array<() => void>>([]);
+  const onceShown = (does: () => void) => void waiting.current.push(does);
+
   /** The unfinished page once this stands on it: the one there was, or the whole year; on an emptied page only this. */
   const pageWith = (clean: string): Draft | null => {
     const { noteId, draft: now } = store.getSnapshot();
@@ -171,7 +178,7 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
 
   /** With a keyboard he writes on at once where he was, and no letter goes astray; on a phone it would come up unasked. */
   const writeOn = () => {
-    requestAnimationFrame(() => {
+    onceShown(() => {
       comeBack();
       if (!touch) page.current?.focus({ preventScroll: true });
     });
@@ -224,10 +231,10 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
   const putIn = (el: HTMLTextAreaElement, was: string, at: [number, number], list: string): number => {
     const put = (resting || whole) && data.lessons.length > 0 ? putList(was, at, list, data) : null;
     if (!put) return 0;
-    const next = put.count > 1 ? pageWith(put.text) : null;
-    if (next) {
-      changePage(store, 'list', next, `${plural(put.count, 'lesson')} put on the page.`);
-      requestAnimationFrame(() => caretAt(put.caret));
+    const unfinished = put.count > 1 ? pageWith(put.text) : null;
+    if (unfinished) {
+      onceShown(() => caretAt(put.caret));
+      changePage(store, 'list', unfinished, `${plural(put.count, 'lesson')} put on the page.`);
       return put.count;
     }
     if (el.value !== was) {
@@ -295,8 +302,8 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
         e.preventDefault();
         isList = true;
         const put = insertApart(text, from, to, readable);
+        onceShown(() => caretAt(put.caret));
         changePage(store, 'cells', pageWith(put.text), 'The cells are on the page, as text.');
-        requestAnimationFrame(() => caretAt(put.caret));
       }
     } else {
       const headed = withHeadings(normalizeBreaks(plain), html);
@@ -341,7 +348,7 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
   const goTo = useSteady((from: number) => {
     if (narrow && side === 'read') {
       setSide('page');
-      requestAnimationFrame(() => show(from, true));
+      onceShown(() => show(from, true));
     } else show(from, true);
   });
   const goToItem = useSteady((key: string) => {
@@ -381,6 +388,11 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
     // Only when the page comes up: later he is where he put himself.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [narrow, side]);
+  useLayoutEffect(() => {
+    const all = waiting.current;
+    waiting.current = [];
+    for (const does of all) does();
+  });
 
   // Lines break elsewhere on another width: where he writes stays in sight, also once all of it has found its place.
   useEffect(() => {

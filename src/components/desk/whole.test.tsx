@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEmptyYear } from '../../lib/data';
 import { NARROW } from '../../lib/hooks';
 import { parseMarkdown, serializeMarkdown } from '../../lib/markdown';
@@ -204,6 +204,38 @@ describe('Ctrl+Z and Ctrl+Shift+Z', () => {
     await user.keyboard(redo + redo + redo);
     expect(saved()!.lessons).toHaveLength(6);
     expect(field().value).toBe(`${page}\n\n26#7\n`);
+  });
+
+  describe('on a machine that is slow to draw', () => {
+    /** The next frame is late, and his fingers are not. */
+    beforeEach(() => {
+      vi.spyOn(window, 'requestAnimationFrame').mockImplementation((draw) => window.setTimeout(() => draw(performance.now()), 40));
+    });
+    afterEach(() => vi.restoreAllMocks());
+    const pause = () => act(() => new Promise((done) => setTimeout(done, 60)));
+
+    it('what he types right behind a list, or behind cells, stays behind it', async () => {
+      const { user } = await open();
+      paste({ 'text/plain': '1. Bread is a slow teacher.\n2. Festina lente.' });
+      await user.keyboard('{Enter}{Enter}Salt');
+      await pause();
+      await user.keyboard(' remembers.');
+      expect(field().value.endsWith('26#5\nFestina lente.\n\n26#6\nSalt remembers.')).toBe(true);
+      paste({ 'text/plain': 'Quote\tAuthor\nFestina lente.\tAugustus\nKnow thyself.\tPausanias' });
+      await user.keyboard(' the');
+      await pause();
+      await user.keyboard(' Greek');
+      expect(field().value.endsWith('— Pausanias the Greek')).toBe(true);
+    });
+
+    it('and what he types right after Ctrl+Enter, in the middle of the page, stays where it is', async () => {
+      const { user } = await open();
+      await typeAt(user, 'simplicity!', ' I say.');
+      await user.keyboard('{Control>}{Enter}{/Control} And');
+      await pause();
+      await user.keyboard(' again.');
+      expect(field().value).toContain('Simplicity, simplicity, simplicity! I say. And again.\n— Henry David Thoreau');
+    });
   });
 
   it('one too many after his own letters does not touch the book', async () => {
@@ -471,6 +503,18 @@ describe('on a phone', () => {
     await user.click(field());
     await user.paste('1. One thing.\n2. Another thing.');
     expect(await screen.findByRole('button', { name: 'Add 2 lessons' })).toBeInTheDocument();
+  });
+
+  it('the number on a card leads from Check to that lesson on the page', async () => {
+    onPhone();
+    const { user } = await open();
+    fireEvent.change(field(), { target: { value: field().value.replace('Simplicity, simplicity', 'Simplicity, and simplicity') } });
+    await user.click(await screen.findByRole('button', { name: 'Check 1 lesson' }));
+    expect(screen.queryByLabelText('Your page')).toBeNull();
+    await user.click(screen.getByTitle('Go to it on the page'));
+    const el = field();
+    expect(el.value.slice(el.selectionStart, el.selectionEnd)).toBe('26#2');
+    expect(el).toHaveFocus();
   });
 
   it('a card with a remark can be looked at, though nothing is to be added', async () => {
