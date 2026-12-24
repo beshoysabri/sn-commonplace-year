@@ -15,7 +15,7 @@ import type { YearStore } from '../lib/store';
 import type { CommonplaceYear, Lesson, UUID } from '../types/commonplace';
 import { byUse, KIND_WORDS } from './desk/kinds';
 import { clip } from './shared/clip';
-import { Field, LateField } from './shared/fields';
+import { Field, Gone, LateField } from './shared/fields';
 import { MultiSelectChips } from './shared/MultiSelectChips';
 import { useLive } from './shared/useLive';
 import { useWindow } from './shared/useWindow';
@@ -30,7 +30,9 @@ interface LessonWindowProps {
   seed?: Partial<Lesson>;
   /** The lessons around it, for Previous and Next. */
   among: UUID[];
-  onGo: (id: UUID | null, seed?: Partial<Lesson>) => void;
+  /** Come to with Previous or Next: the name of that button when it was pressed by a key, for it keeps the focus. */
+  paged?: string;
+  onGo: (id: UUID | null, seed?: Partial<Lesson>, paged?: string) => void;
   onClose: () => void;
   /** To the page where several lessons are looked at before they go in. */
   onDesk: () => void;
@@ -75,7 +77,7 @@ function withNumber(y: CommonplaceYear, id: UUID, number: string): CommonplaceYe
 }
 
 /** One lesson. It saves by itself: see `useLive`. */
-export function LessonWindow({ store, data, locked, id, seed, among, onGo, onClose, onDesk }: LessonWindowProps) {
+export function LessonWindow({ store, data, locked, id, seed, among, paged, onGo, onClose, onDesk }: LessonWindowProps) {
   const [blank] = useState<Lesson>(() => createNewLesson(nextNumber(data), seed));
   const own = id ?? blank.id;
   const existing = data.lessons.find((l) => l.id === own);
@@ -114,19 +116,22 @@ export function LessonWindow({ store, data, locked, id, seed, among, onGo, onClo
       settle();
       onClose();
     },
+    paged: paged !== undefined,
     // A tap on a lesson is mostly for reading it: only a new one brings the keyboard up.
-    first: () => (!id || !touch ? area.current : null),
+    first: () => (paged ? box.current?.querySelector<HTMLElement>(`[aria-label="${paged}"]:enabled`) : !id || !touch ? area.current : null),
   });
   const done = () =>
     leave(() => {
       settle();
       onClose();
     });
-  const go = (to: UUID) =>
+  const go = (to: UUID, e: React.MouseEvent<HTMLButtonElement>) => {
+    const byKey = e.detail === 0 ? (e.currentTarget.getAttribute('aria-label') ?? '') : '';
     leave(() => {
       settle();
-      onGo(to);
+      onGo(to, undefined, byKey);
     });
+  };
   const around = among.filter((x) => data.lessons.some((l) => l.id === x));
   const place = around.indexOf(own);
   const previous = place > 0 ? around[place - 1] : null;
@@ -236,7 +241,7 @@ export function LessonWindow({ store, data, locked, id, seed, among, onGo, onClo
     const { selectionStart, selectionEnd, value } = e.currentTarget;
     const instead = !value.trim() || (selectionStart === 0 && selectionEnd === value.length);
     const text = e.clipboardData.getData('text/plain');
-    if (instead && isNews(text) && take(text)) e.preventDefault();
+    if (!locked && instead && isNews(text) && take(text)) e.preventDefault();
   };
   const onText = (value: string) => {
     // A phone's keyboard pastes without saying so: several lines, all at once.
@@ -270,6 +275,7 @@ export function LessonWindow({ store, data, locked, id, seed, among, onGo, onClo
   const asked = !id && !data.settings.autoNumber;
   const hidden = [!has.title && 'title', !has.date && 'date', !has.original && 'original', !asked && 'number', !has.sharing && 'sharing'].filter(Boolean).join(', ');
   const star = form.important ? 'Remove star' : 'Star';
+  const title = existing?.number ?? (id ? form.number : 'New lesson');
   const numberField = <LateField key="number" label="Number" className="cp-window-number" value={existing?.number ?? form.number} locked={locked} onCommit={setNumber} />;
 
   return (
@@ -280,7 +286,7 @@ export function LessonWindow({ store, data, locked, id, seed, among, onGo, onClo
         className="cp-modal-content cp-modal-lg cp-window"
         role="dialog"
         aria-modal="true"
-        aria-label={existing ? `Lesson ${existing.number}` : 'New lesson'}
+        aria-label={id || existing ? `Lesson ${title}` : title}
         onKeyDown={(e) => {
           if (!(e.ctrlKey || e.metaKey) || e.key !== 'Enter') return;
           e.preventDefault();
@@ -289,17 +295,17 @@ export function LessonWindow({ store, data, locked, id, seed, among, onGo, onClo
         }}
       >
         <div className="cp-modal-header cp-window-head">
-          <span className="cp-modal-title">{existing ? existing.number : 'New lesson'}</span>
+          <span className="cp-modal-title">{title}</span>
           <button type="button" className={`cp-star ${form.important ? 'on' : ''}`} aria-label={star} title={star} aria-pressed={form.important} disabled={locked} onClick={() => set({ ...form, important: !form.important }, true)}>
             {form.important ? <StarFilledIcon size={16} /> : <StarOutlineIcon size={16} />}
           </button>
           <span className="cp-spacer" />
-          {existing && around.length > 1 && (
+          {place >= 0 && around.length > 1 && (
             <>
-              <button type="button" className="cp-icon-btn" disabled={!previous} onClick={() => go(previous!)} aria-label="Previous lesson" title="Previous lesson">
+              <button type="button" className="cp-icon-btn" disabled={!previous} onClick={(e) => go(previous!, e)} aria-label="Previous lesson" title="Previous lesson">
                 <ChevronLeftIcon size={16} />
               </button>
-              <button type="button" className="cp-icon-btn" disabled={!after} onClick={() => go(after!)} aria-label="Next lesson" title="Next lesson">
+              <button type="button" className="cp-icon-btn" disabled={!after} onClick={(e) => go(after!, e)} aria-label="Next lesson" title="Next lesson">
                 <ChevronRightIcon size={16} />
               </button>
             </>
@@ -311,6 +317,7 @@ export function LessonWindow({ store, data, locked, id, seed, among, onGo, onClo
 
         <div className="cp-modal-body">
           <div className="cp-lesson-form">
+            {id && !existing && <Gone locked={locked} what="This lesson" />}
             {asked && numberField}
             {show('title') && (
               <Field label="Title">
@@ -414,7 +421,7 @@ export function LessonWindow({ store, data, locked, id, seed, among, onGo, onClo
                 <span>Shareable: goes into exports made for others</span>
               </label>
             )}
-            {!open && (
+            {!open && hidden && (
               <button type="button" className="cp-link cp-window-more" onClick={() => setOpen(true)}>
                 {hidden[0].toUpperCase() + hidden.slice(1)}
               </button>

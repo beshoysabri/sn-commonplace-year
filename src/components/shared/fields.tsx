@@ -20,6 +20,15 @@ export function Field({ label, hint, className = '', children }: FieldProps) {
   );
 }
 
+/** What the window shows was deleted meanwhile, on another device or with Undo. */
+export function Gone({ what, locked }: { what: string; locked: boolean }) {
+  return (
+    <p className="cp-form-note" role="status">
+      {what} is no longer in the book.{locked ? '' : ' Write something here, and it is back.'}
+    </p>
+  );
+}
+
 interface LateFieldProps extends Pick<FieldProps, 'label' | 'className'> {
   value: string;
   locked: boolean;

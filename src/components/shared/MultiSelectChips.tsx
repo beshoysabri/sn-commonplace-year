@@ -90,8 +90,12 @@ export function MultiSelectChips({ label, options, selectedIds, onChange, onCrea
     if (starting.length === 1) return starting[0].id;
     return onCreate?.(name) ?? null;
   };
-  /** On Enter, and when the field is left: a phone's keyboard moves on without an Enter. */
-  const commit = () => (input.trim() ? add([idOf(input)]) : close());
+  /** On Enter, and when the field is left: a phone's keyboard moves on without an Enter. Spoken words come all at once, signs between them too. */
+  const commit = () => {
+    const names = (divide && !same(input) ? input.split(divide) : [input]).filter((n) => n.trim());
+    if (names.length > 0) add(names.map(idOf));
+    else close();
+  };
   /** Each name counts from the sign behind it; the last one is still being typed. */
   const type = (value: string, composing: boolean) => {
     const names = divide && !composing ? value.split(divide) : [value];

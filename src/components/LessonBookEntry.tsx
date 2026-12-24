@@ -1,4 +1,4 @@
-import { forwardRef } from 'react';
+import { forwardRef, Fragment } from 'react';
 import type {
   CommonplaceYear,
   Lesson,
@@ -13,6 +13,9 @@ import {
   sourcesOfTheWhole,
 } from '../lib/fragments';
 import { langOf } from '../lib/arabic';
+
+/** A name of so many letters fits on one line of the narrowest phone, and stays on one. */
+const UNBROKEN = 28;
 
 interface LessonBookEntryProps {
   lesson: Lesson;
@@ -102,14 +105,13 @@ export const LessonBookEntry = forwardRef<HTMLElement, LessonBookEntryProps>(
               {text}
               {hasPerFragment && fragSources.length > 0 && (
                 <span className="cp-book-fragment-attribution">
-                  {' — '}
-                  {fragSources
-                    .map((s) => s.name)
-                    .reduce<React.ReactNode[]>((acc, name, i) => {
-                      if (i > 0) acc.push(<span key={`fs-${i}`}>{', '}</span>);
-                      acc.push(<span key={`fn-${i}`}>{name}</span>);
-                      return acc;
-                    }, [])}
+                  {' —\u00A0'}
+                  {fragSources.map((s, i) => (
+                    <Fragment key={s.id}>
+                      {i > 0 && ', '}
+                      <span className={s.name.length <= UNBROKEN ? 'cp-unbroken' : undefined}>{s.name}</span>
+                    </Fragment>
+                  ))}
                 </span>
               )}
             </p>

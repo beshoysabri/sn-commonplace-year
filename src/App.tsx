@@ -56,7 +56,7 @@ function browserStorage(): Standalone {
 }
 
 type Dialog =
-  | { kind: 'lesson'; id: UUID | null; seed?: Partial<Lesson>; among: UUID[]; turn: number }
+  | { kind: 'lesson'; id: UUID | null; seed?: Partial<Lesson>; among: UUID[]; turn: number; paged?: string }
   /** A person, a theme or a book; no id: a new one, and what it starts with. */
   | { kind: 'entity'; list: LinkKind; id: UUID | null; start?: Entity }
   | { kind: 'year' }
@@ -97,6 +97,9 @@ function App({ store: given }: { store?: YearStore }) {
     setPerson(null);
   }
 
+  // The note became plain text, on another device or from its history: its lessons are gone, and their windows.
+  if (kind === 'other' && dialog) setDialog(null);
+
   useEffect(() => {
     if (kind !== 'loading') return;
     const timer = setTimeout(() => setSlow(true), 4000);
@@ -119,8 +122,8 @@ function App({ store: given }: { store?: YearStore }) {
   }, [store]);
 
   const openLesson = useCallback(
-    (id: UUID | null, among: UUID[], seed?: Partial<Lesson>) =>
-      setDialog((d) => ({ kind: 'lesson', id, among, ...(seed ? { seed } : {}), turn: d?.kind === 'lesson' ? d.turn + 1 : 0 })),
+    (id: UUID | null, among: UUID[], seed?: Partial<Lesson>, paged?: string) =>
+      setDialog((d) => ({ kind: 'lesson', id, among, ...(seed ? { seed } : {}), turn: d?.kind === 'lesson' ? d.turn + 1 : 0, paged })),
     [],
   );
   const inBook = data.lessons.map((l) => l.id);
@@ -302,7 +305,8 @@ function App({ store: given }: { store?: YearStore }) {
             id={dialog.id}
             seed={dialog.seed}
             among={dialog.among}
-            onGo={(id, seed) => openLesson(id, dialog.among, seed)}
+            paged={dialog.paged}
+            onGo={(id, seed, paged) => openLesson(id, dialog.among, seed, paged)}
             onClose={() => setDialog(null)}
             onDesk={() => {
               setDialog(null);

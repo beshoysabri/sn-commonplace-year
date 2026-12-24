@@ -17,8 +17,9 @@ import {
   type Theme,
   type UUID,
 } from '../types/commonplace';
+import { clip } from './shared/clip';
 import { ColorPicker } from './shared/ColorPicker';
-import { Field, LateField, Rate } from './shared/fields';
+import { Field, Gone, LateField, Rate } from './shared/fields';
 import { MergeInto } from './shared/MergeInto';
 import { Modal } from './shared/Modal';
 import { useLive } from './shared/useLive';
@@ -116,6 +117,7 @@ export function EntityWindow({ store, data, locked, kind, id, start, onClose, on
   return (
     <Modal live title={id ? entityName(saved ?? opened) : `New ${words.one}`} size={kind === 'themes' ? 'sm' : 'md'} onClose={close} first={() => (id ? null : field.current)}>
       <div className="cp-lesson-form">
+        {id && !saved && <Gone locked={locked} what={entityName(opened)} />}
         <div className="cp-form-field">
           <Field label={words.name}>
             <input ref={field} className="cp-input" value={entityName(form)} readOnly={locked} dir="auto" placeholder={words.example} onChange={(e) => set('title' in form ? { ...form, title: e.target.value } : { ...form, name: e.target.value })} />
@@ -139,7 +141,7 @@ export function EntityWindow({ store, data, locked, kind, id, start, onClose, on
         </div>
         {kind === 'sources' && <PersonFields form={form as Source} locked={locked} set={set} />}
         {kind === 'themes' && <ThemeFields form={form as Theme} locked={locked} set={set} />}
-        {kind === 'references' && <BookFields form={form as Reference} locked={locked} set={set} />}
+        {kind === 'references' && <BookFields form={form as Reference} locked={locked} set={set} say={(text) => store.toast(text)} />}
         {!locked && saved && (
           <>
             <MergeInto
@@ -207,7 +209,13 @@ function ThemeFields({ form, locked, set }: FieldsProps<Theme>) {
   );
 }
 
-function BookFields({ form, locked, set }: FieldsProps<Reference>) {
+/** A year as he types it, before Christ with a minus; null for what is none. */
+function yearIn(text: string): number | null {
+  const year = western(text);
+  return /^-?\d{1,4}$/.test(year) && Number(year) !== 0 ? Number(year) : null;
+}
+
+function BookFields({ form, locked, set, say }: FieldsProps<Reference> & { say: (text: string) => void }) {
   return (
     <>
       <div className="cp-form-row-inline cp-form-row-author">
@@ -219,11 +227,13 @@ function BookFields({ form, locked, set }: FieldsProps<Reference>) {
           value={form.year === undefined ? '' : String(form.year)}
           locked={locked}
           placeholder="1978"
+          wrong={(text) => (text && !yearIn(text) ? 'A number, such as 1978 or -400.' : null)}
           onCommit={(text) => {
-            const year = western(text);
-            const isYear = /^-?\d{1,4}$/.test(year) && Number(year) !== 0;
-            if (isYear || !text) set({ ...form, year: isYear ? Number(year) : undefined }, true);
-            return isYear || !text;
+            const year = yearIn(text);
+            // What is none stays in the field, with what is wrong below it, and is said once more in case the window goes.
+            if (text && !year) say(`“${clip(text, 30)}” is not a year.`);
+            else set({ ...form, year: year ?? undefined }, true);
+            return true;
           }}
         />
       </div>

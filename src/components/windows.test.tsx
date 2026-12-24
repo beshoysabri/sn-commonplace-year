@@ -1,4 +1,4 @@
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseMarkdown, serializeMarkdown } from '../lib/markdown';
 import type { CommonplaceYear } from '../types/commonplace';
@@ -26,6 +26,11 @@ const lesson = (y: CommonplaceYear | null, number: string) => y!.lessons.find((l
 /** What the note says by now: on a slow machine, what was typed a moment ago may be saved already. */
 const latest = (sn: App['sn'], opened: CommonplaceYear) => (sn.saves().length > 0 ? parseMarkdown(sn.saves().at(-1)!.text) : opened);
 const who = (y: CommonplaceYear | null, ids: string[] = []) => ids.map((id) => y!.sources.find((s) => s.id === id)?.name);
+
+/** A finger at a place on the screen. */
+const tap = (el: HTMLElement, clientX: number, clientY: number) => {
+  for (const type of ['pointerdown', 'pointerup', 'click']) fireEvent(el, new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY }));
+};
 
 beforeEach(() => void vi.useFakeTimers({ shouldAdvanceTime: true }));
 afterEach(() => {
@@ -106,6 +111,33 @@ describe('the windows for the year, a person, a theme and a book', () => {
     await user.type(year, '٢٠٢٥');
     await user.click(screen.getByRole('button', { name: 'Done' }));
     expect(saved()!.year).toBe(2025);
+  });
+
+  it('a year that is none is said, for the year itself and for a book', async () => {
+    const { user, saved } = openApp(yearOf(YEAR));
+    await view(user, 'Edit year');
+    const own = screen.getByRole('textbox', { name: 'Year' });
+    await user.clear(own);
+    await user.type(own, 'next year');
+    await user.tab();
+    expect(status()).toHaveTextContent('“next year” is not a year.');
+    expect(own).toHaveValue('2026');
+    await user.keyboard('{Escape}');
+
+    await view(user, 'References');
+    await user.click(screen.getByRole('button', { name: 'Edit Meditations' }));
+    const book = screen.getByRole('textbox', { name: /^Year/ });
+    await user.type(book, 'c. 180');
+    await user.tab();
+    // It stays in the field, so that he can put it right.
+    expect(book).toHaveValue('c. 180');
+    expect(screen.getByText('A number, such as 1978 or -400.')).toBeInTheDocument();
+    expect(status()).toHaveTextContent('“c. 180” is not a year.');
+    expect(saved()).toBeNull();
+    await user.clear(book);
+    await user.type(book, '١٨٠');
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(saved()!.references[0].year).toBe(180);
   });
 
   describe('a name that is there already', () => {
@@ -266,6 +298,131 @@ describe('every window', () => {
     expect(status()).toHaveTextContent('The last change in the other note was not saved.');
   });
 
+  it('writes a date, a number or a name still being typed before another note opens, or says that it is lost', async () => {
+    for (const [label, typed, open] of [['Date', '9 Sep', true], ['Number', '77', true], ['Who', 'Zenobia', false]] as const) {
+      const { user, sn } = openApp(yearOf(YEAR));
+      await user.click(screen.getByRole('article', { name: 'Lesson 26#3' }));
+      if (open) await user.click(screen.getByRole('button', { name: /^Title, date/ }));
+      const field = screen.getByRole(open ? 'textbox' : 'combobox', { name: label });
+      await user.clear(field);
+      await user.type(field, typed);
+      await act(async () => sn.openNote(serializeMarkdown({ ...yearOf('25#1\nAnother year.'), year: 2025 }), { uuid: 'note-2' }));
+      expect(sn.saves().filter((s) => s.uuid === 'note-2'), label).toEqual([]);
+      expect(status(), label).toHaveTextContent('The last change in the other note was not saved.');
+      cleanup();
+    }
+  });
+
+  it('closes on a press beside it, not on one that ends inside', async () => {
+    const { user } = openApp(yearOf(YEAR));
+    await user.click(screen.getByRole('article', { name: 'Lesson 26#3' }));
+    const box = screen.getByRole('dialog');
+    const shade = box.parentElement!;
+    fireEvent.pointerDown(shade);
+    fireEvent.pointerUp(box);
+    // What a browser sends then: a click on what holds both.
+    fireEvent.click(shade);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    fireEvent.pointerDown(shade);
+    fireEvent.pointerUp(shade);
+    fireEvent.click(shade);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('the second half of a double tap presses nothing in the window that has come up', async () => {
+    const { user, sn } = openApp(yearOf(YEAR));
+    const open = () => screen.getByRole('dialog', { name: 'Lesson 26#1' });
+    for (const under of [() => screen.getByRole('button', { name: 'Remove Marcus Aurelius' }), () => screen.getByRole('button', { name: 'Delete' }), () => screen.getByRole('button', { name: 'Done' }), () => open().parentElement!]) {
+      tap(screen.getByRole('article', { name: 'Lesson 26#1' }), 40, 600);
+      tap(under(), 45, 595);
+      expect(open()).toBeInTheDocument();
+      await user.keyboard('{Escape}');
+    }
+    expect(sn.saves()).toHaveLength(0);
+
+    // Elsewhere, a moment later, or after something was done, it is a press like any other. Next goes as fast as he likes.
+    const next = () => screen.getByRole('button', { name: 'Next lesson' });
+    tap(screen.getByRole('article', { name: 'Lesson 26#1' }), 40, 600);
+    tap(next(), 380, 20);
+    tap(next(), 380, 20);
+    expect(screen.getByRole('dialog', { name: 'Lesson 26#3' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await view(user, 'Themes');
+    tap(screen.getByRole('button', { name: 'Edit theme path' }), 480, 700);
+    act(() => void vi.advanceTimersByTime(600));
+    tap(screen.getByRole('button', { name: 'Plum' }), 480, 700);
+    act(() => void vi.advanceTimersByTime(400));
+    expect(sn.saves()).toHaveLength(1);
+    await user.keyboard('{Escape}');
+    tap(screen.getByRole('button', { name: 'Edit theme path' }), 480, 700);
+    await user.keyboard('{Tab}');
+    tap(screen.getByRole('button', { name: 'Done' }), 480, 700);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('Next and Previous keep the focus when a key presses them, so that Enter goes on and writes nothing', async () => {
+    const { user, sn } = openApp(yearOf(YEAR));
+    act(() => screen.getByRole('article', { name: 'Lesson 26#1' }).focus());
+    await user.keyboard('{Enter}');
+    act(() => screen.getByRole('button', { name: 'Next lesson' }).focus());
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('button', { name: 'Next lesson' })).toHaveFocus();
+    await user.keyboard('{Enter}{Enter}{Enter}');
+    // The last one: there is no Next any more.
+    expect(screen.getByRole('dialog', { name: 'Lesson 26#3' })).toHaveFocus();
+    act(() => screen.getByRole('button', { name: 'Previous lesson' }).focus());
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('dialog', { name: 'Lesson 26#2' })).toContainElement(screen.getByRole('button', { name: 'Previous lesson' }));
+    expect(screen.getByRole('button', { name: 'Previous lesson' })).toHaveFocus();
+    act(() => void vi.advanceTimersByTime(400));
+    expect(sn.saves()).toHaveLength(0);
+  });
+
+  it('a key that is held a little long writes nothing into the window it has opened', async () => {
+    const { user } = openApp(yearOf(YEAR));
+    await user.keyboard('{n>}');
+    const field = screen.getByRole('textbox', { name: /^Text/ });
+    expect(field).toHaveFocus();
+    // False: what the key would have done was prevented.
+    expect(fireEvent.keyDown(field, { key: 'n', code: 'KeyN', repeat: true })).toBe(false);
+    await user.keyboard('{/n}');
+    expect(fireEvent.keyDown(field, { key: 'n', code: 'KeyN' })).toBe(true);
+    expect(fireEvent.keyDown(field, { key: 'n', code: 'KeyN', repeat: true })).toBe(true);
+  });
+
+  it('is gone when the note became plain text, and does not come up again with the year', async () => {
+    const { user, sn } = openApp(yearOf(YEAR));
+    await user.click(screen.getByRole('article', { name: 'Lesson 26#3' }));
+    sn.openNote('Milk, bread');
+    expect(screen.getByText('This note is plain text, not a book yet')).toBeInTheDocument();
+    sn.openNote(serializeMarkdown(yearOf(YEAR)));
+    expect(screen.getByRole('article', { name: 'Lesson 26#3' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('says when what it shows was deleted on the phone; a word typed then brings it back', async () => {
+    const { user, saved, sn } = openApp(yearOf(YEAR));
+    await user.click(screen.getByRole('article', { name: 'Lesson 26#3' }));
+    const without = yearOf(YEAR);
+    without.lessons.pop();
+    sn.openNote(serializeMarkdown(without));
+    const box = screen.getByRole('dialog', { name: 'Lesson 26#3' });
+    expect(within(box).getByRole('status')).toHaveTextContent('This lesson is no longer in the book. Write something here, and it is back.');
+    await user.type(screen.getByRole('textbox', { name: /^Text/ }), ' Or five.');
+    act(() => void vi.advanceTimersByTime(400));
+    expect(within(box).queryByRole('status')).toBeNull();
+    expect(lesson(saved(), '26#3').body).toBe('Leave ten minutes earlier. Or five.');
+    await user.keyboard('{Escape}');
+
+    await view(user, 'Themes');
+    await user.click(screen.getByRole('button', { name: 'Edit theme path' }));
+    const now = saved()!;
+    now.themes = now.themes.filter((t) => t.name !== 'path');
+    now.lessons[0].themeIds = [];
+    sn.openNote(serializeMarkdown(now));
+    expect(within(screen.getByRole('dialog', { name: 'path' })).getByRole('status')).toHaveTextContent('path is no longer in the book.');
+  });
+
   it('keeps its keys to itself: the Book behind it does not hear them', async () => {
     const { user, saved } = openApp(yearOf(YEAR));
     await user.keyboard('jj');
@@ -299,6 +456,18 @@ describe('the lesson window', () => {
     expect(saved()!.lessons.map((l) => l.number)).toEqual(['26#1', '26#2', '26#3', '26#29', '26#30']);
   });
 
+  it('asks nothing in a locked note', async () => {
+    const year = yearOf(YEAR);
+    year.lessons[2].body = '';
+    year.lessons[2].title = 'Only a title';
+    const { user, sn } = openApp(year, { locked: true });
+    await user.click(screen.getByRole('article', { name: 'Lesson 26#3' }));
+    fireEvent.paste(text(), { clipboardData: { getData: () => '26#29\nFirst.\n\n26#30\nSecond.' } });
+    expect(screen.queryByText('This looks like 2 lessons.')).toBeNull();
+    await user.keyboard('{Escape}');
+    expect(sn.saves()).toHaveLength(0);
+  });
+
   it('keeps such a list as one lesson when that is what he wants, and on the Desk when he just leaves', async () => {
     const { user, saved } = openApp(yearOf(YEAR));
     const list = 'First stanza,\nfirst line.\n\nSecond stanza,\nsecond line.';
@@ -328,6 +497,20 @@ describe('the lesson window', () => {
     expect(lesson(y, '26#7')).toMatchObject({ title: 'Wounds', important: true, body: '“The wound is the place where the light enters.”', date: '2026-03-12' });
     expect(who(y, lesson(y, '26#7').sourceIds)).toEqual(['Rumi']);
     expect(y.themes).toHaveLength(2);
+  });
+
+  it('takes a pasted lesson that has everything also where the number is asked for', async () => {
+    const year = yearOf(YEAR);
+    year.settings.autoNumber = false;
+    const { user, saved } = openApp(year);
+    await user.click(screen.getByRole('button', { name: 'New lesson' }));
+    await user.click(text());
+    await user.paste('26#7 ★ Wounds\n“The wound is the place where the light enters.”\n— Rumi\nDate: 12 Mar\nOriginal (persian): زخم\nShareable: yes');
+    // Every field is on the screen, so there is nothing more to open.
+    expect(screen.getByRole('textbox', { name: 'Original' })).toHaveValue('زخم');
+    expect(document.querySelector('.cp-window-more')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(lesson(saved(), '26#7')).toMatchObject({ title: 'Wounds', date: '2026-03-12', originalText: 'زخم', visibility: 'shareable' });
   });
 
   it('keeps the name with its quote when a second one is added', async () => {
@@ -416,6 +599,18 @@ describe('the lesson window', () => {
     expect(screen.getByRole('button', { name: 'Previous lesson' })).toBeDisabled();
   });
 
+  it('a double tap on Delete deletes one lesson, not the next one too', () => {
+    const { saved } = openApp(yearOf(YEAR));
+    tap(screen.getByRole('article', { name: 'Lesson 26#1' }), 200, 300);
+    tap(screen.getByRole('button', { name: 'Delete' }), 40, 600);
+    tap(screen.getByRole('button', { name: 'Delete' }), 42, 601);
+    expect(saved()!.lessons.map((l) => l.number)).toEqual(['26#2', '26#3']);
+    expect(status()).toHaveTextContent('26#1 deleted.');
+    act(() => void vi.advanceTimersByTime(600));
+    tap(screen.getByRole('button', { name: 'Delete' }), 40, 600);
+    expect(saved()!.lessons.map((l) => l.number)).toEqual(['26#3']);
+  });
+
   it('a new lesson whose number was taken on the phone meanwhile gets the next one', async () => {
     const { user, saved, sn } = openApp(yearOf(YEAR));
     await user.click(screen.getByRole('button', { name: 'New lesson' }));
@@ -469,6 +664,29 @@ describe('the lesson window', () => {
     act(() => void vi.advanceTimersByTime(400));
     expect(lesson(saved(), '26#3').body).toBe('Please leave ten good long!?? minutes before.');
     expect(area.selectionStart).toBe('Please leave ten good long!??'.length);
+  });
+
+  it('the space behind his last word stays when a version from the phone comes in', async () => {
+    for (const [end, more] of [[' ', 'Or more.'], ['{Enter}{Enter}', 'A second paragraph.'], ['{Enter}', 'سطر ثانٍ']]) {
+      const { user, saved, sn } = openApp(yearOf(YEAR));
+      await user.click(screen.getByRole('article', { name: 'Lesson 26#3' }));
+      const area = text() as HTMLTextAreaElement;
+      act(() => area.focus());
+      act(() => area.setSelectionRange(area.value.length, area.value.length));
+      await user.keyboard(end);
+      act(() => void vi.advanceTimersByTime(400));
+      const y = latest(sn, yearOf(YEAR));
+      lesson(y, '26#1').important = true;
+      sn.openNote(serializeMarkdown(y));
+      await user.keyboard(more);
+      const gap = end.replaceAll('{Enter}', '\n');
+      expect(area).toHaveValue(`Leave ten minutes earlier.${gap}${more}`);
+      act(() => void vi.advanceTimersByTime(400));
+      const now = saved();
+      expect(lesson(now, '26#3').body).toBe(`Leave ten minutes earlier.${gap}${more}`);
+      expect(lesson(now, '26#1').important).toBe(true);
+      cleanup();
+    }
   });
 
   it('a person who is renamed on the phone keeps the lesson, and has the new name in the window', async () => {
@@ -654,6 +872,23 @@ describe('a field of names', () => {
     expect(who(y, y.lessons.at(-1)!.sourceIds)).toEqual(['Martin Luther King, Jr.', 'Rumi', 'Kabir']);
   });
 
+  it('several names that a phone’s keyboard hands over at once, as spoken words come, are several', async () => {
+    const speak = (el: HTMLElement, words: string) =>
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, words);
+        el.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true, data: words, inputType: 'insertCompositionText' }));
+      });
+    const { user, saved } = await start('Themes');
+    speak(screen.getByRole('combobox', { name: 'Themes' }), 'path, صبر، hope');
+    await user.keyboard('{Enter}');
+    act(() => field().focus());
+    speak(field(), 'Rumi / Kabir');
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    const y = saved()!;
+    expect(y.lessons.at(-1)!.themeIds.map((id) => y.themes.find((t) => t.id === id)!.name)).toEqual(['path', 'صبر', 'hope']);
+    expect(who(y, y.lessons.at(-1)!.sourceIds)).toEqual(['Rumi', 'Kabir']);
+  });
+
   it('Escape closes the list first, then the window; Tab leaves it at once', async () => {
     const { user } = await start();
     await user.keyboard('{Escape}');
@@ -757,6 +992,18 @@ describe('with the keyboard alone', () => {
     expect(screen.getByRole('dialog', { name: 'Edit year' })).toBeInTheDocument();
   });
 
+  it('a double tap on Undo in the message undoes, and does not do it again', async () => {
+    const { user, saved } = openApp(yearOf(YEAR));
+    await user.click(screen.getByRole('article', { name: 'Lesson 26#1' }));
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(within(status()).getByRole('button', { name: 'Undo' }), { detail: 1 });
+    fireEvent.click(within(status()).getByRole('button', { name: 'Redo' }), { detail: 2 });
+    expect(saved()!.lessons).toHaveLength(3);
+    expect(status()).toHaveTextContent('26#1 is back.');
+    fireEvent.click(within(status()).getByRole('button', { name: 'Redo' }), { detail: 1 });
+    expect(saved()!.lessons).toHaveLength(2);
+  });
+
   it('Ctrl+Z works with the Arabic layout on', async () => {
     const { user, saved } = openApp(yearOf(YEAR));
     await user.click(within(screen.getByRole('article', { name: 'Lesson 26#1' })).getByRole('button', { name: 'Star' }));
@@ -764,6 +1011,19 @@ describe('with the keyboard alone', () => {
     act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ئ', code: 'KeyZ', ctrlKey: true })));
     await waitFor(() => expect(lesson(saved(), '26#1').important).toBe(false));
     expect(status()).toHaveTextContent('Undone: star 26#1');
+  });
+});
+
+describe('the Book', () => {
+  it('a long name at a quote may break over the edge of a phone, a short one stays whole', () => {
+    const long = 'Abu Hamid Muhammad ibn Muhammad al-Ghazali of Tus';
+    const year = yearOf(`26#1\nOne. /\nTwo.\n— ${long} / Rumi`);
+    year.lessons[0].bodyAttributions = [year.lessons[0].sourceIds, [year.lessons[0].sourceIds[1]]];
+    openApp(year);
+    const [first, second] = document.querySelectorAll('.cp-book-paragraph');
+    expect(first).toHaveTextContent(`One. — ${long}, Rumi`);
+    expect(within(first as HTMLElement).getByText(long)).not.toHaveClass('cp-unbroken');
+    expect(within(second as HTMLElement).getByText('Rumi')).toHaveClass('cp-unbroken');
   });
 });
 
