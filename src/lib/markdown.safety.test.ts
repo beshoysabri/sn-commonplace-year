@@ -156,6 +156,21 @@ describe('a reload never changes the year', () => {
     expect(back.references[0]).toMatchObject({ title: 'Letters [vol:2]', author: 'Seneca [the Younger]' });
   });
 
+  it('keeps a title or a name that looks like a line of the file, and a theme of the year with a colour in it', () => {
+    const odd = ['---', '\\---', '\\\\---', '@lesson: 24#9', 'Walden'];
+    const y = yearWith((y) => {
+      y.theme = 'Red [color:#fff] &#91;or&#93; not';
+      y.references.push(...odd.map((title) => createNewReference(title)));
+      y.sources.push(...odd.map((name) => createNewSource(name)));
+      const ids = y.sources.map((s) => s.id);
+      y.lessons.push(createNewLesson('24#1', { body: 'One.', referenceIds: y.references.map((r) => r.id), sourceIds: ids, bodyAttributions: ids.map((id) => [id]) }));
+    });
+    const back = reload(y);
+    expect(back.theme).toBe(y.theme);
+    expect(read(back, '24#1')).toEqual(read(y, '24#1'));
+    expect([back.references, back.sources, back.themes].map((all) => all.length)).toEqual([5, 5, 0]);
+  });
+
   it('keeps lines divided by the marks web pages use', () => {
     const y = yearWith((y) => {
       y.lessons.push(createNewLesson('24#1', { title: `One${String.fromCodePoint(0x2028)}two`, body: `a${String.fromCodePoint(0x2029)}b` }));

@@ -1,17 +1,11 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { useEvent } from '../../lib/hooks';
+import { allowEcho, dropEcho } from './echo';
 
 /** The windows that are open, the last one on top: only that one answers to the keyboard. */
 const windows: HTMLElement[] = [];
 
 const CONTROLS = 'a[href], button, input, select, textarea, [tabindex]';
-
-/** Where and when he last pressed, and how many things he has done so far. See `isEcho`. */
-const hand = { x: 0, y: 0, at: 0, done: 0 };
-if (typeof window !== 'undefined') {
-  for (const type of ['keydown', 'input']) window.addEventListener(type, () => void (hand.done += 1), true);
-  window.addEventListener('pointerdown', (e) => Object.assign(hand, { x: e.clientX, y: e.clientY, at: Date.now(), done: hand.done + 1 }), true);
-}
 
 function controls(box: HTMLElement): HTMLElement[] {
   return [...box.querySelectorAll<HTMLElement>(CONTROLS)].filter(
@@ -42,17 +36,7 @@ interface WindowOptions {
  */
 export function useWindow(box: RefObject<HTMLElement | null>, { onClose, paged = false, first }: WindowOptions) {
   const [before] = useState(() => document.activeElement);
-  const [opening] = useState(() => ({ ...hand }));
   const pressed = useRef(false);
-
-  /**
-   * The second half of a double tap: at once, at the same place, with nothing
-   * done in between. It was meant for what stood there before, and would press
-   * whatever has come up under the finger: the cross of a name, a colour,
-   * Delete. All of that is saved at once.
-   */
-  const isEcho = (e: React.MouseEvent) =>
-    !paged && hand.done === opening.done + 1 && (opening.x > 0 || opening.y > 0) && Date.now() - opening.at < 500 && Math.hypot(e.clientX - opening.x, e.clientY - opening.y) < 30;
 
   /** Leaves the field first: names, dates and numbers are written then. */
   const leave = useEvent((then: () => void) => {
@@ -70,6 +54,7 @@ export function useWindow(box: RefObject<HTMLElement | null>, { onClose, paged =
     const now = document.activeElement;
     const opener = now && now !== document.body && !el.contains(now) ? now : before;
     windows.push(el);
+    (paged ? allowEcho : dropEcho)();
     if (!el.contains(now)) (start() ?? el).focus({ preventScroll: true });
 
     const keys = (e: KeyboardEvent) => {
@@ -103,6 +88,7 @@ export function useWindow(box: RefObject<HTMLElement | null>, { onClose, paged =
       for (const type of ['keydown', 'keyup'] as const) window.removeEventListener(type, holding, true);
       window.removeEventListener('keydown', keys);
       windows.splice(windows.indexOf(el), 1);
+      dropEcho();
       giveBack(opener);
     };
     // Once, when it opens.
@@ -114,11 +100,6 @@ export function useWindow(box: RefObject<HTMLElement | null>, { onClose, paged =
     close,
     /** For the shade around the window. A press counts there only when it begins and ends on it. */
     shade: {
-      onClickCapture: (e: React.MouseEvent) => {
-        if (!isEcho(e)) return;
-        e.preventDefault();
-        e.stopPropagation();
-      },
       onPointerDown: (e: React.PointerEvent) => {
         pressed.current = e.target === e.currentTarget;
       },

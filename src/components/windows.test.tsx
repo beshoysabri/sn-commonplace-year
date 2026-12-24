@@ -32,6 +32,15 @@ const tap = (el: HTMLElement, clientX: number, clientY: number) => {
   for (const type of ['pointerdown', 'pointerup', 'click']) fireEvent(el, new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY }));
 };
 
+/** Two taps at once, however long this machine takes to find what has come up under the finger. */
+const doubleTap = (el: HTMLElement, under: () => HTMLElement, clientX: number, clientY: number) => {
+  const at = Date.now();
+  tap(el, clientX, clientY);
+  const second = under();
+  vi.setSystemTime(at + 250);
+  tap(second, clientX + 5, clientY - 5);
+};
+
 beforeEach(() => void vi.useFakeTimers({ shouldAdvanceTime: true }));
 afterEach(() => {
   vi.useRealTimers();
@@ -333,8 +342,7 @@ describe('every window', () => {
     const { user, sn } = openApp(yearOf(YEAR));
     const open = () => screen.getByRole('dialog', { name: 'Lesson 26#1' });
     for (const under of [() => screen.getByRole('button', { name: 'Remove Marcus Aurelius' }), () => screen.getByRole('button', { name: 'Delete' }), () => screen.getByRole('button', { name: 'Done' }), () => open().parentElement!]) {
-      tap(screen.getByRole('article', { name: 'Lesson 26#1' }), 40, 600);
-      tap(under(), 45, 595);
+      doubleTap(screen.getByRole('article', { name: 'Lesson 26#1' }), under, 40, 600);
       expect(open()).toBeInTheDocument();
       await user.keyboard('{Escape}');
     }
@@ -358,6 +366,16 @@ describe('every window', () => {
     await user.keyboard('{Tab}');
     tap(screen.getByRole('button', { name: 'Done' }), 480, 700);
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('a double tap on Done closes the window and does not open a new lesson, whose plus is under it on a phone', () => {
+    openApp(yearOf(YEAR));
+    tap(screen.getByRole('article', { name: 'Lesson 26#1' }), 40, 600);
+    act(() => void vi.advanceTimersByTime(600));
+    doubleTap(screen.getByRole('button', { name: 'Done' }), () => screen.getByRole('button', { name: 'New lesson' }), 460, 920);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    tap(screen.getByRole('button', { name: 'New lesson' }), 462, 921);
+    expect(screen.getByRole('dialog', { name: 'New lesson' })).toBeInTheDocument();
   });
 
   it('Next and Previous keep the focus when a key presses them, so that Enter goes on and writes nothing', async () => {
@@ -602,13 +620,22 @@ describe('the lesson window', () => {
   it('a double tap on Delete deletes one lesson, not the next one too', () => {
     const { saved } = openApp(yearOf(YEAR));
     tap(screen.getByRole('article', { name: 'Lesson 26#1' }), 200, 300);
-    tap(screen.getByRole('button', { name: 'Delete' }), 40, 600);
-    tap(screen.getByRole('button', { name: 'Delete' }), 42, 601);
+    doubleTap(screen.getByRole('button', { name: 'Delete' }), () => screen.getByRole('button', { name: 'Delete' }), 40, 600);
     expect(saved()!.lessons.map((l) => l.number)).toEqual(['26#2', '26#3']);
     expect(status()).toHaveTextContent('26#1 deleted.');
     act(() => void vi.advanceTimersByTime(600));
     tap(screen.getByRole('button', { name: 'Delete' }), 40, 600);
     expect(saved()!.lessons.map((l) => l.number)).toEqual(['26#3']);
+  });
+
+  it('who types without a pause is saved every so often all the same', async () => {
+    const { user, sn } = openApp(yearOf(YEAR));
+    await user.click(screen.getByRole('article', { name: 'Lesson 26#3' }));
+    for (let i = 0; i < 30; i++) {
+      fireEvent.change(text(), { target: { value: `Leave ten minutes earlier.${' More.'.repeat(i)}` } });
+      act(() => void vi.advanceTimersByTime(100));
+    }
+    expect(sn.saves().at(-1)?.text).toContain('Leave ten minutes earlier. More. More.');
   });
 
   it('a new lesson whose number was taken on the phone meanwhile gets the next one', async () => {
@@ -996,11 +1023,12 @@ describe('with the keyboard alone', () => {
     const { user, saved } = openApp(yearOf(YEAR));
     await user.click(screen.getByRole('article', { name: 'Lesson 26#1' }));
     await user.click(screen.getByRole('button', { name: 'Delete' }));
-    fireEvent.click(within(status()).getByRole('button', { name: 'Undo' }), { detail: 1 });
-    fireEvent.click(within(status()).getByRole('button', { name: 'Redo' }), { detail: 2 });
+    act(() => void vi.advanceTimersByTime(600));
+    doubleTap(within(status()).getByRole('button', { name: 'Undo' }), () => within(status()).getByRole('button', { name: 'Redo' }), 300, 700);
     expect(saved()!.lessons).toHaveLength(3);
     expect(status()).toHaveTextContent('26#1 is back.');
-    fireEvent.click(within(status()).getByRole('button', { name: 'Redo' }), { detail: 1 });
+    act(() => void vi.advanceTimersByTime(600));
+    tap(within(status()).getByRole('button', { name: 'Redo' }), 300, 700);
     expect(saved()!.lessons).toHaveLength(2);
   });
 

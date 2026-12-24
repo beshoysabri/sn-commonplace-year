@@ -5,6 +5,8 @@ import type { YearStore } from '../../lib/store';
 import type { CommonplaceYear } from '../../types/commonplace';
 
 const SAVE_DELAY = 250;
+/** Who types without a pause is saved every so often all the same. */
+const LONGEST_DELAY = 2000;
 
 type TextField = HTMLInputElement | HTMLTextAreaElement;
 
@@ -81,6 +83,8 @@ export function useLive<T extends object>({ store, data, locked, read, start, pu
   const [note] = useState(() => store.getSnapshot().noteId);
   const live = useRef({ form, base, waits: false });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** When the first letter was typed that is not saved yet. */
+  const since = useRef(0);
   const cursor = useRef<ReturnType<typeof cursorNow>>(null);
 
   // Changed elsewhere (another device, Undo) while it is open.
@@ -121,12 +125,13 @@ export function useLive<T extends object>({ store, data, locked, read, start, pu
   });
   const set = useEvent((next: T, now = false) => {
     if (locked) return;
+    if (!live.current.waits) since.current = Date.now();
     live.current.form = next;
     live.current.waits = true;
     setForm(next);
     if (timer.current) clearTimeout(timer.current);
     if (now) write();
-    else timer.current = setTimeout(write, SAVE_DELAY);
+    else timer.current = setTimeout(write, Math.min(SAVE_DELAY, since.current + LONGEST_DELAY - Date.now()));
   });
 
   // The last letters too, when the app is left, another note is opened, or the window goes.

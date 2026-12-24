@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import type { Toast as Message } from '../lib/store';
 import { CloseIcon } from '../lib/icons';
+import { dropEcho } from './shared/echo';
 
 interface ToastProps {
   toast: Message | null;
@@ -24,17 +25,25 @@ export function Toast({ toast, onDismiss }: ToastProps) {
             <button
               type="button"
               className="cp-toast-action"
-              onClick={(e) => {
-                // The second half of a double tap on Undo would press the Redo that has come in its place.
-                if (e.detail > 1) return;
+              onClick={() => {
                 onDismiss(toast.id);
                 toast.action!.run();
+                // Redo comes in the place of Undo.
+                dropEcho();
               }}
             >
               {toast.action.label}
             </button>
           )}
-          <button type="button" className="cp-toast-close" onClick={() => onDismiss(toast.id)} aria-label="Dismiss">
+          <button
+            type="button"
+            className="cp-toast-close"
+            onClick={() => {
+              onDismiss(toast.id);
+              dropEcho();
+            }}
+            aria-label="Dismiss"
+          >
             <CloseIcon size={12} />
           </button>
         </div>

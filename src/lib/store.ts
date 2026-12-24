@@ -71,6 +71,8 @@ interface Step {
 }
 
 const TYPING_DELAY = 300;
+/** Who types without a pause is saved every so often all the same. */
+const LONGEST_DELAY = 2000;
 const MAX_STEPS = 100;
 /** For so long the note as it was before a save may still arrive. */
 const ON_ITS_WAY = 3000;
@@ -107,6 +109,8 @@ export class YearStore {
   private arrived: OpenNote | null = null;
   private dirty = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  /** When the first letter of the page was typed that is not saved yet. */
+  private since: number | null = null;
   private past: Step[] = [];
   private future: Step[] = [];
   private toasts = 0;
@@ -343,7 +347,7 @@ export class YearStore {
   /** Saves now if anything is waiting. */
   flush() {
     if (this.timer) clearTimeout(this.timer);
-    this.timer = null;
+    this.timer = this.since = null;
     if (!this.dirty || this.receiving || this.state.kind !== 'year') return;
     const { data, draft, noteId } = this.state;
     this.dirty = false;
@@ -455,7 +459,8 @@ export class YearStore {
     this.set({ draft: draft?.text.trim() ? draft : null });
     this.answers = 0;
     this.answering = false;
-    this.saveSoon();
+    this.since ??= Date.now();
+    this.saveSoon(Math.min(TYPING_DELAY, this.since + LONGEST_DELAY - Date.now()));
   }
 
   /** Makes a year out of a note that isn't one. Nothing is saved before the first change. */

@@ -96,6 +96,8 @@ const byNumber = (c: string) => `&#${c.charCodeAt(0)};`;
 const signs = (s: string) => s.replace(/&#(38|44|91|93|8218);/g, (_, n: string) => String.fromCharCode(Number(n)));
 
 const writeDetail = (s: string) => oneLine(s).replace(/&(?=#\d+;)|\]/g, byNumber);
+/** The year's own theme stands in the head as it is; only a colour would make it one of the themes. */
+const writeOwnTheme = (s: string) => oneLine(s).replace(/&(?=#\d+;)|\[(?=color:)/g, byNumber);
 const writeTitle = (s: string) => oneLine(s).replace(/&(?=#\d+;)|\[(?=[a-zA-Z]+:)/g, byNumber);
 
 /** The mark that looks like a comma and divides no list. */
@@ -442,7 +444,7 @@ function parseHead(note: Note, at: number[]): Head {
         head.year = parseYear(value) ?? head.year;
         break;
       case 'theme':
-        if (value) head.theme = value;
+        if (value) head.theme = signs(value);
         break;
       case 'numberFormat':
         if (value) settings.numberFormat = value;
@@ -635,7 +637,7 @@ function parseLesson(note: Note, { at, end }: Entry, declared: Declared): Lesson
         continue;
       case 'bodySources': {
         // One line for each quote; an empty one is a quote without a name.
-        const slots = [...(rest ? [rest] : []), ...ownLines(note, below)];
+        const slots = [...(rest ? [rest] : []), ...readText(ownLines(note, below).map((l) => l.trim()))];
         while (slots.length > 1 && !slots[slots.length - 1].trim()) slots.pop();
         acc.bodySourceNames = slots.map((l) => parseList(l, declared.sources));
         continue;
@@ -926,7 +928,7 @@ export function serializeMarkdown(data: CommonplaceYear): string {
   out.push('@commonplace: year');
   out.push(`@version: ${NOTE_VERSION}`);
   out.push(`@year: ${data.year}`);
-  if (data.theme) out.push(`@theme: ${oneLine(data.theme)}`);
+  if (data.theme) out.push(`@theme: ${writeOwnTheme(data.theme)}`);
   out.push(`@numberFormat: ${data.settings.numberFormat}`);
   // The Desk goes by its old name: 0.1 would not know the new one, and forget it.
   out.push(`@defaultView: ${data.settings.defaultView === 'desk' ? 'list' : data.settings.defaultView}`);
@@ -1039,7 +1041,7 @@ export function serializeMarkdown(data: CommonplaceYear): string {
         out.push(`${FIELD_INDENT}@references: ${titles[0]}`);
       } else if (titles.length > 1) {
         out.push(`${FIELD_INDENT}@references:`);
-        for (const t of titles) out.push(`${BODY_INDENT}${t}`);
+        out.push(indentBlock(titles.join('\n'), BODY_INDENT));
       }
     }
     if (l.originalText?.trim()) {
@@ -1076,7 +1078,7 @@ export function serializeMarkdown(data: CommonplaceYear): string {
     while (slots.length > 0 && !slots[slots.length - 1]) slots.pop();
     if (slots.length > 0) {
       out.push(`${FIELD_INDENT}@bodySources:`);
-      for (const names of slots) out.push(`${BODY_INDENT}${names}`);
+      for (const names of slots) out.push(`${BODY_INDENT}${writeText(names)[0]}`);
     }
 
     if (l.reflection) {

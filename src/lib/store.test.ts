@@ -66,6 +66,18 @@ describe('YearStore inside Standard Notes', () => {
     expect(store.getSnapshot().undo).toBeNull();
   });
 
+  it('saves every so often who types on the page without a pause', () => {
+    open();
+    for (let i = 1; i <= 50; i++) {
+      store.setDraft({ text: 'a'.repeat(i) });
+      vi.advanceTimersByTime(100);
+    }
+    const kept = () => sn.saves().map((s) => parseMarkdown(s.text).draft!.text.length);
+    expect(kept()).toEqual([20, 40]);
+    vi.advanceTimersByTime(300);
+    expect(kept()).toEqual([20, 40, 50]);
+  });
+
   it('never writes an edit made before the note arrived over the note', () => {
     sn.register();
     store.change('Typed too early', add('26#1', 'Lost?'));
