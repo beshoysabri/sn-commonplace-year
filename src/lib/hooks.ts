@@ -29,14 +29,28 @@ export function useMedia(query: string): boolean {
 /** Below this the Table is a list of cards. */
 export const NARROW = '(max-width: 699px)';
 
-/** A text area that is as tall as its text. */
+/** A text area that is as tall as its text, also when the phone is turned or its font arrives. */
 export function useGrow(ref: RefObject<HTMLTextAreaElement | null>, value: string) {
-  useLayoutEffect(() => {
+  const fit = useCallback(() => {
     const el = ref.current;
     if (!el) return;
     el.style.height = 'auto';
     if (el.scrollHeight > 0) el.style.height = `${el.scrollHeight + 2}px`;
-  }, [ref, value]);
+  }, [ref]);
+  useLayoutEffect(fit, [fit, value]);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let width = el.clientWidth;
+    const seen = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      fit();
+    });
+    seen.observe(el);
+    void document.fonts?.ready.then(fit);
+    return () => seen.disconnect();
+  }, [ref, fit]);
 }
 
 /** Calls back on Escape and on a press outside. */

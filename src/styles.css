@@ -139,6 +139,7 @@ body.sn-embedded {
   flex-direction: column;
   height: 100vh;
   overflow: hidden;
+  overflow-wrap: break-word;
 }
 
 /* =============================================================
@@ -713,7 +714,8 @@ body.sn-embedded {
   display: flex;
   align-items: baseline;
   gap: 10px;
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  min-width: 76px;
   white-space: nowrap;
   font-family: var(--font-serif);
   font-weight: 500;
@@ -732,6 +734,9 @@ body.sn-embedded {
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: var(--cp-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 .cp-header-controls {
   display: flex;
@@ -1606,7 +1611,7 @@ body.sn-embedded {
 }
 .cp-people-item {
   display: grid;
-  grid-template-columns: 32px 1fr auto;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
   gap: 10px;
   align-items: center;
   padding: 8px;
@@ -1672,7 +1677,7 @@ body.sn-embedded {
 }
 .cp-source-header {
   display: grid;
-  grid-template-columns: 72px 1fr auto;
+  grid-template-columns: 72px minmax(0, 1fr) auto;
   gap: 16px;
   align-items: center;
 }
@@ -1848,7 +1853,7 @@ body.sn-embedded {
 }
 .cp-reference-head {
   display: grid;
-  grid-template-columns: 20px 48px 1fr auto auto;
+  grid-template-columns: 20px 48px minmax(0, 1fr) auto auto;
   gap: 12px;
   align-items: center;
   padding: 12px 8px;
@@ -1878,9 +1883,10 @@ body.sn-embedded {
   font-size: 1.0625rem;
   font-weight: 500;
   color: var(--cp-fg);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .cp-reference-meta {
   font-family: var(--font-sans);
@@ -1956,6 +1962,7 @@ body.sn-embedded {
 }
 .cp-reference-lesson:hover { background: var(--cp-surface); }
 .cp-reference-lesson-body {
+  min-width: 0;
   font-family: var(--font-serif);
   font-size: 0.9375rem;
   color: var(--cp-fg);
@@ -1998,7 +2005,7 @@ body.sn-embedded {
 }
 .cp-theme-card-head {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 12px;
   padding: 14px 16px;
   cursor: pointer;
@@ -2052,7 +2059,7 @@ body.sn-embedded {
 }
 .cp-theme-lesson {
   display: grid;
-  grid-template-columns: 64px 1fr auto;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
   gap: 10px;
   align-items: center;
   padding: 6px 8px;
@@ -2066,9 +2073,10 @@ body.sn-embedded {
   font-size: 0.9375rem;
   color: var(--cp-fg);
   line-height: 1.5;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* =============================================================
@@ -2227,7 +2235,7 @@ body.sn-embedded {
 }
 .cp-calendar-popover-lesson {
   display: grid;
-  grid-template-columns: 64px 1fr auto;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
   gap: 10px;
   align-items: center;
   padding: 6px 8px;
@@ -2241,9 +2249,10 @@ body.sn-embedded {
   font-size: 0.9375rem;
   line-height: 1.5;
   color: var(--cp-fg);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .cp-calendar-undated {
@@ -2319,6 +2328,7 @@ body.sn-embedded {
   text-align: left;
   min-width: 0;
   flex: 1;
+  overflow: hidden;
 }
 .cp-otd-lesson:hover { background: rgba(193, 154, 62, 0.12); }
 .cp-otd-number {
@@ -2336,6 +2346,7 @@ body.sn-embedded {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-style: italic;
+  min-width: 0;
 }
 .cp-otd-more {
   font-size: 0.75rem;
@@ -2750,7 +2761,7 @@ body.sn-embedded {
   }
   .cp-people-main { padding: 16px 14px 80px; }
   .cp-source-header {
-    grid-template-columns: 56px 1fr;
+    grid-template-columns: 56px minmax(0, 1fr);
     grid-template-areas:
       'avatar title'
       'edit   edit';
@@ -2774,7 +2785,7 @@ body.sn-embedded {
   /* References view */
   .cp-references-view { padding: 12px 8px 80px; }
   .cp-reference-head {
-    grid-template-columns: 16px 36px 1fr auto;
+    grid-template-columns: 16px 36px minmax(0, 1fr) auto;
     gap: 8px;
   }
   .cp-reference-cover { width: 36px; height: 48px; }

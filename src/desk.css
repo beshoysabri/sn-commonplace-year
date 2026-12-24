@@ -645,7 +645,14 @@
   .cp-window-head { padding-block: 4px; }
 }
 /* The narrowest phones: both arrows still fit beside the words. */
-@media (max-width: 389px) {
+@media (max-width: 345px) {
+  .cp-desk-head > .cp-link { font-size: 0.75rem; }
+  .cp-desk-head { gap: 6px; }
+  .cp-desk-head .cp-icon-btn:disabled { display: none; }
+  .cp-selbar { padding-inline: 10px 4px; font-size: 0.8125rem; }
+  .cp-selbar > button { padding: 0 6px; }
+}
+@media (min-width: 346px) and (max-width: 389px) {
   .cp-desk-head { gap: 9px; padding-inline: 14px 8px; }
   .cp-desk-switch { gap: 14px; }
   .cp-desk-switch button { font-size: 1.0625rem; }
