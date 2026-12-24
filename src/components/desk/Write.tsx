@@ -204,6 +204,27 @@ export function Write({ store, data, draft, locked, startAt, onDone, onClose }: 
   };
 
   const blank = !text.trim();
+  // Wherever he pressed last, on a card or beside it: as long as something stands on the page
+  // Ctrl+Z speaks of the page, never of the lessons that went into the book before.
+  const onKeyBeside = useSteady((e: KeyboardEvent) => {
+    const el = e.target as HTMLElement | null;
+    const isField = !!el?.closest?.('textarea, select, [contenteditable], input:not([type=checkbox])');
+    if (blank || isField || !(e.ctrlKey || e.metaKey) || e.altKey || document.querySelector('[aria-modal="true"]')) return;
+    // With the Arabic layout on, the key Z writes another letter.
+    const key = (e.key <= '~' ? e.key : e.code.replace('Key', '')).toLowerCase();
+    if (key !== 'z' && key !== 'y') return;
+    e.preventDefault();
+    e.stopPropagation();
+    const { undo, redo } = stepsOnPage(store, store.getSnapshot());
+    if (key === 'y' || e.shiftKey) {
+      if (redo) store.redo();
+    } else if (undo) store.undo();
+  });
+  useEffect(() => {
+    window.addEventListener('keydown', onKeyBeside, true);
+    return () => window.removeEventListener('keydown', onKeyBeside, true);
+  }, [onKeyBeside]);
+
   const undoable = stepsOnPage(store, store.getSnapshot()).undo;
   const takeBack = !blank || isPageStep(undoable) ? undoable : null;
 

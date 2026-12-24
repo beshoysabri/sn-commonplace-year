@@ -140,6 +140,35 @@ describe('steps on the page', () => {
     expect(saved()!.draft!.text).toBe('New words');
   });
 
+  it('Ctrl+Z beside the field, on a card or nowhere, never takes the last list out of the book', async () => {
+    const { user, desk, saved } = await writing('Festina lente.\n\nKnow thyself.');
+    await user.click(await screen.findByRole('button', { name: 'Add 2 lessons' }));
+    await desk('Write');
+    await user.click(field());
+    await user.paste('One thing.\n\nAnother thing.');
+    await user.click(within(card('Another thing.')).getByRole('button', { name: 'Leave out' }));
+    await user.keyboard('{Control>}z{/Control}');
+    act(() => (document.activeElement as HTMLElement).blur());
+    await user.keyboard('{Control>}z{/Control}{Control>}y{/Control}');
+    // With the Arabic layout on, the same key writes another letter.
+    fireEvent.keyDown(document.body, { key: 'ئ', code: 'KeyZ', ctrlKey: true });
+    expect(saved()!.lessons).toHaveLength(5);
+    expect(field().value).toBe('One thing.\n\nAnother thing.');
+    // What was done to the page is taken back from there as well.
+    await user.click(screen.getByRole('button', { name: 'Tidy the page' }));
+    expect(field().value).toBe('26#6\nOne thing.\n\n#\nAnother thing.');
+    await user.keyboard('{Control>}z{/Control}');
+    expect(field().value).toBe('One thing.\n\nAnother thing.');
+    await user.keyboard('{Control>}{Shift>}z{/Shift}{/Control}');
+    expect(field().value).toBe('26#6\nOne thing.\n\n#\nAnother thing.');
+  });
+
+  it('a tidy page says that it is one', async () => {
+    const { user } = await writing('26#4\nFestina lente.');
+    await user.click(screen.getByRole('button', { name: 'Tidy the page' }));
+    expect(within(message()).getByText('The page is tidy already.')).toBeInTheDocument();
+  });
+
   it('going on writing sends the message of the last step away', async () => {
     const { user } = await writing('1. Festina lente.\n2. Know thyself.');
     await user.click(screen.getByRole('button', { name: 'Tidy the page' }));
