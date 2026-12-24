@@ -80,7 +80,7 @@ export function LessonWindow({ store, data, locked, id, seed, among, onGo, onClo
   const existing = data.lessons.find((l) => l.id === own);
   const [made, setMade] = useState<Made>([]);
   const making = useRef<Made>([]);
-  const { form, set, flush, drop, change } = useLive<Lesson>({
+  const { form, set, flush, drop, change, note } = useLive<Lesson>({
     store,
     data,
     locked,
@@ -104,6 +104,7 @@ export function LessonWindow({ store, data, locked, id, seed, among, onGo, onClo
     store.change('A list on the page', (y) => y, {
       draft: { ...page, text: [page?.text.trimEnd(), list.text].filter(Boolean).join('\n\n') },
       ...(toast ? { toast } : {}),
+      note,
     });
   };
   const settle = () => {
@@ -131,7 +132,7 @@ export function LessonWindow({ store, data, locked, id, seed, among, onGo, onClo
     });
   const around = among.filter((x) => data.lessons.some((l) => l.id === x));
   const place = around.indexOf(own);
-  const before = place > 0 ? around[place - 1] : null;
+  const previous = place > 0 ? around[place - 1] : null;
   const after = place >= 0 && place < around.length - 1 ? around[place + 1] : null;
   const another = () =>
     leave(() => {
@@ -143,6 +144,7 @@ export function LessonWindow({ store, data, locked, id, seed, among, onGo, onClo
     });
 
   const remember = useEvent((more: Made) => {
+    if (more.length === 0) return;
     making.current = [...making.current, ...more];
     setMade(making.current);
   });
@@ -221,15 +223,28 @@ export function LessonWindow({ store, data, locked, id, seed, among, onGo, onClo
     );
     return true;
   };
+  /** The lesson as it was before he began to type: a quote that was cut finds its names there when it is back. */
+  const [before, setBefore] = useState({ lesson: form, now: saidIn(form) });
+  if (before.now !== saidIn(form)) setBefore({ lesson: form, now: saidIn(form) });
+  const write = (body: string, now?: boolean) => {
+    const next = withBody(form, body, before.lesson);
+    // Whoever was only named here leaves the year with his quote, and has to be known when it comes back.
+    remember(data.sources.filter((s) => form.sourceIds.includes(s.id) && !making.current.some((m) => m.entity.id === s.id)).map((entity) => ({ kind: 'sources', entity })));
+    setBefore({ ...before, now: saidIn(next) });
+    set(next, now);
+  };
+  /** Its own text, cut and pasted back, is not looked at again. */
+  const isNews = (text: string) => text.trim() !== before.lesson.body.trim();
   const onPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const { selectionStart, selectionEnd, value } = e.currentTarget;
     const instead = !value.trim() || (selectionStart === 0 && selectionEnd === value.length);
-    if (instead && take(e.clipboardData.getData('text/plain'))) e.preventDefault();
+    const text = e.clipboardData.getData('text/plain');
+    if (instead && isNews(text) && take(text)) e.preventDefault();
   };
   const onText = (value: string) => {
     // A phone's keyboard pastes without saying so: several lines, all at once.
-    if (!form.body.trim() && value.trim().includes('\n') && take(value)) return;
-    set(withBody(form, value));
+    if (!form.body.trim() && value.trim().includes('\n') && isNews(value) && take(value)) return;
+    write(value);
   };
 
   const setNumber = (text: string): boolean => {
@@ -284,7 +299,7 @@ export function LessonWindow({ store, data, locked, id, seed, among, onGo, onClo
           <span className="cp-spacer" />
           {existing && around.length > 1 && (
             <>
-              <button type="button" className="cp-icon-btn" disabled={!before} onClick={() => go(before!)} aria-label="Previous lesson" title="Previous lesson">
+              <button type="button" className="cp-icon-btn" disabled={!previous} onClick={() => go(previous!)} aria-label="Previous lesson" title="Previous lesson">
                 <ChevronLeftIcon size={16} />
               </button>
               <button type="button" className="cp-icon-btn" disabled={!after} onClick={() => go(after!)} aria-label="Next lesson" title="Next lesson">
@@ -327,7 +342,7 @@ export function LessonWindow({ store, data, locked, id, seed, among, onGo, onClo
                   className="cp-btn cp-btn-ghost"
                   onClick={() => {
                     setMany(null);
-                    set(withBody(form, many.text), true);
+                    write(many.text, true);
                     area.current?.focus();
                   }}
                 >
@@ -415,8 +430,8 @@ export function LessonWindow({ store, data, locked, id, seed, among, onGo, onClo
                     className="cp-link cp-window-delete"
                     onClick={() => {
                       drop();
-                      store.change(`Delete ${existing.number}`, (y) => tidyNames(y, removeLessons(y, [own])), { toast: `${existing.number} deleted.` });
-                      if (after ?? before) onGo((after ?? before)!);
+                      change(`Delete ${existing.number}`, (y) => tidyNames(y, removeLessons(y, [own])), `${existing.number} deleted.`);
+                      if (after ?? previous) onGo((after ?? previous)!);
                       else onClose();
                     }}
                   >
@@ -435,6 +450,9 @@ export function LessonWindow({ store, data, locked, id, seed, among, onGo, onClo
     </div>
   );
 }
+
+/** Its text, and who said what of it. */
+const saidIn = (l: Lesson): string => JSON.stringify([l.body, l.sourceIds, l.bodyAttributions ?? null]);
 
 /** Typing keeps its spaces; an empty field is a missing one. */
 function withText(l: Lesson, field: 'title' | 'reflection' | 'date' | 'originalText' | 'originalLanguage', value: string): Lesson {
