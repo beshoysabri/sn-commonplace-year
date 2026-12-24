@@ -29,9 +29,9 @@ interface LessonWindowProps {
   seed?: Partial<Lesson>;
   /** The lessons around it, for Previous and Next. */
   among: UUID[];
-  /** Come to with Previous or Next. */
-  paged?: boolean;
-  onGo: (id: UUID | null, seed?: Partial<Lesson>, paged?: boolean) => void;
+  /** Come to with Previous or Next: the name of that button when it was pressed by a key, for it keeps the focus. */
+  paged?: string;
+  onGo: (id: UUID | null, seed?: Partial<Lesson>, paged?: string) => void;
   onClose: () => void;
   /** To the page where several lessons are looked at before they go in. */
   onDesk: () => void;
@@ -119,20 +119,22 @@ export function LessonWindow({ store, data, locked, id, seed, among, paged, onGo
       settle();
       onClose();
     },
-    paged,
+    paged: paged !== undefined,
     // A tap on a lesson is mostly for reading it: only a new one brings the keyboard up.
-    first: () => (!id || !touch ? area.current : null),
+    first: () => (paged ? box.current?.querySelector<HTMLElement>(`[aria-label="${paged}"]:enabled`) : !id || !touch ? area.current : null),
   });
   const done = () =>
     leave(() => {
       settle();
       onClose();
     });
-  const go = (to: UUID) =>
+  const go = (to: UUID, e: React.MouseEvent<HTMLButtonElement>) => {
+    const byKey = e.detail === 0 ? (e.currentTarget.getAttribute('aria-label') ?? '') : '';
     leave(() => {
       settle();
-      onGo(to, undefined, true);
+      onGo(to, undefined, byKey);
     });
+  };
   const around = among.filter((x) => data.lessons.some((l) => l.id === x));
   const place = around.indexOf(own);
   const previous = place > 0 ? around[place - 1] : null;
@@ -303,10 +305,10 @@ export function LessonWindow({ store, data, locked, id, seed, among, paged, onGo
           <span className="cp-spacer" />
           {place >= 0 && around.length > 1 && (
             <>
-              <button type="button" className="cp-icon-btn" disabled={!previous} onClick={() => go(previous!)} aria-label="Previous lesson" title="Previous lesson">
+              <button type="button" className="cp-icon-btn" disabled={!previous} onClick={(e) => go(previous!, e)} aria-label="Previous lesson" title="Previous lesson">
                 <ChevronLeftIcon size={16} />
               </button>
-              <button type="button" className="cp-icon-btn" disabled={!after} onClick={() => go(after!)} aria-label="Next lesson" title="Next lesson">
+              <button type="button" className="cp-icon-btn" disabled={!after} onClick={(e) => go(after!, e)} aria-label="Next lesson" title="Next lesson">
                 <ChevronRightIcon size={16} />
               </button>
             </>

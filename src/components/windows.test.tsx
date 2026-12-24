@@ -333,6 +333,36 @@ describe('every window', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('Next and Previous keep the focus when a key presses them, so that Enter goes on and writes nothing', async () => {
+    const { user, sn } = openApp(yearOf(YEAR));
+    act(() => screen.getByRole('article', { name: 'Lesson 26#1' }).focus());
+    await user.keyboard('{Enter}');
+    act(() => screen.getByRole('button', { name: 'Next lesson' }).focus());
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('button', { name: 'Next lesson' })).toHaveFocus();
+    await user.keyboard('{Enter}{Enter}{Enter}');
+    // The last one: there is no Next any more.
+    expect(screen.getByRole('dialog', { name: 'Lesson 26#3' })).toHaveFocus();
+    act(() => screen.getByRole('button', { name: 'Previous lesson' }).focus());
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('dialog', { name: 'Lesson 26#2' })).toContainElement(screen.getByRole('button', { name: 'Previous lesson' }));
+    expect(screen.getByRole('button', { name: 'Previous lesson' })).toHaveFocus();
+    act(() => void vi.advanceTimersByTime(400));
+    expect(sn.saves()).toHaveLength(0);
+  });
+
+  it('a key that is held a little long writes nothing into the window it has opened', async () => {
+    const { user } = openApp(yearOf(YEAR));
+    await user.keyboard('{n>}');
+    const field = screen.getByRole('textbox', { name: /^Text/ });
+    expect(field).toHaveFocus();
+    // False: what the key would have done was prevented.
+    expect(fireEvent.keyDown(field, { key: 'n', code: 'KeyN', repeat: true })).toBe(false);
+    await user.keyboard('{/n}');
+    expect(fireEvent.keyDown(field, { key: 'n', code: 'KeyN' })).toBe(true);
+    expect(fireEvent.keyDown(field, { key: 'n', code: 'KeyN', repeat: true })).toBe(true);
+  });
+
   it('is gone when the note became plain text, and does not come up again with the year', async () => {
     const { user, sn } = openApp(yearOf(YEAR));
     await user.click(screen.getByRole('article', { name: 'Lesson 26#3' }));

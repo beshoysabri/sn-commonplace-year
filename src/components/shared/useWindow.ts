@@ -89,8 +89,18 @@ export function useWindow(box: RefObject<HTMLElement | null>, { onClose, paged =
         (e.shiftKey ? list[list.length - 1] : list[0]).focus();
       }
     };
+    // The key that opened it may still be down: its repeats would write into the field that has the focus now.
+    let held = true;
+    const holding = (e: KeyboardEvent) => {
+      held = held && e.type === 'keydown' && e.repeat;
+      if (!held) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    for (const type of ['keydown', 'keyup'] as const) window.addEventListener(type, holding, true);
     window.addEventListener('keydown', keys);
     return () => {
+      for (const type of ['keydown', 'keyup'] as const) window.removeEventListener(type, holding, true);
       window.removeEventListener('keydown', keys);
       windows.splice(windows.indexOf(el), 1);
       giveBack(opener);

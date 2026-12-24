@@ -56,7 +56,7 @@ function browserStorage(): Standalone {
 }
 
 type Dialog =
-  | { kind: 'lesson'; id: UUID | null; seed?: Partial<Lesson>; among: UUID[]; turn: number; paged?: boolean }
+  | { kind: 'lesson'; id: UUID | null; seed?: Partial<Lesson>; among: UUID[]; turn: number; paged?: string }
   /** A person, a theme or a book; no id: a new one, and what it starts with. */
   | { kind: 'entity'; list: LinkKind; id: UUID | null; start?: Entity }
   | { kind: 'year' }
@@ -122,7 +122,7 @@ function App({ store: given }: { store?: YearStore }) {
   }, [store]);
 
   const openLesson = useCallback(
-    (id: UUID | null, among: UUID[], seed?: Partial<Lesson>, paged = false) =>
+    (id: UUID | null, among: UUID[], seed?: Partial<Lesson>, paged?: string) =>
       setDialog((d) => ({ kind: 'lesson', id, among, ...(seed ? { seed } : {}), turn: d?.kind === 'lesson' ? d.turn + 1 : 0, paged })),
     [],
   );
