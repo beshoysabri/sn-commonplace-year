@@ -180,9 +180,13 @@ function takeLabel(out: ReadLesson, { key, value, detail }: Label, line: string,
     case 'from':
       if (!empty('from')) out.from = [...(out.from ?? []), ...readWorks(value, strict)];
       return {};
-    case 'themes':
-      if (!empty('themes')) out.themes = unique([...(out.themes ?? []), ...(strict ? splitItems(plain, ',') : splitThemes(plain))]);
+    case 'themes': {
+      // "tags: books, soul	112k likes": behind a tab stands something of the page it was copied from.
+      const [said, ...rest] = strict ? [plain] : plain.split(/\t+/);
+      if (!empty('themes')) out.themes = unique([...(out.themes ?? []), ...(strict ? splitItems(said, ',') : splitThemes(said))]);
+      if (rest.length > 0) drop(out, rest.join(' '));
       return {};
+    }
     case 'date': {
       if (empty('date')) return {};
       const date = readDate(plain, options.year, true);

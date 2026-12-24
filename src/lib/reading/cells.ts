@@ -476,7 +476,7 @@ function lessonFromCells(cells: string[], table: TableOf, options: ReadOptions):
   take('important', (t) => (out.important = isYes(t)));
   take('who', (t) => takeWho(out, t, columns, options));
   if (!columns.includes('who')) takeInline(out, options);
-  take('from', (t) => (out.from = t.split(/\s+\/\s+/).flatMap((x) => splitItems(x, ';؛')).map((title) => ({ title }))));
+  take('from', (t) => (out.from = booksOf(t, splitSynthesis(out.body).length, options).map((title) => ({ title }))));
   take('themes', (t) => (out.themes = [...new Set(splitThemes(t))]));
   take('date', (t) => {
     const date = readDate(t, options.year, true, table.monthFirst);
@@ -491,6 +491,14 @@ function lessonFromCells(cells: string[], table: TableOf, options: ReadOptions):
   if (language && out.original) out.language = language;
   dropRest(out, cells, table);
   return out;
+}
+
+/** "Walden / Faust" beside two quotes are their two books; "Work / Life" is one. */
+function booksOf(text: string, quotes: number, { isWork }: ReadOptions): string[] {
+  const whole = splitItems(text, ';؛');
+  const parts = text.split(/\s+\/\s+/);
+  const each = parts.length > 1 && !whole.every((t) => isWork?.(t)) && (parts.length === quotes || parts.every((t) => isWork?.(t)));
+  return each ? parts.flatMap((x) => splitItems(x, ';؛')) : whole;
 }
 
 function takeWho(out: ReadLesson, text: string, columns: Array<Column | null>, options: ReadOptions) {
