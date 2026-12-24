@@ -126,8 +126,8 @@ export const Understood = memo(function Understood({ data, plan, choices, checks
           {plan.gone.length === 1 ? `${plan.gone[0].number} is no longer on the page.` : `${plan.gone.length} lessons are no longer on the page.`}{' '}
           {goes > 0 ? '' : plan.gone.length === 1 ? 'It stays in the book. ' : 'They stay in the book. '}
           {goes === 0 && (
-            <button type="button" className="cp-link" onClick={() => setShowGone((v) => !v)}>
-              {showGone ? 'Hide' : 'Delete some'}
+            <button type="button" className="cp-link" onClick={() => (plan.gone.length === 1 ? onChoose(() => ({ remove: [plan.gone[0].id] })) : setShowGone((v) => !v))}>
+              {plan.gone.length === 1 ? 'Delete it' : showGone ? 'Hide' : 'Delete some'}
             </button>
           )}
           {(showGone || goes > 0) &&

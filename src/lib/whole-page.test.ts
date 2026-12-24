@@ -166,15 +166,28 @@ describe('the book changes while the page is unfinished', () => {
     expect(followBook(next, later, YEAR)!.text).toBe(page.text);
   });
 
+  it('what he has changed is changed on top of what the book has made of it', () => {
+    const later = edit(edit(YEAR, '26#1', { body: 'Who does not thank for little will not thank for anything.' }), '26#1', { title: 'Thanks' });
+    const next = followBook(page, YEAR, later)!;
+    expect(next.text.startsWith('26#1 ★ Thanks\nWho does not thank for less will not thank for anything.\n— Estonian Proverb\n')).toBe(true);
+    expect(planOf(next, later).items[0].changes).toMatchObject([{ field: 'body', on: true, after: 'Who does not thank for less will not thank for anything.' }]);
+    expect(followBook(next, later, YEAR)!.text).toBe(page.text);
+  });
+
   it('the same words changed here and there wait for him', () => {
-    const later = edit(YEAR, '26#1', { body: 'Who does not thank for little will not thank for anything.' });
+    const later = edit(YEAR, '26#1', { body: 'Who does not thank for nothing will not thank for much.' });
     const next = followBook(page, YEAR, later)!;
     expect(next.text).toBe(page.text);
     const [first] = planOf(next, later).items;
     expect(first.changes).toMatchObject([{ field: 'body', on: false, why: 'The book has changed since' }]);
-    // Something else about it does not wait, and does not come from the page either.
-    const other = edit(YEAR, '26#1', { title: 'Thanks' });
-    expect(planOf(followBook(page, YEAR, other)!, other).items[0].changes).toMatchObject([{ field: 'body', on: true }]);
+  });
+
+  it('a name here and another one there are not two lines with a name', () => {
+    const named = write(YEAR, (t) => `${t}\n— Seneca`);
+    const later = applyPlan(YEAR, makePlan('26#3\nAnswer the message you have been avoiding.\n— Epictetus', YEAR)).data;
+    const next = followBook(named, YEAR, later)!;
+    expect(next.text).toBe(named.text);
+    expect(planOf(next, later).items[2].changes).toMatchObject([{ field: 'who', before: 'Epictetus', after: 'Seneca', on: false }]);
   });
 
   it('new ones stand at their place, deleted ones are gone, and the number that waits is free', () => {
@@ -299,7 +312,7 @@ describe('after adding', () => {
 describe('a change that waits because the book was changed elsewhere', () => {
   it('waits on after the rest was added, and takes nothing away unasked', () => {
     const page = { ...write(YEAR, (t) => `${t.replace('26#3\nAnswer', '26#3\nAlways answer')}${NEW}`), since: '2026-01-02T00:00:00.000Z' };
-    const later = edit(YEAR, '26#3', { body: 'Answer the message you have been avoiding, today.' });
+    const later = edit(YEAR, '26#3', { body: 'Never answer the message you have been avoiding.' });
     const d = followBook(page, YEAR, later)!;
     const plan = planOf(d, later);
     expect(plan.items[2].changes).toMatchObject([{ on: false, why: 'The book has changed since' }]);

@@ -5,13 +5,12 @@
  * lesson, and nothing of it is kept. With the first letter he changes it
  * becomes an unfinished page. From then on it goes along with the book:
  * lessons he left alone always read as the book has them, new ones appear at
- * their place, deleted ones go. What he wrote stays as he wrote it, and what
- * the book had at that moment is remembered, so that a change made elsewhere
- * meanwhile is not taken back.
+ * their place, deleted ones go. What he has changed stays changed, on top of
+ * what the book has now; where both changed the same words it waits for him.
  */
 import { readAlike } from './compare';
 import { isAside, writeNumber } from './lesson-text';
-import { mergePage } from './merge-text';
+import { mergePage, mergeText } from './merge-text';
 import { nextNumber, numberKey, readNumber } from './numbering';
 import { choicesOf, loadedOn, stays, withText, writeItem } from './page';
 import { isTicked, lessonsOnPage, makePlan, NO_CHOICES, writtenNumber, type Choices, type Loaded, type Plan, type PlanItem } from './plan';
@@ -125,17 +124,18 @@ export function loadedOnWhole(draft: Draft, data: CommonplaceYear): Loaded[] {
 
 const asInBook = (data: CommonplaceYear, l: Lesson): Loaded => ({ id: l.id, text: yearPage(data).texts.get(l.id)!, number: l.number });
 
-const pageWith = (text: string, loaded: Loaded[], { since, choices }: Pick<Draft, 'since' | 'choices'>): Draft => ({
-  text,
-  ...listed(loaded),
-  ...(since ? { since } : {}),
-  whole: true,
-  ...(choices ? { choices } : {}),
-});
+/** Of one that is opened anew it is only known since when its changes are; a lesson that has changed after that waits for him. */
+function pageWith(text: string, loaded: Loaded[], { since, choices }: Pick<Draft, 'since' | 'choices'>, data: CommonplaceYear): Draft {
+  const { texts } = yearPage(data);
+  // All changes on it are changes of what the book has now.
+  const isNow = loaded.every((l) => !l.id || (!l.movedOn && l.text === texts.get(l.id)));
+  const from = isNow ? [since ?? '', ...data.lessons.map((l) => l.updatedAt)].sort().at(-1) : since;
+  return { text, ...listed(loaded), ...(from ? { since: from } : {}), whole: true, ...(choices ? { choices } : {}) };
+}
 
 /** The year as an unfinished page: what he writes comes on top of it. */
 export const startPage = (data: CommonplaceYear): Draft =>
-  pageWith(yearPage(data).text, data.lessons.map((l) => asInBook(data, l)), { since: new Date().toISOString() });
+  pageWith(yearPage(data).text, data.lessons.map((l) => asInBook(data, l)), { since: new Date().toISOString() }, data);
 
 /**
  * The unfinished page once this stands on it. None when it says what the book
@@ -248,30 +248,48 @@ export function followBook(draft: Draft | null, was: CommonplaceYear, now: Commo
   const parts = takeApart(body, was, loaded, choices);
   const here = new Map(now.lessons.map((l) => [l.id, l]));
   const next: Parts = { own: new Map(), between: new Map() };
+  const kept = loaded.flatMap((l): Loaded[] => {
+    if (!l.id) return [l];
+    const lesson = here.get(l.id);
+    const own = parts.own.get(l.id);
+    // He has changed it here, and it was deleted there.
+    if (!lesson) return own ? [{ ...l, id: '' }] : [];
+    if (!own) return [own === null || !l.movedOn ? asInBook(now, lesson) : l];
+    const [his, then] = [own, l.text].map((text) => withNumber(text, l.number ?? '', lesson.number, was, now));
+    const text = after.get(l.id)!;
+    const both = l.movedOn ? null : onTop(then, his, text);
+    next.own.set(l.id, both === null ? his : both === text ? null : both);
+    return [both === null ? { ...l, number: lesson.number, text: then } : asInBook(now, lesson)];
+  });
   let place = TOP;
   put(next.between, TOP, parts.between.get(TOP));
   for (const [id, own] of parts.own) {
-    const lesson = here.get(id);
-    if (lesson) {
-      next.own.set(id, own === null ? null : withNumber(own, was.lessons.find((l) => l.id === id)!.number, lesson.number, was, now));
+    if (here.has(id)) {
+      if (!next.own.has(id)) next.own.set(id, own);
       place = id;
     } else if (own !== null) put(next.between, place, own);
     put(next.between, place, parts.between.get(id));
   }
   put(next.between, END, parts.between.get(END));
-  const kept = loaded.flatMap((l): Loaded[] => {
-    if (!l.id) return [l];
-    const lesson = here.get(l.id);
-    // He has changed it here, and it was deleted there.
-    if (!lesson) return parts.own.get(l.id) ? [{ ...l, id: '' }] : [];
-    if (parts.own.get(l.id) === null) return [asInBook(now, lesson)];
-    return l.number === lesson.number ? [l] : [{ ...l, number: lesson.number, text: withNumber(l.text, l.number ?? '', lesson.number, was, now) }];
-  });
   const page = settle(next, now, now.lessons.filter((l) => !before.has(l.id)), kept, choices);
   const said = withoutCopies(page.text, now, page.loaded, choices);
   const waits = waitingIn(draft.text, was);
   const text = said + (waits ? end.replace(waits.number, () => nextOnPage(said, now)) : end);
-  return saysTheYear(text, now) ? null : pageWith(text, page.loaded, draft);
+  return saysTheYear(text, now) ? null : pageWith(text, page.loaded, draft, now);
+}
+
+/** What stands at the beginning of a line that a lesson has once: a label, or the dash in front of a name. */
+const markOf = (line: string) => /^(?:—|\p{L}[\p{L} ]*(?: \([^)]*\))?:)/u.exec(line)?.[0];
+
+/** His change of a lesson, on top of what the book has made of it since. Null when both have changed the same words. */
+function onTop(then: string, his: string, now: string): string | null {
+  if (then === now) return his;
+  const text = mergeText(then, his, now);
+  if (text === null) return null;
+  const count = (t: string, mark: string) => t.split('\n').filter((s) => markOf(s) === mark).length;
+  // A name here and another one there would be two lines with a name.
+  const marks = new Set(text.split('\n').flatMap((s) => markOf(s) ?? []));
+  return [...marks].some((m) => count(text, m) > Math.max(1, count(his, m), count(now, m))) ? null : text;
 }
 
 /** The number is the book's to give: it changes on the page as well, unless he has written another one there himself. */
@@ -352,7 +370,7 @@ export function completePage(draft: Draft, data: CommonplaceYear): Draft {
 }
 
 /** A page of some lessons, once all the others were brought onto it as well. */
-export const asWhole = (draft: Draft, loaded: Loaded[], data: CommonplaceYear): Draft => pageWith(draft.text, inOrder(loaded, data), draft);
+export const asWhole = (draft: Draft, loaded: Loaded[], data: CommonplaceYear): Draft => pageWith(draft.text, inOrder(loaded, data), draft, data);
 
 /** Brings lessons back that he has taken off the page. */
 export function bringBack(draft: Draft, data: CommonplaceYear, lessons: Lesson[]): { draft: Draft; put: number; line: number } {
@@ -368,7 +386,7 @@ export function bringBack(draft: Draft, data: CommonplaceYear, lessons: Lesson[]
     ...untouched(text.split('\n'), yearPage(data).texts).flatMap((s) => (wanted.has(s.id) ? s.lines[0] : [])),
     ...itemsOn(text, data, loaded, choices).flatMap((i) => (i.lesson && wanted.has(i.lesson.id) ? i.source.lines[0] : [])),
   ];
-  return { draft: missing.length > 0 ? pageWith(text + end, loaded, draft) : draft, put: missing.length, line: starts.length > 0 ? Math.min(...starts) : 0 };
+  return { draft: missing.length > 0 ? pageWith(text + end, loaded, draft, data) : draft, put: missing.length, line: starts.length > 0 ? Math.min(...starts) : 0 };
 }
 
 /** The page with a list from elsewhere below all that is on it. */
@@ -406,8 +424,7 @@ export function wholeAfterAdding(draft: Draft, plan: Plan, choices: Choices, was
     as[l.key] = 'skip';
     out.splice(at, 1);
   }
-  const since = own.size > 0 && draft.since ? draft.since : new Date().toISOString();
-  return pageWith(text, loaded, { since, ...(Object.keys(as).length > 0 ? { choices: { ...NO_CHOICES, as } } : {}) });
+  return pageWith(text, loaded, { since: draft.since, ...(Object.keys(as).length > 0 ? { choices: { ...NO_CHOICES, as } } : {}) }, now);
 }
 
 /**
@@ -427,7 +444,7 @@ export function mergeWhole(was: Draft | null, mine: Draft, theirs: Draft, both: 
     const { id } = lesson;
     const [w, m, t] = [o, a, b].map(({ own }) => own.get(id));
     // What only one of them has changed, or taken off, is as that one has it. A change counts more than what was taken off or taken back.
-    const one = m === t || m === w ? t : t === w ? m : m && t ? mergePage(w ?? texts.get(id)!, m, t) : m || t;
+    const one = m === t || m === w ? t : t === w ? m : m && t ? mergePage(w || texts.get(id)!, m, t) : m || t;
     if (one !== undefined) next.own.set(id, one);
     // With a change goes what the book had when it was made: what the book has got since is not taken away by it.
     const [then, other] = one === t && m !== t ? [byThem.get(id), undefined] : [byUs.get(id), one === m && m !== t ? undefined : byThem.get(id)];
@@ -442,7 +459,7 @@ export function mergeWhole(was: Draft | null, mine: Draft, theirs: Draft, both: 
   const text = withoutCopies(putTogether(next, data), data, loaded, choicesOf(both)) + end;
   if (saysTheYear(text, data)) return null;
   const since = [mine.since, theirs.since].filter((t) => t !== undefined).sort()[0];
-  return pageWith(text, loaded, { ...both, since });
+  return pageWith(text, loaded, { ...both, since }, data);
 }
 
 /** The words of a page. A number that waits is none. */
