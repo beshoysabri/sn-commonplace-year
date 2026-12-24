@@ -656,6 +656,8 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
       aria-rowcount={rows.length + 1}
       // The app's one-letter shortcuts keep quiet as long as a cell is marked.
       data-takes-keys={mark ? '' : undefined}
+      // What goes under the number and the words gets a line to go under.
+      onScroll={(e) => e.currentTarget.toggleAttribute('data-aside', e.currentTarget.scrollLeft > 0)}
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || mark || selected.size === 0) return;
         e.stopPropagation();

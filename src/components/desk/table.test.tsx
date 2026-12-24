@@ -596,6 +596,18 @@ describe('the keys', () => {
   });
 });
 
+describe('scrolled aside', () => {
+  it('shows where the columns go under the words', async () => {
+    await openTable();
+    const table = document.querySelector<HTMLElement>('.cp-table')!;
+    for (const [left, line] of [[120, true], [0, false]] as const) {
+      table.scrollLeft = left;
+      fireEvent.scroll(table);
+      expect(table.hasAttribute('data-aside'), `${left}`).toBe(line);
+    }
+  });
+});
+
 describe('the column of numbers', () => {
   it('has room for the longest of them', async () => {
     const width = () => document.querySelector<HTMLElement>('.cp-table')!.style.getPropertyValue('--cp-number');

@@ -226,6 +226,7 @@
 .cp-table { --cp-number: 4.875rem; }
 .cp-th.cp-td-number, .cp-td.cp-td-number { position: sticky; left: 0; z-index: 3; background: var(--cp-page); }
 .cp-th.cp-td-text, .cp-td.cp-td-text { position: sticky; left: var(--cp-number); z-index: 3; background: var(--cp-page); }
+.cp-table[data-aside] :is(.cp-th, .cp-td).cp-td-text::after { content: ''; position: absolute; top: 0; bottom: -1px; right: 0; width: 1px; background: var(--cp-border); }
 .cp-td.cp-td-number { padding-right: 0; }
 .cp-td-in {
   display: -webkit-box;
