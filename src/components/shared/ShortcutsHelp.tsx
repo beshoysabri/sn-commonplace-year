@@ -27,7 +27,7 @@ const DEFAULT_SHORTCUTS: ShortcutGroup[] = [
       { keys: ['s'], description: 'New person' },
       { keys: ['r'], description: 'New book' },
       { keys: ['t'], description: 'New theme' },
-      { keys: ['e'], description: 'Edit the year, its theme and letter' },
+      { keys: ['e'], description: 'Edit the year and its letter' },
     ],
   },
   {
@@ -40,7 +40,7 @@ const DEFAULT_SHORTCUTS: ShortcutGroup[] = [
       { keys: ['k'], description: 'Previous lesson' },
       { keys: ['f'], description: 'Star the lesson you are on' },
       { keys: ['Enter'], description: 'Open it' },
-      { keys: ['Esc'], description: 'Close a window, clear the search' },
+      { keys: ['Esc'], description: 'Close a window or the search' },
     ],
   },
   {
@@ -49,7 +49,7 @@ const DEFAULT_SHORTCUTS: ShortcutGroup[] = [
       { keys: ['Enter'], description: 'Open a cell; again to write it and go down' },
       { keys: ['Tab'], description: 'Next cell' },
       { keys: ['Shift', '↓'], description: 'Select more cells' },
-      { keys: ['Ctrl', 'C'], description: 'Copy cells, Ctrl V to paste them' },
+      { keys: ['Ctrl', 'C'], description: 'Copy cells, Ctrl V to paste' },
       { keys: ['Ctrl', 'D'], description: 'Fill down' },
       { keys: ['Ctrl', 'Enter'], description: 'Write into every selected cell' },
       { keys: ['Alt', 'Enter'], description: 'Line break in a cell' },

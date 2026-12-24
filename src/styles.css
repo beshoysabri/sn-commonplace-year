@@ -461,7 +461,8 @@ body.sn-embedded {
 .cp-color-swatch {
   height: 40px;
   border-radius: var(--cp-radius-xs);
-  border: 2px solid transparent;
+  /* An edge: Midnight would be lost on a dark page, Lemon on a white one. */
+  border: 2px solid color-mix(in srgb, var(--cp-fg) 16%, transparent);
   cursor: pointer;
   transition: transform var(--cp-transition);
   color: #fff;
@@ -695,7 +696,7 @@ body.sn-embedded {
 }
 .cp-shortcut-row {
   display: grid;
-  grid-template-columns: 80px 1fr;
+  grid-template-columns: 92px 1fr;
   gap: 8px;
   padding: 5px 0;
   align-items: baseline;
@@ -721,6 +722,7 @@ body.sn-embedded {
   color: var(--cp-fg);
   min-width: 18px;
   text-align: center;
+  white-space: nowrap;
 }
 @media (max-width: 560px) {
   .cp-shortcuts { grid-template-columns: 1fr; }
@@ -844,16 +846,11 @@ body.sn-embedded {
   border-radius: 999px;
   cursor: pointer;
   transition: all var(--cp-transition);
-  opacity: 0.6;
 }
 .cp-chapter-edit:hover {
-  opacity: 1;
   color: var(--cp-fg);
   border-color: var(--cp-accent);
   background: var(--cp-surface);
-}
-.cp-chapter-opener:hover .cp-chapter-edit {
-  opacity: 1;
 }
 @media (max-width: 560px) {
   .cp-chapter-edit {
@@ -1417,8 +1414,11 @@ input.cp-input, select.cp-input { height: 36px; }
   font-family: var(--font-sans);
   font-size: 0.8125rem;
   color: var(--cp-fg);
-  min-width: 120px;
-  flex: 1;
+  /* Behind the last name where there is room; what is typed makes its own. */
+  flex: 1 1 auto;
+  field-sizing: content;
+  min-width: 64px;
+  max-width: 100%;
 }
 /* On the screen, not in the window: its place is set beside the field, below or above. */
 .cp-mschips-menu {
@@ -1867,7 +1867,6 @@ input.cp-input, select.cp-input { height: 36px; }
 }
 .cp-source-copresence-count {
   font-variant-numeric: tabular-nums;
-  opacity: 0.7;
   margin-left: 2px;
 }
 
@@ -2932,8 +2931,7 @@ input.cp-input, select.cp-input { height: 36px; }
 
 /* No hover on a touch screen: show what hover would have revealed. */
 @media (hover: none) {
-  .cp-book-actions,
-  .cp-chapter-edit {
+  .cp-book-actions {
     opacity: 1;
   }
 }
