@@ -145,6 +145,12 @@ function matchLessons(fresh: Lesson[], old: Lesson[]): Map<UUID, UUID> {
   pass((a, b) => a.createdAt === b.createdAt && a.number === b.number);
   const alone = (list: Iterable<Lesson>, at: string) => [...list].filter((l) => l.createdAt === at && !pairs.has(l.id)).length === 1;
   pass((a, b) => a.createdAt === b.createdAt && alone(fresh, a.createdAt) && alone(left, a.createdAt));
+  // Not one time of birth in common: the note was made anew by something that doesn't keep them.
+  const times = new Set(old.map((l) => l.createdAt));
+  if (!fresh.some((l) => times.has(l.createdAt))) {
+    pass((a, b) => a.number === b.number && alike(a, b, 0.5));
+    pass((a, b) => alike(a, b, 0.8));
+  }
   return pairs;
 }
 

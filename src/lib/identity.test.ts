@@ -89,6 +89,14 @@ describe('adoptIdentity, when a text was changed or a number given again', () =>
     expect(adoptIdentity(y, other).lessons[1].id).toBe(y.lessons[1].id);
   });
 
+  it('without any times in common, the number and most of the words will do', () => {
+    const y = year();
+    const other = reload(y);
+    other.lessons.forEach((l) => (l.createdAt = '2025-05-05T00:00:00.000Z'));
+    other.lessons[1].body = 'The sea is made of many drops.';
+    expect(adoptIdentity(y, other).lessons.map((l) => l.id)).toEqual(y.lessons.map((l) => l.id));
+  });
+
   it('a new one with the number of one that was deleted is another, however alike they are', () => {
     const y = year();
     const other = reload(y);
