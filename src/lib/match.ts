@@ -358,8 +358,10 @@ export interface Pairing {
   lesson: Array<number | null>;
   /** For one that is none, the lesson it is much like. */
   like: Array<number | null>;
-  /** The numbers of the page are the book's (rule 4). */
+  /** The numbers of the page are the book's (rule 4)… */
   believed: boolean;
+  /** …and how many of them stand for another lesson there. */
+  astray: number;
 }
 
 export function pairUp(page: PageLesson[], book: BookLesson[]): Pairing {
@@ -435,10 +437,10 @@ export function pairUp(page: PageLesson[], book: BookLesson[]): Pairing {
       if (holder[i] !== null) return;
       const r = compareTexts(x.text, l.text);
       const own = owns(x, i);
-      const rank = r.close || (own && r.numbered) ? r.score + (own ? 1 : 0) : 0;
+      const rank = r.close || (own && r.numbered && r.score >= 0.4) ? r.score + (own ? 1 : 0) : 0;
       if (rank > most) [best, most] = [i, rank];
     });
     return best < 0 ? null : best;
   });
-  return { lesson, like, believed };
+  return { lesson, like, believed, astray };
 }

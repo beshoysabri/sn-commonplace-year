@@ -56,6 +56,11 @@ describe('another sentence is another lesson', () => {
     expect(p.items.map((i) => [i.kind, i.number])).toEqual([['new', '26#4'], ['new', '26#5'], ['new', '26#6']]);
     const { data } = applyPlan(book, p);
     expect(data.lessons.map((l) => l.body).slice(0, 3)).toEqual(book.lessons.map((l) => l.body));
+    // Said once for the list, not on every card.
+    expect(p).toMatchObject({ ownCount: true });
+    expect(p.items.flatMap((i) => i.notes)).toEqual([]);
+    expect(toCheck(p, NO_CHOICES)).toEqual([]);
+    expect(makePlan('26#2\nThe best way to learn is to teach.', book)).toMatchObject({ ownCount: false, items: [{ notes: ['26#2 is another lesson in the book'] }] });
   });
 
   it('one word of meaning exchanged: new, with the old one offered instead', () => {
@@ -400,6 +405,8 @@ describe('names in doubt', () => {
     expect(names('Midlemarch')).toEqual(['Middlemarch']);
     expect(names('Life')).toEqual([]);
     expect(names('Letters and Essays')).toEqual([]);
+    expect(names('Self')).toEqual([]);
+    expect(names('Walden, or Life in the Woods')).toEqual(['Walden']);
   });
 });
 

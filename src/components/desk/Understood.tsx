@@ -60,6 +60,7 @@ export function Understood({ data, plan, choices, checks, looking, line, onChoos
     place?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
   }, [looking]);
 
+  const goes = plan.gone.filter((l) => choices.remove.includes(l.id)).length;
   // An answer that settled everything about a lesson leaves no card to take it back on.
   const onCards = new Set(cards.flatMap((i) => i.asks));
   const settled = plan.names.filter((n) => n.answer && !onCards.has(n.key));
@@ -89,6 +90,7 @@ export function Understood({ data, plan, choices, checks, looking, line, onChoos
 
       {plan.yearFrom && <YearLine plan={plan} data={data} choices={choices} onChoose={onChoose} />}
       {plan.whole && <WholeLine whole={plan.whole} />}
+      {plan.ownCount && <p className="cp-read-year">The numbers of this list are other lessons in the book. New lessons get the next free numbers.</p>}
 
       {cards.map((item) => (
         <ItemCard
@@ -113,11 +115,14 @@ export function Understood({ data, plan, choices, checks, looking, line, onChoos
       )}
       {plan.gone.length > 0 && (
         <div className="cp-read-quiet">
-          {plan.gone.length === 1 ? `${plan.gone[0].number} is no longer on the page. It stays in the book.` : `${plan.gone.length} lessons are no longer on the page. They stay in the book.`}{' '}
-          <button type="button" className="cp-link" onClick={() => setShowGone((v) => !v)}>
-            {showGone ? 'Hide' : 'Delete some'}
-          </button>
-          {showGone &&
+          {plan.gone.length === 1 ? `${plan.gone[0].number} is no longer on the page.` : `${plan.gone.length} lessons are no longer on the page.`}{' '}
+          {goes > 0 ? '' : plan.gone.length === 1 ? 'It stays in the book. ' : 'They stay in the book. '}
+          {goes === 0 && (
+            <button type="button" className="cp-link" onClick={() => setShowGone((v) => !v)}>
+              {showGone ? 'Hide' : 'Delete some'}
+            </button>
+          )}
+          {(showGone || goes > 0) &&
             plan.gone.map((l) => (
               <label key={l.id} className="cp-tick-line">
                 <input type="checkbox" checked={choices.remove.includes(l.id)} onChange={(e) => onChoose({ remove: e.target.checked ? [...choices.remove, l.id] : choices.remove.filter((x) => x !== l.id) })} />

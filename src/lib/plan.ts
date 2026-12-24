@@ -78,6 +78,8 @@ export interface Plan {
   /** Lessons that were brought onto the page and are no longer there. */
   gone: Lesson[];
   names: NewName[];
+  /** The list has numbers of its own: they stand for other lessons in the book. */
+  ownCount: boolean;
   reading: Reading;
 }
 
@@ -212,7 +214,7 @@ function yearOfNumbers(reading: Reading, noteYear: number): number | null {
     : null;
 }
 
-function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: Choices, options: ReadOptions): Pick<Plan, 'items' | 'gone' | 'names' | 'reading'> {
+function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: Choices, options: ReadOptions): Pick<Plan, 'items' | 'gone' | 'names' | 'ownCount' | 'reading'> {
   const { reading } = page;
   const answer = answers(data, choices);
   const brought = new Map(loaded.map((l) => [l.id, l]));
@@ -264,7 +266,9 @@ function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: 
 
   findTwins(items, data.year, judge);
   const reading2 = { ...reading, leftOut: placeAsides(page, items, reading.leftOut) };
-  giveNumbers(items, data, reading, choices, brought, pairs.believed);
+  // One or two numbers that are taken are said on their cards; a whole list of them is said once.
+  const ownCount = !pairs.believed && pairs.astray > 2;
+  giveNumbers(items, data, reading, choices, brought, pairs.believed, ownCount);
   for (const item of items) {
     if (item.changes.some((c) => c.why === MOVED_ON && !(choices.ticks[tickKey(item, c.field)] ?? false))) item.notes.push('Both the page and the book were changed');
   }
@@ -279,6 +283,7 @@ function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: 
       return lesson ? [lesson] : [];
     }),
     names,
+    ownCount,
     reading: reading2,
   };
 }
@@ -355,7 +360,7 @@ function findTwins(items: PlanItem[], year: number, judge: (r: ReadLesson, lesso
  * that are renumbered on the page move, as far as the way is free; what they
  * leave is free for the new ones, what they take is taken.
  */
-function giveNumbers(items: PlanItem[], data: CommonplaceYear, reading: Reading, choices: Choices, brought: Map<UUID, Loaded>, believed: boolean) {
+function giveNumbers(items: PlanItem[], data: CommonplaceYear, reading: Reading, choices: Choices, brought: Map<UUID, Loaded>, believed: boolean, ownCount: boolean) {
   const removed = new Set(choices.remove);
   const moves = new Map<UUID, { item: PlanItem; change: Change }>();
   for (const item of items) {
@@ -414,7 +419,9 @@ function giveNumbers(items: PlanItem[], data: CommonplaceYear, reading: Reading,
       first.add(key);
       numbers.take(number);
     } else if (number && key && !(item.like && numberKey(item.like.number) === key)) {
-      item.notes.push(first.has(key) && (count.get(key) ?? 0) > 1 ? `${number} is on the page twice` : `${number} is another lesson in the book`);
+      const twice = first.has(key) && (count.get(key) ?? 0) > 1;
+      if (twice) item.notes.push(`${number} is on the page twice`);
+      else if (!ownCount) item.notes.push(`${number} is another lesson in the book`);
     }
   }
   // A lone "#" follows the lesson above it, when that number is free.
@@ -519,14 +526,14 @@ function askNames(items: PlanItem[], data: CommonplaceYear, choices: Choices): N
   return out;
 }
 
-/** "The Meditations" and "Meditations", "Walden" and "Walden; or, Life in the Woods", one letter more or less. */
+/** "The Meditations" and "Meditations", "Walden" and "Walden, or Life in the Woods", one letter more or less. */
 function probablySameTitle(a: string, b: string): boolean {
   const bare = (s: string) => words(s).filter((w, i) => i > 0 || !/^(?:the|a|an|la|le|el|il|der|die|das)$/.test(w)).join(' ').replace(/^ال/, '');
   const [x, y] = [bare(a), bare(b)];
   if (!x || !y) return false;
   if (x === y) return true;
   const [short, long] = a.length <= b.length ? [a, b] : [b, a];
-  if (long.toLowerCase().startsWith(short.toLowerCase()) && /^\s*[:;,(–—-]/.test(long.slice(short.length))) return true;
+  if (long.toLowerCase().startsWith(short.toLowerCase()) && /^(?:\s*[:;,(]|\s+[–—-]\s)/.test(long.slice(short.length))) return true;
   const longest = Math.max(x.length, y.length);
   return longest >= 6 && editDistance(x, y, 2) <= (longest >= 12 ? 2 : 1);
 }
