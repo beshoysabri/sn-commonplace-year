@@ -151,6 +151,15 @@ describe('choices stay with their lesson', () => {
     expect(makePlan(d.text, y, [], choicesOf(d)).items.map((i) => [i.read.body.slice(0, 9), choicesOf(d).as[i.key] === 'skip'])).toEqual([['Water the', false], ['A new tho', false], ['This one ', true]]);
   });
 
+  it('and writing elsewhere on a long page doesn’t have to find out', () => {
+    const d = draftOf(`${list}\n\nOne more.\n\nAnd the last one of them.`, (p) => ({ as: { [p.items[1].key]: 'skip' } }));
+    const far = withText(d, d.text.replace('the last one', 'the very last one'), y);
+    expect(far.choices).toBe(d.choices);
+    const near = withText(far, far.text.replace('This one is private', 'This is private'), y);
+    expect(near.choices).not.toBe(d.choices);
+    expect(says(near)).toBe('Add 4 lessons');
+  });
+
   it('ticks and number too', () => {
     const text = '26#23\nAnswer the message you have been avoiding before you open a new one.\n— Seneca\nThemes: work';
     let d = draftOf(text, (p) => ({ ticks: { [tickKey(p.items[0], 'who')]: false } }));

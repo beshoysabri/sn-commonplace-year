@@ -79,7 +79,7 @@ const earlier = new Map<string, string[]>();
  * them: then the one that has its old name back is the one he decided about.
  */
 export function followChoices(choices: Choices, before: Known[], after: Known[]): Choices {
-  const used = new Set([...Object.keys(choices.as), ...Object.keys(choices.ticks).map(keyOfTick)]);
+  const used = decided(choices);
   let start = 0;
   while (start < before.length && start < after.length && before[start].key === after[start].key) start += 1;
   let end = 0;
@@ -126,14 +126,46 @@ function renamed(choices: Choices, names: Map<string, string>): Choices {
   };
 }
 
-/** Another list in the place of the old one: nothing is left of it at either end. */
-function isAnotherPage(before: string, after: string): boolean {
+/** How much of two texts is the same at the beginning, and at the end. */
+function sameEnds(before: string, after: string): [number, number] {
   const least = Math.min(before.length, after.length);
   let start = 0;
   while (start < least && before[start] === after[start]) start += 1;
   let end = 0;
   while (end < least - start && before[before.length - 1 - end] === after[after.length - 1 - end]) end += 1;
-  return start + end < least * 0.2;
+  return [start, end];
+}
+
+/** Another list in the place of the old one: nothing is left of it at either end. */
+function isAnotherPage(before: string, after: string): boolean {
+  const [start, end] = sameEnds(before, after);
+  return start + end < Math.min(before.length, after.length) * 0.2;
+}
+
+/** The page as it was read last, with these choices. */
+interface LastRead {
+  text: string;
+  lessons: OnPage[];
+  /** The lines he had just written on when a lesson he decided about was no longer to be found: it may be back with the next letter. */
+  lost: [number, number] | null;
+}
+const lastRead = new WeakMap<PageChoices, LastRead>();
+
+const decided = (choices: Choices) => new Set([...Object.keys(choices.as), ...Object.keys(choices.ticks).map(keyOfTick)]);
+
+/** The lines of a text that are not the same in another one. */
+function changedLines(text: string, other: string): [number, number] {
+  const [start, end] = sameEnds(text, other);
+  const line = (at: number) => text.slice(0, at).split('\n').length - 1;
+  return [line(start), line(text.length - end)];
+}
+
+/** Whether he writes away from every lesson about which something was decided: then it needs no reading to know that they are still themselves. */
+function isElsewhere({ text, lessons, lost }: LastRead, now: string, choices: Choices): boolean {
+  const [from, to] = changedLines(text, now);
+  const used = decided(choices);
+  const isFar = ([first, last]: [number, number]) => last < from - 2 || first > to + 2;
+  return lessons.every((l) => !used.has(l.key) || isFar(l.read.lines)) && (!lost || isFar(lost));
 }
 
 /** The page after he wrote on it, with what he decided so far. What he writes comes first, whatever becomes of the rest. */
@@ -155,7 +187,16 @@ function withChoices(draft: Draft | null, text: string, data: CommonplaceYear): 
     const { as, ticks, remove, names } = choices;
     next.choices = { as, ticks, remove, names };
   } else if (Object.keys(choices.as).length + Object.keys(choices.ticks).length > 0) {
-    next.choices = followChoices(choices, lessonsOnPage(draft.text, data, choices), lessonsOnPage(text, data, choices));
+    const last = lastRead.get(draft.choices!) ?? { text: draft.text, lessons: lessonsOnPage(draft.text, data, choices), lost: null };
+    lastRead.set(draft.choices!, last);
+    if (isElsewhere(last, text, choices)) return next;
+    // One letter is followed at a time: what he wrote elsewhere since is no part of this one.
+    const before = last.text === draft.text ? last.lessons : lessonsOnPage(draft.text, data, choices);
+    const lessons = lessonsOnPage(text, data, choices);
+    next.choices = followChoices(choices, before, lessons);
+    const there = new Set(lessons.map((l) => l.key));
+    const isLost = [...decided(next.choices as Choices)].some((key) => !there.has(key));
+    lastRead.set(next.choices, { text, lessons, lost: isLost ? changedLines(text, draft.text) : null });
   }
   return next;
 }
