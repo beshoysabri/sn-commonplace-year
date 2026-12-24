@@ -115,6 +115,7 @@ export function Write({ store, data, draft, locked, startAt, onDone, onClose }: 
     const done = tidyPage(text, data, loaded, choices);
     if (!done) store.toast('The page stays as it is. Written anew, it would be read differently.');
     else if (done.text !== text) changePage(store, 'tidy', { ...draft, text: done.text, choices: done.choices }, 'Page tidied.');
+    else store.toast('The page is tidy already.');
   });
 
   const onPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {

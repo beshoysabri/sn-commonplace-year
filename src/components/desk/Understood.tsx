@@ -323,15 +323,16 @@ function Card({ data, item, names, choices, current, onChoose, onGoTo }: ItemCar
       {!left && names.map((n) => <NameQuestion key={n.key} name={n} onChoose={onChoose} />)}
       {item.notes.map((n) => (
         <p key={n} className="cp-item-note">
-          <InfoIcon size={12} /> {n}.
+          <InfoIcon size={12} /> {/[.!?…؟]$/.test(n) ? n : `${n}.`}
         </p>
       ))}
     </article>
   );
 }
 
+/** The beginning of a text on one line; the marks around one quote are left out, those of several belong to it. */
 const shorten = (s: string) => {
-  const line = s.replace(/\s+/g, ' ').replace(/^[“"]|[”"]$/g, '').trim();
+  const line = s.replace(/\s+/g, ' ').trim().replace(/^[“"]([^“”"]*)[”"]$/, '$1');
   return line.length > 90 ? `${line.slice(0, 88).trimEnd()}…` : line;
 };
 

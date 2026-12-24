@@ -1,9 +1,11 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openApp, yearOf } from '../../test/openApp';
 import { NARROW } from '../../lib/hooks';
 import { serializeMarkdown } from '../../lib/markdown';
+import { NO_CHOICES, planReading } from '../../lib/plan';
 import type { CommonplaceYear } from '../../types/commonplace';
+import { Understood } from './Understood';
 
 const YEAR = `26#1
 The obstacle on the road helps us on this road.
@@ -416,6 +418,17 @@ describe('the cards', () => {
     await user.click(screen.getByRole('button', { name: 'Add 2 lessons' }));
     expect(lessons(saved())!.slice(-2)).toEqual(['26#4 Answer the message you have been avoiding all week.', '26#5 A wholly different thought about bread.']);
     expect(saved()!.lessons[3].themeIds).toEqual([]);
+  });
+
+  it('a number with only a theme can’t be added as a lesson of its own', () => {
+    const y = yearOf(YEAR);
+    const read = { number: '26#3', body: '', themes: ['work'], emptied: [], guessed: [], checks: [], lines: [0, 1] as [number, number] };
+    const plan = planReading({ lessons: [read], leftOut: [], split: 'numbers' }, '26#3\nThemes: work', y);
+    const nothing = () => {};
+    render(<Understood data={y} plan={plan} choices={NO_CHOICES} checks={[]} looking={null} line={0} onChoose={nothing} onGoTo={nothing} onGoToItem={nothing} onTidy={nothing} onCheck={nothing} />);
+    expect(screen.getByRole('checkbox', { name: /Themes/ })).toBeChecked();
+    expect(screen.getByRole('button', { name: 'Leave out' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add as new' })).toBeNull();
   });
 
   it('say all that will be saved, also what the Book doesn’t print', async () => {
