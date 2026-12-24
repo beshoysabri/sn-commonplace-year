@@ -152,7 +152,7 @@ const filled = (r: Row) => r.cells.filter((c, i) => c.trim() && !(i === 0 && ONL
  * قدر أهل العزم تأتي العزائم ⇥ وتأتي على قدر الكرام المكارم". Beside a text, a
  * column of names is shorter, and it holds names.
  */
-export function isPoem(rows: Row[]): boolean {
+function isPoem(rows: Row[]): boolean {
   const halves = rows.map((r) => r.cells.map((c) => c.trim()).filter(Boolean));
   const isHalf = (s: string) => isArabic(s) && words(s).length > 2 && words(s).length < 10 && !SENTENCE_END.test(s);
   if (halves.length === 0 || !halves.every((h) => h.length === 2 && h.every(isHalf))) return false;
@@ -347,7 +347,7 @@ function columnNamed(name: string): Column | null {
   return COLUMN_NAMES.find(([, pattern]) => pattern.test(name.trim()))?.[0] ?? null;
 }
 
-export const LESSON_NUMBER = /^(?:(?:\d{4}|\d{2})\s*#|20\d\d\s*\.)\s*\d{1,4}(?:[a-z]|-\d+)?$/i;
+const LESSON_NUMBER = /^(?:(?:\d{4}|\d{2})\s*#|20\d\d\s*\.)\s*\d{1,4}(?:[a-z]|-\d+)?$/i;
 /** A cell with nothing but the number of a lesson, in the common ways or as this year writes its own. */
 export function isLessonNumber(cell: string, { ownNumber }: ReadOptions): boolean {
   const s = cell.trim();

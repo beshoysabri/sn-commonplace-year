@@ -176,7 +176,7 @@ function mixed(page: Page, raw: Line[], around: Around) {
       // A lesson of ours that has no number yet.
       const star = isStarred(start.line.s) ? { start: start.line, head: { s: '★', n: start.line.n } } : {};
       withRest(page, numbered ? 'numbers' : 'rules', { ...star, lines: [], own: true, keepBreaks: true, context }, piece.lines, here);
-    } else if ( (start?.kind === 'rule' && divided) || (!start && next?.kind === 'rule' && divided && !numbered)) {
+    } else if ((start?.kind === 'rule' && divided) || (!start && next?.kind === 'rule' && divided && !numbered)) {
       section(page, piece.lines, here, numbered, !start || next?.kind !== 'rule');
     } else soft(page, piece.lines, here);
   });
