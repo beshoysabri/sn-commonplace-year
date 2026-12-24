@@ -2,7 +2,7 @@ import jsPDF from 'jspdf';
 import type { CommonplaceYear, Lesson } from '../types/commonplace';
 import { dirOf, hasArabic } from './arabic';
 import { sourcesOfTheWhole, splitSynthesis } from './fragments';
-import { inScope, scopeSuffix, type Scope } from './scope';
+import { scopeSuffix, yearFor, type Scope } from './scope';
 
 export interface PdfExportOptions {
   scope: Scope | 'by-theme' | 'by-source';
@@ -59,9 +59,11 @@ export async function exportPdf(
   doc.save(`commonplace-${data.year}${scope === 'by-theme' || scope === 'by-source' ? '' : scopeSuffix(scope)}.pdf`);
 }
 
-export async function makePdf(data: CommonplaceYear, options: PdfExportOptions): Promise<jsPDF> {
+export async function makePdf(whole: CommonplaceYear, options: PdfExportOptions): Promise<jsPDF> {
+  const { scope } = options;
+  const data = yearFor(whole, scope === 'by-theme' || scope === 'by-source' ? 'all' : scope, options.includeSummary);
   await loadArabic(data);
-  const scoped = scopeLessons(data, options.scope);
+  const scoped = inOrder(data, scope);
   const doc = new jsPDF({
     unit: 'mm',
     format: options.paperSize === 'letter' ? 'letter' : 'a5',
@@ -83,7 +85,7 @@ export async function makePdf(data: CommonplaceYear, options: PdfExportOptions):
 
   // --- Front matter ---
   renderTitlePage(ctx, data, options, scoped.length);
-  if (options.includeSummary && data.summary) {
+  if (data.summary) {
     newPage(ctx);
     renderSummary(ctx, data);
   }
@@ -96,12 +98,12 @@ export async function makePdf(data: CommonplaceYear, options: PdfExportOptions):
 
   // --- Back matter ---
   if (options.includeIndexes) {
-    renderIndexes(ctx, data, scoped);
+    renderIndexes(ctx, data, scoped, scope !== 'important');
   }
   return doc;
 }
 
-function scopeLessons(
+function inOrder(
   data: CommonplaceYear,
   scope: PdfExportOptions['scope'],
 ): Lesson[] {
@@ -119,7 +121,7 @@ function scopeLessons(
         return aSource.localeCompare(bSource);
       });
     default:
-      return inScope(data.lessons, scope);
+      return data.lessons;
   }
 }
 
@@ -145,9 +147,13 @@ const DOTS = 400 / 25.4;
 const MM = 25.4 / 72;
 const LATIN = { times: '"Times New Roman", Times, serif', helvetica: 'Helvetica, Arial, sans-serif' } as const;
 
-interface Passage {
-  lines: string[];
+/** Each paragraph runs its own way, as on the screen. */
+interface Line {
+  text: string;
   rtl: boolean;
+}
+interface Passage {
+  lines: Line[];
   pen: CanvasRenderingContext2D | null;
 }
 
@@ -176,28 +182,28 @@ async function loadArabic(data: CommonplaceYear) {
 
 /** Text broken into lines of the current type, no wider than `width`. */
 function passage(ctx: RenderContext, text: string, width: number): Passage {
-  const rtl = dirOf(text) === 'rtl';
   const pen = WESTERN.test(text) ? null : penFor(ctx.type);
-  if (!pen) return { lines: ctx.doc.splitTextToSize(text, width) as string[], rtl, pen };
+  if (!pen) return { lines: (ctx.doc.splitTextToSize(text, width) as string[]).map((t) => ({ text: t, rtl: dirOf(t) === 'rtl' })), pen };
   const limit = width * DOTS;
-  const lines: string[] = [];
+  const lines: Line[] = [];
   for (const paragraph of text.split(/\r?\n/)) {
+    const rtl = dirOf(paragraph) === 'rtl';
     let line = '';
     // Between words; and anywhere in a word that is wider than the page, which is how Chinese breaks.
     for (const word of paragraph.split(/\s+/).flatMap((w) => (pen.measureText(w).width > limit ? [...` ${w}`] : [` ${w}`]))) {
       const longer = line ? line + word : word.trim();
       if (line && pen.measureText(longer).width > limit) {
-        lines.push(line);
+        lines.push({ text: line, rtl });
         line = word.trim();
       } else line = longer;
     }
-    lines.push(line);
+    lines.push({ text: line, rtl });
   }
-  return { lines, rtl, pen };
+  return { lines, pen };
 }
 
 /** One line with its baseline at `y`: starting, centred or ending at `x`. */
-function put(ctx: RenderContext, p: Passage, line: string, x: number, align: 'left' | 'center' | 'right' = 'left', y = ctx.y) {
+function put(ctx: RenderContext, p: Passage, { text: line, rtl }: Line, x: number, align: 'left' | 'center' | 'right' = 'left', y = ctx.y) {
   if (!p.pen) {
     ctx.doc.text(line, x, y, { align });
     return;
@@ -213,7 +219,7 @@ function put(ctx: RenderContext, p: Passage, line: string, x: number, align: 'le
   const pen = p.pen;
   pen.font = fontOf(ctx.type);
   pen.fillStyle = `rgb(${grey}, ${grey}, ${grey})`;
-  pen.direction = p.rtl ? 'rtl' : 'ltr';
+  pen.direction = rtl ? 'rtl' : 'ltr';
   pen.textAlign = 'left';
   pen.fillText(line, pad, em * 1.2);
   const w = canvas.width / DOTS;
@@ -227,7 +233,7 @@ function write(ctx: RenderContext, text: string, step: number, room = step) {
   const p = passage(ctx, text, ctx.bodyWidth);
   for (const line of p.lines) {
     ensureRoom(ctx, room);
-    if (p.rtl) put(ctx, p, line, ctx.pageWidth - MARGIN.right, 'right');
+    if (line.rtl) put(ctx, p, line, ctx.pageWidth - MARGIN.right, 'right');
     else put(ctx, p, line, MARGIN.left);
     ctx.y += step;
   }
@@ -407,7 +413,7 @@ function renderReflection(ctx: RenderContext, text: string) {
     }
     ctx.y += head + (first ? 1 : 0);
     for (const line of p.lines.slice(at, at + n)) {
-      if (p.rtl) put(ctx, p, line, right - 4, 'right');
+      if (line.rtl) put(ctx, p, line, right - 4, 'right');
       else put(ctx, p, line, left + 4);
       ctx.y += step;
     }
@@ -422,6 +428,7 @@ function renderIndexes(
   ctx: RenderContext,
   data: CommonplaceYear,
   scoped: Lesson[],
+  all: boolean,
 ) {
   const byName = <T extends { name: string }>(list: readonly T[]) => [...list].sort((a, b) => a.name.localeCompare(b.name));
   const cited = (has: (l: Lesson) => boolean) => scoped.filter(has).map((l) => l.number);
@@ -436,7 +443,7 @@ function renderIndexes(
       const p = passage(ctx, `${e.label} — ${e.numbers.join(', ')}`, ctx.bodyWidth);
       for (const line of p.lines) {
         ensureRoom(ctx, LINE.body + 1);
-        put(ctx, { ...p, rtl: false }, line, MARGIN.left);
+        put(ctx, p, { ...line, rtl: false }, MARGIN.left);
         ctx.y += LINE.body + 0.5;
       }
     }
@@ -454,8 +461,9 @@ function renderIndexes(
     byName(data.themes).map((t) => ({ label: apart(t.name), numbers: cited((l) => l.themeIds.includes(t.id)) })),
   );
 
+  // Of the starred lessons, only the books they name; of the whole year, all.
   const works = data.references
-    .filter((r) => scoped.some((l) => l.referenceIds.includes(r.id)) || scoped.length === data.lessons.length)
+    .filter((r) => all || scoped.some((l) => l.referenceIds.includes(r.id)))
     .sort((a, b) => (a.author ?? '').localeCompare(b.author ?? ''));
   if (works.length === 0) return;
   newPage(ctx);

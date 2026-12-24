@@ -43,16 +43,21 @@ export function ExportDialog({ data, canSave = true, onClose }: ExportDialogProp
   const [pdfOpts, setPdfOpts] = useState<PdfExportOptions>(DEFAULT_PDF_OPTIONS);
   const [wpOpts, setWpOpts] = useState<Omit<WordPressOptions, 'scope'>>(DEFAULT_WORDPRESS_OPTIONS);
   const [last, setLast] = useState<{ about: 'text' | 'title'; done: boolean; choice: string } | null>(null);
+  /** The letter of the year is to himself: it goes along with a file for others only when he says so. */
+  const [letter, setLetter] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState(false);
   const shareable = data.lessons.filter((l) => l.visibility === 'shareable').length;
   const asFile = format === 'pdf' || format === 'xlsx';
+  const includeSummary = letter ?? scope !== 'shareable';
   // “Copied” is true until something else is chosen.
-  const choice = JSON.stringify([format, scope, wpOpts]);
+  const choice = JSON.stringify([format, scope, wpOpts, includeSummary]);
   const said = last?.choice === choice ? last : null;
 
   const text = (): string => {
     switch (format) {
       case 'wordpress':
-        return toWordPress(data, { ...wpOpts, scope });
+        return toWordPress(data, { ...wpOpts, scope, includeSummary });
       case 'csv':
         return csvText(data, { scope });
       default:
@@ -62,6 +67,17 @@ export function ExportDialog({ data, canSave = true, onClose }: ExportDialogProp
   const copy = (about: 'text' | 'title', what: string) => setLast({ about, done: copyText(what), choice });
 
   const save = async () => {
+    setProblem(false);
+    setBusy(true);
+    try {
+      await make();
+      onClose();
+    } catch {
+      setProblem(true);
+      setBusy(false);
+    }
+  };
+  const make = async () => {
     switch (format) {
       case 'wordpress':
         // Plain text on purpose: opened, copied and pasted, it is still blocks.
@@ -85,12 +101,12 @@ export function ExportDialog({ data, canSave = true, onClose }: ExportDialogProp
         const mod = await import('../lib/export-pdf');
         await mod.exportPdf(data, {
           ...pdfOpts,
+          includeSummary,
           scope: scope === 'all' ? pdfOpts.scope : scope,
         });
         break;
       }
     }
-    onClose();
   };
 
   const footer = (
@@ -100,8 +116,8 @@ export function ExportDialog({ data, canSave = true, onClose }: ExportDialogProp
         {said ? 'Done' : 'Cancel'}
       </button>
       {(canSave || asFile) && (
-        <button type="button" className={`cp-btn ${asFile ? 'cp-btn-primary' : 'cp-btn-ghost'}`} disabled={!canSave} onClick={() => void save()}>
-          {asFile ? 'Export' : 'Save file'}
+        <button type="button" className={`cp-btn ${asFile ? 'cp-btn-primary' : 'cp-btn-ghost'}`} disabled={!canSave || busy} onClick={() => void save()}>
+          {busy ? (format === 'pdf' ? 'Making the PDF…' : 'Making the file…') : asFile ? 'Export' : 'Save file'}
         </button>
       )}
       {!asFile && (
@@ -144,7 +160,7 @@ export function ExportDialog({ data, canSave = true, onClose }: ExportDialogProp
           </Choice>
           <Choice name="scope" on={scope === 'shareable'} disabled={shareable === 0} onPick={() => setScope('shareable')}>
             {shareable > 0
-              ? `Shareable only (${shareable})`
+              ? `Shareable only (${shareable}), without your notes on people, books and themes`
               : 'Shareable only (none is marked yet: in a lesson, or for several on the Desk)'}
           </Choice>
         </fieldset>
@@ -152,7 +168,7 @@ export function ExportDialog({ data, canSave = true, onClose }: ExportDialogProp
         {format === 'wordpress' && (
           <fieldset className="cp-form-field cp-pdf-options">
             <legend className="cp-form-label">On the page</legend>
-            <Tick on={wpOpts.includeSummary} onTick={(includeSummary) => setWpOpts((o) => ({ ...o, includeSummary }))}>
+            <Tick on={includeSummary} onTick={setLetter}>
               Your letter for the year at the top
             </Tick>
             <Tick on={wpOpts.includeReflections} onTick={(includeReflections) => setWpOpts((o) => ({ ...o, includeReflections }))}>
@@ -179,13 +195,19 @@ export function ExportDialog({ data, canSave = true, onClose }: ExportDialogProp
           </p>
         )}
 
+        {problem && (
+          <p className="cp-form-note" role="alert">
+            The file could not be made. If this device is offline, try again when it is back; the text formats work without a connection.
+          </p>
+        )}
+
         {format === 'pdf' && canSave && (
           <fieldset className="cp-form-field cp-pdf-options">
             <legend className="cp-form-label">PDF options</legend>
             <Tick on={pdfOpts.includeReflections} onTick={(includeReflections) => setPdfOpts((p) => ({ ...p, includeReflections }))}>
               Include reflections
             </Tick>
-            <Tick on={pdfOpts.includeSummary} onTick={(includeSummary) => setPdfOpts((p) => ({ ...p, includeSummary }))}>
+            <Tick on={includeSummary} onTick={setLetter}>
               Include foreword / summary
             </Tick>
             <Tick on={pdfOpts.includeIndexes} onTick={(includeIndexes) => setPdfOpts((p) => ({ ...p, includeIndexes }))}>

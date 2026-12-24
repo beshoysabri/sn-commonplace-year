@@ -2,7 +2,7 @@ import type { CommonplaceYear, Lesson } from '../types/commonplace';
 import { saveText } from './download';
 import { serializeMarkdown } from './markdown';
 import { sourcesOfTheWhole, splitSynthesis } from './fragments';
-import { inScope, scopeSuffix, type Scope } from './scope';
+import { scopeSuffix, yearFor, type Scope } from './scope';
 
 export interface MarkdownExportOptions {
   scope: Scope;
@@ -11,7 +11,7 @@ export interface MarkdownExportOptions {
 }
 
 export function markdownText(data: CommonplaceYear, options: MarkdownExportOptions): string {
-  const scoped = { ...data, lessons: inScope(data.lessons, options.scope) };
+  const scoped = yearFor(data, options.scope);
   return options.variant === 'canonical' ? serializeMarkdown(scoped) : toReadableMarkdown(scoped);
 }
 
@@ -40,13 +40,6 @@ function toReadableMarkdown(data: CommonplaceYear): string {
   for (const l of data.lessons) {
     out.push(`## ${l.number}${l.title ? ' · ' + l.title : ''}`);
     if (l.date) out.push(`_${l.date}_`);
-    if (l.originalText) {
-      out.push('');
-      out.push(`> ${l.originalText.trim().split('\n').map((t) => `*${t.trim()}*`).join(LINE_END)}`);
-      if (l.originalLanguage) {
-        out.push(`> — ${l.originalLanguage}`);
-      }
-    }
     out.push('');
     const fragments = splitSynthesis(l.body);
     for (let i = 0; i < fragments.length; i++) {
@@ -82,8 +75,14 @@ function toReadableMarkdown(data: CommonplaceYear): string {
         .filter((r): r is NonNullable<typeof r> => !!r)
         .map((r) => `_${r.title}_${r.author ? `, ${r.author}` : ''}`);
       if (citations.length > 0) {
+        if (themeNames.length === 0) out.push('');
+        else out[out.length - 1] += '  ';
         out.push(`From: ${citations.join(' · ')}`);
       }
+    }
+    if (l.originalText) {
+      // As the Write page writes it, so that the file can be pasted back.
+      out.push('', `Original${l.originalLanguage ? ` (${l.originalLanguage})` : ''}: ${l.originalText.trim().split('\n').join('  \n')}`);
     }
     if (l.reflection) {
       out.push('');

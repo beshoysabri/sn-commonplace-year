@@ -1,20 +1,21 @@
 import { utils, writeFile } from 'xlsx';
 import type { CommonplaceYear } from '../types/commonplace';
-import { inScope, scopeSuffix, type Scope } from './scope';
+import { scopeSuffix, yearFor, type Scope } from './scope';
 
 export interface XlsxExportOptions {
   scope: Scope;
 }
 
 export function exportXlsx(
-  data: CommonplaceYear,
+  whole: CommonplaceYear,
   options: XlsxExportOptions = { scope: 'all' },
 ) {
+  const data = yearFor(whole, options.scope);
   const sourceById = new Map(data.sources.map((s) => [s.id, s]));
   const themeById = new Map(data.themes.map((t) => [t.id, t]));
   const refById = new Map(data.references.map((r) => [r.id, r]));
-  const numberById = new Map(data.lessons.map((l) => [l.id, l.number]));
-  const lessons = inScope(data.lessons, options.scope);
+  const numberById = new Map(whole.lessons.map((l) => [l.id, l.number]));
+  const lessons = data.lessons;
 
   const wb = utils.book_new();
 
@@ -58,8 +59,7 @@ export function exportXlsx(
     Language: l.originalLanguage ?? '',
     Body: l.body,
     Reflection: l.reflection ?? '',
-    LinkedLessons: l.linkedLessonIds
-      .map((id) => numberById.get(id))
+    LinkedLessons: [...l.linkedLessonIds.map((id) => numberById.get(id)), ...(l.linkedElsewhere ?? [])]
       .filter((n): n is string => !!n)
       .join(', '),
     Visibility: l.visibility,

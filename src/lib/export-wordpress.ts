@@ -2,7 +2,7 @@ import type { CommonplaceYear, Lesson, Reference, Theme } from '../types/commonp
 import { dirOf } from './arabic';
 import { MONTHS_LONG, dateParts } from './dates';
 import { sourcesOfTheWhole, splitSynthesis } from './fragments';
-import { inScope, type Scope } from './scope';
+import { yearFor, type Scope } from './scope';
 
 /**
  * The year as blocks of the WordPress editor, to paste into a page or a post.
@@ -32,10 +32,11 @@ export const DEFAULT_WORDPRESS_OPTIONS: WordPressOptions = {
 export const bookTitle = (data: CommonplaceYear): string =>
   `The Commonplace Book of ${data.year}${data.theme ? ` — ${data.theme}` : ''}`;
 
-export function toWordPress(data: CommonplaceYear, options: WordPressOptions = DEFAULT_WORDPRESS_OPTIONS): string {
-  const lessons = inScope(data.lessons, options.scope).filter((l) => l.body.trim() || l.title || l.originalText);
+export function toWordPress(whole: CommonplaceYear, options: WordPressOptions = DEFAULT_WORDPRESS_OPTIONS): string {
+  const data = yearFor(whole, options.scope, options.includeSummary);
+  const lessons = data.lessons.filter((l) => l.body.trim() || l.title || l.originalText);
   const out: string[] = [];
-  if (options.includeSummary && data.summary?.trim()) out.push(...paragraphs(data.summary));
+  if (data.summary?.trim()) out.push(...paragraphs(data.summary));
   const run = (list: Lesson[]) =>
     list.forEach((l, i) => {
       if (i > 0) out.push(DOTS);

@@ -1,4 +1,4 @@
-import type { Lesson } from '../types/commonplace';
+import type { CommonplaceYear, Lesson } from '../types/commonplace';
 
 /** Which lessons go into a file. */
 export type Scope = 'all' | 'important' | 'shareable';
@@ -9,8 +9,32 @@ const TAKEN: Record<Scope, (l: Lesson) => boolean> = {
   shareable: (l) => l.visibility === 'shareable',
 };
 
-export const inScope = (lessons: Lesson[], scope: Scope): Lesson[] =>
-  scope === 'all' ? lessons : lessons.filter(TAKEN[scope]);
+/**
+ * The part of a year that goes into a file. "Shareable" is for other people:
+ * it holds the lessons marked for them and whoever and whatever those name,
+ * and nothing he wrote for himself about them. The letter of the year stays
+ * out too, unless `summary` says otherwise.
+ */
+export function yearFor(data: CommonplaceYear, scope: Scope, summary = scope !== 'shareable'): CommonplaceYear {
+  const { draft, ...year } = data;
+  void draft;
+  if (!summary) delete year.summary;
+  if (scope === 'all') return year;
+  const lessons = data.lessons.filter(TAKEN[scope]);
+  if (scope === 'important') return { ...year, lessons };
+  const named = new Set(lessons.flatMap((l) => [...l.sourceIds, ...l.themeIds, ...l.referenceIds, ...(l.bodyAttributions?.flat() ?? [])]));
+  const inside = new Set(lessons.map((l) => l.id));
+  return {
+    ...year,
+    lessons: lessons.map(({ linkedElsewhere, ...l }) => {
+      void linkedElsewhere;
+      return { ...l, linkedLessonIds: l.linkedLessonIds.filter((id) => inside.has(id)) };
+    }),
+    sources: data.sources.filter((s) => named.has(s.id)).map(({ notes, reverence, ...s }) => (void [notes, reverence], s)),
+    themes: data.themes.filter((t) => named.has(t.id)).map(({ description, ...t }) => (void description, t)),
+    references: data.references.filter((r) => named.has(r.id)).map(({ notes, rating, status, ...r }) => (void [notes, rating, status], r)),
+  };
+}
 
 /** For the file's name. */
 export const scopeSuffix = (scope: Scope): string => (scope === 'all' ? '' : `-${scope}`);

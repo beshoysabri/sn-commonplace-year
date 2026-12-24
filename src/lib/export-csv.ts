@@ -1,6 +1,6 @@
 import type { CommonplaceYear } from '../types/commonplace';
 import { saveText } from './download';
-import { inScope, scopeSuffix, type Scope } from './scope';
+import { scopeSuffix, yearFor, type Scope } from './scope';
 
 function escapeCell(v: string | number | boolean | undefined | null): string {
   if (v === undefined || v === null) return '';
@@ -23,11 +23,12 @@ export function exportCsv(
   saveText(`\uFEFF${csvText(data, options)}`, `commonplace-${data.year}${scopeSuffix(options.scope)}.csv`, 'text/csv;charset=utf-8');
 }
 
-export function csvText(data: CommonplaceYear, options: CsvExportOptions): string {
+export function csvText(whole: CommonplaceYear, options: CsvExportOptions): string {
+  const data = yearFor(whole, options.scope);
   const sourceById = new Map(data.sources.map((s) => [s.id, s]));
   const themeById = new Map(data.themes.map((t) => [t.id, t]));
   const refById = new Map(data.references.map((r) => [r.id, r]));
-  const numberById = new Map(data.lessons.map((l) => [l.id, l.number]));
+  const numberById = new Map(whole.lessons.map((l) => [l.id, l.number]));
 
   const headers = [
     'number',
@@ -46,8 +47,7 @@ export function csvText(data: CommonplaceYear, options: CsvExportOptions): strin
     'createdAt',
   ];
   const lines = [headers.join(',')];
-  const lessons = inScope(data.lessons, options.scope);
-  for (const l of lessons) {
+  for (const l of data.lessons) {
     const sources = l.sourceIds
       .map((id) => sourceById.get(id)?.name)
       .filter((n): n is string => !!n)
@@ -60,8 +60,7 @@ export function csvText(data: CommonplaceYear, options: CsvExportOptions): strin
       .map((id) => refById.get(id)?.title)
       .filter((t): t is string => !!t)
       .join(' / ');
-    const linked = l.linkedLessonIds
-      .map((id) => numberById.get(id))
+    const linked = [...l.linkedLessonIds.map((id) => numberById.get(id)), ...(l.linkedElsewhere ?? [])]
       .filter((n): n is string => !!n)
       .join(', ');
     lines.push(

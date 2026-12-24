@@ -8,6 +8,7 @@ A quote for everyone.
 Themes: open
 From: Tao Te Ching
 Shareable: yes
+See also: 26#2
 
 26#2
 A private thought.
