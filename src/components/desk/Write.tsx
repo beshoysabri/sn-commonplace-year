@@ -204,15 +204,6 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
       if (store.getSnapshot().draft) lookAt('read');
     }, 60);
   };
-  /** Puts a list from elsewhere among the lessons of the year, in our own form. False when it goes in as it stands. */
-  const putIn = (was: string, at: [number, number], list: string): boolean => {
-    const put = (resting || whole) && data.lessons.length > 0 ? putList(was, at, list, data) : null;
-    if (!put) return false;
-    changePage(store, 'list', pageWith(put.text), `${plural(put.count, 'lesson')} put on the page.`);
-    requestAnimationFrame(() => caretAt(put.caret));
-    return true;
-  };
-
   /** On a wide screen both sides are there. Turned upright again, the phone shows the one he works on. */
   const workHere = () => {
     if (side === 'read') setSide('page');
@@ -224,6 +215,33 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
     ours.current = true;
     insertText(el, words);
     ours.current = false;
+  };
+  /**
+   * Puts a list from elsewhere among the lessons of the year, in our own form: one step, that Undo takes back.
+   * One lesson by itself goes in as if he had typed it there, and so do lessons that he has only moved.
+   * Says how many there are; none when the text goes in as it stands.
+   */
+  const putIn = (el: HTMLTextAreaElement, was: string, at: [number, number], list: string): number => {
+    const put = (resting || whole) && data.lessons.length > 0 ? putList(was, at, list, data) : null;
+    if (!put) return 0;
+    const next = put.count > 1 ? pageWith(put.text) : null;
+    if (next) {
+      changePage(store, 'list', next, `${plural(put.count, 'lesson')} put on the page.`);
+      requestAnimationFrame(() => caretAt(put.caret));
+      return put.count;
+    }
+    if (el.value !== was) {
+      el.value = was;
+      setSet(was);
+    }
+    const least = Math.min(was.length, put.text.length);
+    let [start, end] = [0, 0];
+    while (start < least && was[start] === put.text[start]) start += 1;
+    while (end < least - start && was[was.length - 1 - end] === put.text[put.text.length - 1 - end]) end += 1;
+    el.setSelectionRange(start, was.length - end);
+    insert(el, put.text.slice(start, put.text.length - end));
+    caretAt(put.caret);
+    return put.count;
   };
   const onType = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const el = e.currentTarget;
@@ -247,10 +265,11 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
       while (start < Math.min(end, to) && text[start] === el.value[start]) start += 1;
       const words = normalizeBreaks(el.value.slice(start, to));
       const isOne = words.split('\n').filter((s) => s.trim()).length < 2;
-      if (!isOne && text.slice(end) === el.value.slice(to) && putIn(text, [start, end], words)) {
+      const count = isOne || text.slice(end) !== el.value.slice(to) ? 0 : putIn(el, text, [start, end], words);
+      if (count > 0) {
         justPasted.current = true;
         setLine(-1);
-        lookSoon();
+        if (count > 1) lookSoon();
         return;
       }
     }
@@ -284,7 +303,7 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
       const lessons = lessonsIn(headed, data);
       isList = lessons.length > 1;
       const takesPlace = from !== el.selectionStart && (isList || !!lessons[0]?.read.number);
-      if (putIn(text, [el.selectionStart, el.selectionEnd], headed)) e.preventDefault();
+      if (putIn(el, text, [el.selectionStart, el.selectionEnd], headed) > 0) e.preventDefault();
       else if (takesPlace || headed !== normalizeBreaks(plain)) {
         e.preventDefault();
         // The line break behind the number stays: Chrome could not do it again after an Undo.

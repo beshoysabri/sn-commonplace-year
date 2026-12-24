@@ -300,6 +300,25 @@ describe('what is pasted at the end', () => {
     expect(field().value).toBe(`${YEAR}\n\n26#7 ★\nA closed door is also an answer.\n`);
   });
 
+  it('between two others is one of its own; a lesson that he has only moved there is nothing new', async () => {
+    const { user } = await open();
+    const putAt = (words: string, text: string) => {
+      const at = field().value.indexOf(words);
+      field().focus();
+      field().setSelectionRange(at, at);
+      paste({ 'text/plain': text });
+    };
+    putAt('26#3', 'Festina lente.\n— Augustus');
+    expect(field().value).toBe(`${YEAR.replace('26#3', '26#4\nFestina lente.\n— Augustus\n\n26#3')}\n\n26#5\n`);
+    expect(await screen.findByRole('button', { name: 'Add 1 lesson' })).toBeEnabled();
+    await user.click(button('Discard changes'));
+    const [a, b, c] = YEAR.split('\n\n');
+    fireEvent.change(field(), { target: { value: `${b}\n\n${c}\n\n26#4\n` } });
+    putAt('26#3', `${a}\n\n`);
+    expect(field().value).toBe(`${b}\n\n${a}\n\n${c}\n\n26#4\n`);
+    expect(button('No changes')).toBeDisabled();
+  });
+
   it('into the middle of a lesson is a part of it', async () => {
     const { user } = await open();
     const at = field().value.indexOf('simplicity!');
