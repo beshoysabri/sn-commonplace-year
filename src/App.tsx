@@ -56,7 +56,7 @@ function browserStorage(): Standalone {
 }
 
 type Dialog =
-  | { kind: 'lesson'; id: UUID | null; seed?: Partial<Lesson>; among: UUID[]; turn: number }
+  | { kind: 'lesson'; id: UUID | null; seed?: Partial<Lesson>; among: UUID[]; turn: number; afterDelete?: boolean }
   /** A person, a theme or a book; no id: a new one, and what it starts with. */
   | { kind: 'entity'; list: LinkKind; id: UUID | null; start?: Entity }
   | { kind: 'year' }
@@ -122,8 +122,8 @@ function App({ store: given }: { store?: YearStore }) {
   }, [store]);
 
   const openLesson = useCallback(
-    (id: UUID | null, among: UUID[], seed?: Partial<Lesson>) =>
-      setDialog((d) => ({ kind: 'lesson', id, among, ...(seed ? { seed } : {}), turn: d?.kind === 'lesson' ? d.turn + 1 : 0 })),
+    (id: UUID | null, among: UUID[], seed?: Partial<Lesson>, afterDelete = false) =>
+      setDialog((d) => ({ kind: 'lesson', id, among, ...(seed ? { seed } : {}), turn: d?.kind === 'lesson' ? d.turn + 1 : 0, afterDelete })),
     [],
   );
   const inBook = data.lessons.map((l) => l.id);
@@ -305,7 +305,8 @@ function App({ store: given }: { store?: YearStore }) {
             id={dialog.id}
             seed={dialog.seed}
             among={dialog.among}
-            onGo={(id, seed) => openLesson(id, dialog.among, seed)}
+            afterDelete={dialog.afterDelete}
+            onGo={(id, seed, afterDelete) => openLesson(id, dialog.among, seed, afterDelete)}
             onClose={() => setDialog(null)}
             onDesk={() => {
               setDialog(null);

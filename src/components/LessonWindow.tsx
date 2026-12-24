@@ -29,7 +29,9 @@ interface LessonWindowProps {
   seed?: Partial<Lesson>;
   /** The lessons around it, for Previous and Next. */
   among: UUID[];
-  onGo: (id: UUID | null, seed?: Partial<Lesson>) => void;
+  /** The one that was here a moment ago has just been deleted. */
+  afterDelete?: boolean;
+  onGo: (id: UUID | null, seed?: Partial<Lesson>, afterDelete?: boolean) => void;
   onClose: () => void;
   /** To the page where several lessons are looked at before they go in. */
   onDesk: () => void;
@@ -42,9 +44,6 @@ const DIVIDE = { sources: /[;؛]|\s\/\s/, themes: /[,،;؛]/, references: /[;؛]
 
 /** Names that were made here. They come into the year with the lesson, not before. */
 type Made = Array<{ kind: LinkKind; entity: Entity }>;
-
-/** When a lesson was last deleted. The next one comes up under his finger, and a double tap must not take that one too. */
-let deletedAt = 0;
 
 const wordless = (l: Lesson) => ![l.body, l.title, l.reflection, l.originalText].some((s) => s?.trim());
 
@@ -77,7 +76,7 @@ function withNumber(y: CommonplaceYear, id: UUID, number: string): CommonplaceYe
 }
 
 /** One lesson. It saves by itself: see `useLive`. */
-export function LessonWindow({ store, data, locked, id, seed, among, onGo, onClose, onDesk }: LessonWindowProps) {
+export function LessonWindow({ store, data, locked, id, seed, among, afterDelete = false, onGo, onClose, onDesk }: LessonWindowProps) {
   const [blank] = useState<Lesson>(() => createNewLesson(nextNumber(data), seed));
   const own = id ?? blank.id;
   const existing = data.lessons.find((l) => l.id === own);
@@ -93,6 +92,8 @@ export function LessonWindow({ store, data, locked, id, seed, among, onGo, onClo
     label: (form) => `${id ? 'Edit' : 'Add'} ${existing?.number ?? form.number}`,
   });
   const [open, setOpen] = useState(false);
+  /** This one came up under his finger: a double tap on Delete must not take it too. */
+  const [keptUntil] = useState(() => (afterDelete ? Date.now() + 500 : 0));
   /** A list was pasted where one lesson goes: he is asked, and nothing is saved before he answers. */
   const [many, setMany] = useState<{ text: string; count: number } | null>(null);
   const touch = useMedia('(pointer: coarse)');
@@ -434,11 +435,10 @@ export function LessonWindow({ store, data, locked, id, seed, among, onGo, onClo
                     type="button"
                     className="cp-link cp-window-delete"
                     onClick={() => {
-                      if (Date.now() - deletedAt < 500) return;
-                      deletedAt = Date.now();
+                      if (Date.now() < keptUntil) return;
                       drop();
                       change(`Delete ${existing.number}`, (y) => tidyNames(y, removeLessons(y, [own])), `${existing.number} deleted.`);
-                      if (after ?? previous) onGo((after ?? previous)!);
+                      if (after ?? previous) onGo((after ?? previous)!, undefined, true);
                       else onClose();
                     }}
                   >
