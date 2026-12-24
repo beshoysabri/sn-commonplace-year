@@ -270,6 +270,19 @@ describe('an open cell', () => {
     expect(lesson(y, '26#5')!.bodyAttributions!.map((slot) => slot.map((id) => y.sources.find((s) => s.id === id)!.name))).toEqual([['Friedrich Nietzsche'], ['Marcus Aurelius']]);
   });
 
+  it('of a date, opened with a finger, is typed anew; a text goes on where it ends', async () => {
+    const app = await openTable();
+    const tap = (row: number, column: number) => app.user.pointer({ keys: '[TouchA]', target: cell(row, column) });
+    await tap(3, DATE);
+    expect(editor()).toHaveValue('4 Mar');
+    await app.user.keyboard('5 mar');
+    await tap(2, TEXT);
+    await app.user.keyboard(' Every day.');
+    await tap(0, DATE);
+    const y = app.saved()!;
+    expect([lesson(y, '26#4')!.date, lesson(y, '26#3')!.body]).toEqual(['2026-03-05', 'Leave ten minutes earlier. Every day.']);
+  });
+
   it('stays open when the window loses the focus, with its words saved', async () => {
     const app = await openTable();
     await click(app, 2, TEXT);
