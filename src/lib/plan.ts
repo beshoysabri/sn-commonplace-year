@@ -12,7 +12,7 @@
  */
 import { compareLesson, everyone, MOVED_ON, readAlike, type Change, type Loaded } from './compare';
 import { splitSynthesis } from './fragments';
-import { isAside, lostWords, readAside } from './lesson-text';
+import { isAside, lostWords, readAside } from './asides';
 import { parseMarkdown } from './markdown';
 import { pairUp, type BookLesson } from './match';
 import { lastIndex, numberDispenser, numberKey, numberWriter, readNumber } from './numbering';

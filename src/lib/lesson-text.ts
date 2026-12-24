@@ -14,6 +14,7 @@
  * one of these marks gets a backslash in front. A line behind `//` is a note to
  * himself on the page: it belongs to no lesson and never goes into the book.
  */
+import { isAside } from './asides';
 import { splitSynthesis } from './fragments';
 import { MONTHS_SHORT } from './dates';
 import { isDivider, isNumberLine, lessonOf, readLessons } from './reading';
@@ -54,16 +55,6 @@ export function writeWho(lesson: Pick<ReadLesson, 'who' | 'whoByQuote'>): string
   }
   return (lesson.who ?? []).map(writeName).join('; ');
 }
-
-const ASIDE = /^\s*\/\/(?:\s+|$)/;
-
-/** A line that belongs to no lesson, and says so itself. */
-export const isAside = (line: string) => ASIDE.test(line);
-export const readAside = (line: string) => line.replace(ASIDE, '').trim();
-export const writeAside = (text: string) => `// ${text.trim()}`;
-
-/** What the reader could not use, in its own sentences: “31 Apr” is not a date. */
-export const lostWords = (l: ReadLesson): string[] => l.checks.filter((c) => /^Not kept\b|“[^”]+”/.test(c));
 
 /** Lines that would be read as something else than text. */
 function isMark(line: string): boolean {
