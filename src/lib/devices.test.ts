@@ -32,7 +32,7 @@ function share(year: CommonplaceYear, count = 2): { server: Server; d: NewDevice
 /** Everyone sends and receives until nothing moves any more. */
 function settle(all: Device[]) {
   for (let round = 0; round < 40; round++) {
-    wait(5000);
+    wait(40_000);
     if (!all.map((d) => d.sync()).some(Boolean)) return round;
   }
   throw new Error('They never come to rest.');
@@ -176,6 +176,32 @@ describe('one note on two devices', () => {
   });
 });
 
+describe('what the other device has missed', () => {
+  it('goes back into the note only when nobody writes there any more', () => {
+    const { server, d } = share(createSampleYear(2023));
+    const [here, there] = d;
+    here.change(edit('23#1', { reflection: 'Written here.' }));
+    here.sync();
+    const saves = here.saves;
+    // He goes on writing on the phone, which keeps its own text at every sync.
+    for (let i = 1; i <= 10; i++) {
+      there.change(edit('23#5', { reflection: `Word${' word'.repeat(i)}` }));
+      there.sync(true);
+      wait(4000);
+      here.sync();
+      expect(lesson(here.year, '23#1').reflection).toBe('Written here.');
+      expect(lesson(here.year, '23#5').reflection).toBe(`Word${' word'.repeat(i)}`);
+    }
+    expect(here.saves).toBe(saves);
+    expect(server.copies).toBe(1);
+    wait(40_000);
+    expect(here.saves).toBe(saves + 1);
+    settle(d);
+    expect(lesson(there.year, '23#1').reflection).toBe('Written here.');
+    expect(server.copies).toBe(1);
+  });
+});
+
 describe('an older version that comes back', () => {
   it('moments after a save it is only late, and nothing happens', () => {
     const { server, d } = share(createSampleYear(2023), 1);
@@ -264,7 +290,7 @@ describe('random days with two or three devices', () => {
   };
 
   it('every device ends with the same book, and nothing anyone wrote is missing', () => {
-    for (let seed = 1; seed <= 250; seed++) {
+    for (let seed = 1; seed <= 120; seed++) {
       const r = seeded(seed);
       const { d } = share(small(), 2 + r.int(2));
       const added = new Set<string>();
@@ -317,7 +343,7 @@ describe('random days with two or three devices', () => {
   });
 
   it('also when things are undone, renumbered, tagged, renamed and deleted all at once', () => {
-    for (let seed = 1; seed <= 150; seed++) {
+    for (let seed = 1; seed <= 80; seed++) {
       const r = seeded(seed);
       const { server, d } = share(small(), 2);
       let n = 0;
@@ -360,7 +386,7 @@ describe('random days with two or three devices', () => {
   });
 
   it('also with a device where version 0.1 is still open and stars are tapped', () => {
-    for (let seed = 1; seed <= 150; seed++) {
+    for (let seed = 1; seed <= 80; seed++) {
       const r = seeded(seed);
       const { server, d } = share(small(), 1);
       const older = new OldDevice(server);

@@ -75,9 +75,15 @@ const MAX_STEPS = 100;
 /** For so long the note as it was before a save may still arrive. */
 const ON_ITS_WAY = 3000;
 /**
- * Open editors that answer each other's versions, with nothing done here in
- * between, must come to rest: after some rounds everything that is in either
- * version stays, and in the end this one waits until something is done.
+ * What another device has missed goes back into the note when that one is quiet:
+ * while somebody writes there, Standard Notes takes every save from here for a
+ * conflict, and makes one more copy of the note each time.
+ */
+const QUIET = 25_000;
+/**
+ * Open editors that answer each other, with nothing done here in between, must
+ * come to rest: after some rounds everything that is in either version stays,
+ * and in the end this one waits until something is done.
  */
 const SOME_ANSWERS = 5;
 const MOST_ANSWERS = 12;
@@ -96,6 +102,8 @@ export class YearStore {
   private readonly me = newEditor();
   private savedAt = 0;
   private answers = 0;
+  /** What waits to be saved is only for a device that has missed it. */
+  private answering = false;
   private arrived: OpenNote | null = null;
   private dirty = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -209,6 +217,7 @@ export class YearStore {
     this.everything = read.data;
     this.savedAt = 0;
     this.answers = 0;
+    this.answering = false;
     this.set({ ...read, noteId, locked, unsaved: false, undo: null, redo: null, toast: null });
     if (homeless > 0) this.toast(`${homeless === 1 ? 'One line' : `${homeless} lines`} of this note had no place in the year. Look on the Write page of the Desk.`);
   }
@@ -247,11 +256,15 @@ export class YearStore {
     const draft = mergeDrafts(was.draft, page, isFromOldCopy(text) ? (was.draft ?? read.draft) : read.draft);
     this.keep(text, { year: theirs, draft: read.draft, signs: read.signs });
     const ours = !sameYear(data, theirs) || !sameContent({ draft }, { draft: read.draft });
+    // Something done here is not saved yet, or only that device has missed something.
+    const waiting = this.dirty && !this.answering;
     this.dirty = ours;
+    this.answering = ours && !waiting;
     // Undo stays: it is applied to what is there now (see `revert`).
     this.set({ data: ours ? data : theirs, draft, unsaved: ours && this.state.unsaved });
-    if (ours) this.answers += 1;
-    if (ours && this.answers <= MOST_ANSWERS) this.saveSoon();
+    if (ours && waiting) this.saveSoon();
+    else if (ours && (this.answers += 1) <= MOST_ANSWERS) this.saveSoon(QUIET + Math.random() * 10_000);
+    else if (this.timer) clearTimeout(this.timer);
     this.tellClashes(clashes);
   }
 
@@ -291,10 +304,10 @@ export class YearStore {
     );
   }
 
-  private saveSoon() {
+  private saveSoon(delay = TYPING_DELAY) {
     this.dirty = true;
     if (this.timer) clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.flush(), TYPING_DELAY);
+    this.timer = setTimeout(() => this.flush(), delay);
   }
 
   /** Saves now if anything is waiting. */
@@ -357,6 +370,7 @@ export class YearStore {
     this.set({ data: after, ...(drafts ? { draft: drafts.after } : {}), undo: label, redo: null, toast: message });
     this.dirty = true;
     this.answers = 0;
+    this.answering = false;
     this.flush();
     if (toast) this.toast(toast, { label: 'Undo', run: () => this.undoStep(step) });
     return true;
@@ -401,6 +415,7 @@ export class YearStore {
     });
     this.dirty = true;
     this.answers = 0;
+    this.answering = false;
     this.flush();
   }
 
@@ -409,6 +424,7 @@ export class YearStore {
     if (this.state.kind !== 'year' || this.refuse()) return;
     this.set({ draft: draft?.text.trim() ? draft : null });
     this.answers = 0;
+    this.answering = false;
     this.saveSoon();
   }
 

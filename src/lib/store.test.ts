@@ -255,7 +255,7 @@ describe('YearStore inside Standard Notes', () => {
         const before = sn.saves().length;
         sn.openNote(starredThere(NOTE));
         expect(store.getSnapshot().draft).toEqual(page);
-        vi.advanceTimersByTime(300);
+        vi.advanceTimersByTime(60_000);
         expect(sn.saves().length).toBe(before + 1);
         expect(parseMarkdown(saved())).toMatchObject({ draft: page });
         expect(lesson(parseMarkdown(saved()), '23#1').important).toBe(true);
