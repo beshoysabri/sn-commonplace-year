@@ -40,7 +40,7 @@ https://beshoysabri.github.io/sn-commonplace-year/ext.json
 | **Book** | The literary default. Chapter opener, typographic lesson blocks, per-fragment attributions, hair-ruled synthesis, boxed reflections. |
 | **Desk** | Where the year is worked on. **Write** is a page of text; **Table** is a sheet on a wide screen and cards on a phone. |
 | **Quotes** | Pure quote stream, sorted by lesson / date / source / length. Strips away every other affordance so the voices carry. |
-| **Calendar** | 12-month mini-grid with heatmap intensity, popover per day, undated tray beneath. |
+| **Calendar** | 12-month mini-grid with heatmap intensity; a day opens its lessons right below its month; undated tray beneath. |
 | **People** | Left sidebar of every source. Right pane is the source's own page — biography, reverence, timeline of every citing lesson, co-citations. |
 | **Themes** | Card grid of theme "chapters." Expand to review every lesson under a theme. |
 | **References** | Bibliography rows for books, articles, lectures. Expand to see every linked lesson. |
@@ -137,10 +137,10 @@ They work with the Arabic keyboard layout too, by the place of the key, and keep
 | `1`–`8` | Jump to view (Book, Desk, Quotes, Calendar, People, Themes, References, Insights) |
 | `a` | Write or paste several lessons |
 | `n` | New lesson |
-| `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / redo |
+| `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / redo; in a window, the last thing done there |
 | `s` / `r` / `t` | New person / book / theme |
 | `e` | Edit the year, its theme and letter |
-| `/` | Search |
+| `/` | Search the lessons (Book, Desk, Quotes, Calendar) |
 | `i` | Starred lessons only, or all |
 | `p` | Toggle paper mode |
 | `j` / `k` | Next / previous lesson in focus |
@@ -156,7 +156,7 @@ In the Table: `Tab` comes in, arrows move, `Enter` or typing edits, `Tab` goes r
 - Full theme support — automatically adapts to any SN theme (light or dark)
 - Data persists as human-readable markdown inside your SN note
 - Works on desktop, web, and mobile SN clients
-- The same note open on two devices: both changes stay. What one had not seen of the other is put together, single names, fields and even two changes in one text; where both changed the same words, the later ones stand and the others are offered
+- The same note open on two devices: both changes stay. What one had not seen of the other is put together, single names, fields and what was written on each in one text; where both changed the same words, the later ones stand and the others are offered
 - An older version brought back from the note's history is shown as it was, with an Undo
 - A locked note can be read and not changed
 - Outside Standard Notes the year is kept in `localStorage`
