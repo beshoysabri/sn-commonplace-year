@@ -146,6 +146,33 @@ describe('YearStore inside Standard Notes', () => {
     expect(sn.saves()).toEqual([]);
   });
 
+  describe('a note with a damaged line', () => {
+    it('opens whole, and the first change takes nothing away', () => {
+      let bars = 0;
+      open(NOTE.split('\n').filter((l) => l !== '---' || (bars += 1) !== 3).join('\n'));
+      expect(store.getSnapshot()).toMatchObject({ kind: 'year', toast: null, draft: null });
+      store.setDraft({ text: 'a' });
+      vi.advanceTimersByTime(300);
+      expect(parseMarkdown(sn.saves()[0].text).lessons).toHaveLength(5);
+    });
+
+    it('puts what has no place onto the page, says so, and saves nothing by itself', () => {
+      open(`${NOTE}\n“Whoever is patient has great understanding.” Proverbs\n`);
+      expect(store.getSnapshot().draft?.text).toBe('“Whoever is patient has great understanding.” Proverbs');
+      expect(store.getSnapshot().toast?.text).toBe('One line of this note had no place in the year. Look on the Write page of the Desk.');
+      expect(store.getSnapshot().data).not.toHaveProperty('homeless');
+      vi.advanceTimersByTime(5000);
+      expect(sn.saves()).toEqual([]);
+      store.change('Star', star('23#1'));
+      expect(parseMarkdown(sn.saves()[0].text).draft?.text).toBe('“Whoever is patient has great understanding.” Proverbs');
+    });
+
+    it('gives a lesson that lost its number the next free one', () => {
+      open(NOTE.replace('@lesson: 23#4\n', ''));
+      expect(store.getSnapshot().data.lessons.map((l) => l.number)).toEqual(['23#1', '23#2', '23#3', '23#6', '23#5']);
+    });
+  });
+
   describe('when the note changes on another device', () => {
     const elsewhere = (update: (y: CommonplaceYear) => CommonplaceYear) =>
       sn.openNote(serializeMarkdown(update(parseMarkdown(NOTE))));

@@ -9,8 +9,9 @@
  */
 import { createEmptyYear } from './data';
 import { adoptIdentity, mergeFields, mergeYears, NOTHING, sameContent, sameYear, settleNumbers, withAll, type Clash } from './identity';
-import { isFromOldCopy, parseMarkdown, serializeMarkdown } from './markdown';
+import { isFromOldCopy, lostLines, parseMarkdown, serializeMarkdown } from './markdown';
 import { mergePage } from './merge-text';
+import { numberDispenser } from './numbering';
 import type { BridgeState, OpenNote, StandardNotesBridge } from './sn-bridge';
 import type { CommonplaceYear, Draft } from '../types/commonplace';
 import { baseOf, joinSigns, knows, newEditor, printOf, readSigns, sign, withVersion, writeSigns, type Sign, type Version } from './versions';
@@ -106,9 +107,10 @@ export class YearStore {
   constructor(bridge: StandardNotesBridge | null, standalone: Standalone | null = null) {
     this.bridge = bridge;
     this.standalone = standalone;
-    const { draft = null, seen, ...data } = standalone
+    const { draft = null, seen, homeless, ...data } = standalone
       ? standalone.load()
       : createEmptyYear(new Date().getFullYear());
+    void homeless;
     this.saved = { text: '', year: data, draft };
     this.signs = readSigns(seen);
     this.versions = [{ print: '', year: data, draft, signs: this.signs }];
@@ -200,7 +202,7 @@ export class YearStore {
     this.dirty = false;
     this.past = [];
     this.future = [];
-    const { signs, ...read } = readNote(text);
+    const { signs, homeless, ...read } = readNote(text);
     this.saved = { text, year: read.data, draft: read.draft };
     this.signs = signs;
     this.versions = [{ print: printOf(text), year: read.data, draft: read.draft, signs }];
@@ -208,6 +210,7 @@ export class YearStore {
     this.savedAt = 0;
     this.answers = 0;
     this.set({ ...read, noteId, locked, unsaved: false, undo: null, redo: null, toast: null });
+    if (homeless > 0) this.toast(`${homeless === 1 ? 'One line' : `${homeless} lines`} of this note had no place in the year. Look on the Write page of the Desk.`);
   }
 
   /** The note as it stands from now on. */
@@ -253,7 +256,7 @@ export class YearStore {
   }
 
   /** Whether this is a version from before, and nobody has written on it since. */
-  private isOlder(text: string, { data, signs }: ReturnType<typeof readNote>): boolean {
+  private isOlder(text: string, { data, signs }: Read): boolean {
     const print = printOf(text);
     if (this.versions.some((v) => v.print === print)) return true;
     const last = signs[0];
@@ -262,7 +265,7 @@ export class YearStore {
   }
 
   /** An older version was brought back, from Standard Notes' own history of the note. */
-  private goBack(text: string, { data, draft, signs }: ReturnType<typeof readNote>) {
+  private goBack(text: string, { data, draft, signs }: Read) {
     const { data: before, draft: page } = this.state;
     const after = adoptIdentity(before, data, before, this.everything);
     const step: Step = { label: 'Go back to an older version', before, after, draft: { before: page, after: draft } };
@@ -514,18 +517,32 @@ function mergeDrafts(was: Draft | null, mine: Draft | null, theirs: Draft | null
   return { ...mergeFields(was ?? { text: '' }, mine, theirs), text: mergePage(text(was), mine.text, theirs.text) };
 }
 
-function readNote(text: string): Pick<StoreState, 'kind' | 'data' | 'draft' | 'otherText'> & { signs: Sign[] } {
+type Read = Pick<StoreState, 'kind' | 'data' | 'draft' | 'otherText'> & { signs: Sign[]; homeless: number };
+
+function readNote(text: string): Read {
   if (!text.trim()) {
-    return { kind: 'year', data: createEmptyYear(new Date().getFullYear()), draft: null, otherText: '', signs: [] };
+    return { kind: 'year', data: createEmptyYear(new Date().getFullYear()), draft: null, otherText: '', signs: [], homeless: 0 };
   }
-  const { rawFallback, draft = null, seen, ...data } = parseMarkdown(text);
+  const read = parseMarkdown(text);
+  const { rawFallback, draft: page = null, seen, homeless = 0, ...data } = read;
+  // Whatever would be gone with the first save goes onto the page. There should be nothing.
+  const lost = rawFallback === undefined ? lostLines(text, read) : [];
+  const draft = lost.length > 0 ? { ...page, text: [page?.text, ...lost.map((l) => l.trim())].filter(Boolean).join('\n') } : page;
   return {
     signs: readSigns(seen),
     kind: rawFallback === undefined ? 'year' : 'other',
-    data,
+    data: withNumbers(data),
     draft,
     otherText: rawFallback ?? '',
+    homeless: homeless + lost.length,
   };
+}
+
+/** A lesson whose number was damaged gets the next free one. */
+function withNumbers(data: CommonplaceYear): CommonplaceYear {
+  if (data.lessons.every((l) => l.number)) return data;
+  const numbers = numberDispenser(data);
+  return { ...data, lessons: data.lessons.map((l) => (l.number ? l : { ...l, number: numbers.next() })) };
 }
 
 /** The line Standard Notes shows under the note's title. */
