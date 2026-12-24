@@ -214,7 +214,7 @@ export function bringOnto(draft: Draft | null, data: CommonplaceYear, lessons: L
   const below = (page: string) => [page, ...news].filter(Boolean).join('\n\n');
   let above = lines.join('\n');
   let choices = draft?.choices;
-  if (above && fresh.length > 0 && !readsAsBefore(above, below(above), fresh.length, data, choicesOf(draft))) {
+  if (above && fresh.length > 0 && !readsAsBefore(above, below(above), fresh, data, choicesOf(draft), then)) {
     // Lines without numbers mean something else once numbered lessons stand below them: they get our own form first.
     const tidy = tidyPage(above, data, loadedNow, choicesOf(draft));
     if (tidy) [above, choices] = [tidy.text, tidy.choices];
@@ -231,9 +231,10 @@ export function bringOnto(draft: Draft | null, data: CommonplaceYear, lessons: L
 }
 
 /** Whether everything on the page is still read as it was, with these lessons below it. */
-function readsAsBefore(before: string, after: string, more: number, data: CommonplaceYear, choices: Choices): boolean {
-  const [was, is] = [before, after].map((text) => lessonsOnPage(text, data, choices));
-  return is.length === was.length + more && was.every((l, i) => l.key === is[i].key && readAlike(l.read, is[i].read, data.year));
+function readsAsBefore(before: string, after: string, fresh: Lesson[], data: CommonplaceYear, choices: Choices, then: Map<UUID, string>): boolean {
+  const loaded = [...[...then].map(([id, text]) => ({ id, text })), ...fresh.map((l) => ({ id: l.id, text: lessonToText(data, l) }))];
+  const [was, is] = [before, after].map((text) => lessonsOnPage(text, data, choices, loaded));
+  return is.length === was.length + fresh.length && was.every((l, i) => l.key === is[i].key && readAlike(l.read, is[i].read, data.year));
 }
 
 // ---------------------------------------------------------------
@@ -242,9 +243,12 @@ function readsAsBefore(before: string, after: string, more: number, data: Common
 
 const LABELS = { title: 'Title', who: 'Who', from: 'From', themes: 'Themes', date: 'Date', links: 'See also', original: 'Original', reflection: 'Reflection' } as const;
 
+/** Whether a line is a lesson of its own is no question any more once it has a number. */
+const SETTLED = 'Divided line by line';
+
 /** A lesson of the page in our own form, with everything it says there, and every doubt about it that its card shows. */
 function write(item: PlanItem, r: ReadLesson, number: string, year: number): string {
-  const doubts = item.lesson && item.changes.length === 0 ? lostWords(r) : r.checks;
+  const doubts = item.lesson && item.changes.length === 0 ? lostWords(r) : r.checks.filter((c) => c !== SETTLED);
   const notes = [...new Set([...doubts, ...item.asides])].map(writeAside);
   const emptied = (Object.keys(LABELS) as Array<keyof typeof LABELS>).filter((f) => r.emptied.includes(f)).map((f) => `${LABELS[f]}:`);
   const add = (text: string, more: string[] = []) => [text, ...emptied, ...more, ...notes].join('\n');
@@ -292,7 +296,7 @@ export function tidyPage(text: string, data: CommonplaceYear, loaded: Loaded[], 
   const head = year ? `${year}${theme ? `|${theme}` : ''}\n\n` : '';
   const tidy =
     head + pieces.map((p, i) => (i === 0 ? '' : p.note && pieces[i - 1].note && pieces[i - 1].n === p.n - 1 ? '\n' : '\n\n') + p.text).join('');
-  const names = lessonsOnPage(tidy, inYear, { ...choices, split: undefined });
+  const names = lessonsOnPage(tidy, inYear, { ...choices, split: undefined }, loaded);
   if (names.length !== plan.items.length) return null;
   const next = { ...renamed(choices, new Map(plan.items.map((item, i) => [item.key, names[i].key]))) };
   // The page has numbers now: it needs no telling how it is divided.
