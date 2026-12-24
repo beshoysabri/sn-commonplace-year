@@ -83,12 +83,13 @@ const isPlain = (page: Page, u: Unit) =>
 function doubtAbout(units: Unit[], i: number, around: Around, aboveLesson: boolean): string | null {
   const unit = units[i];
   const [first, last] = [i === 0, i === units.length - 1];
+  // Nothing else on the page: it is what he wants to write down.
+  if (units.length === 1 && !around.above && !around.below && !around.outside) return null;
   const where = first && last ? (around.above && around.below ? 'around' : around.below ? 'before' : around.above ? 'after' : null) : first ? 'before' : last ? 'after' : null;
   if (around.outside || isChatter(unit.lines) || (where && isTalk(unit.lines, where))) return 'no lesson';
   const line = unit.lines.length === 1 && !isEscaped(unit.lines[0].s) ? unmark(unit.lines[0].s.trim()) : '';
   const open = !!line && !SENTENCE_END.test(line);
   if (units.length === 1) {
-    if (!around.above && !around.below) return null;
     const heading = around.below && !around.above && !around.own && (open || around.attached);
     return heading ? 'no lesson' : around.under ? withoutNumber(around.under) : 'It stands outside the list';
   }
