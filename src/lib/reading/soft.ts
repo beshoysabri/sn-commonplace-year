@@ -101,8 +101,8 @@ function holdsForAll(page: Page, groups: Group[]): boolean {
 function headingAbove(page: Page, list: List, waiting: Group[]): Above[] {
   const { intro } = list;
   const named = list.items.every((x) => look(page, x.lines).name);
-  const read = (line: Line): Above[] => {
-    const label = readLabel(line.s) ? readTopLabel(line, page.options) : null;
+  const read = (line: Line, _: number, beside: Line[]): Above[] => {
+    const label = readLabel(line.s) ? readTopLabel(line, page.options, beside) : null;
     const heading = label ? { above: [label] } : readLabel(line.s) ? null : headingOf(page, line, named);
     if (!heading || heading.left) leave(page, line);
     page.tops.push(...(heading?.above ?? []));
