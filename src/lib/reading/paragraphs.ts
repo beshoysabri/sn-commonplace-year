@@ -1,12 +1,12 @@
 /** Paragraphs with what belongs to them: a name below, labels above, the rest of an open quotation. */
 import { headingText, isChatter, isTalk, readTopLabel } from './around';
 import { readDate } from './dates';
-import { readsAsTitle } from './lesson';
+import { readsAsTitle, type Above } from './lesson';
 import { partsOf } from './lines';
 import { readMark } from './marks';
 import { isArabicNameBeside, isOnlyName, maySignArabic, nameLine, readCredit } from './names';
 import { add, headingOf, kindOf, leave, look, standsAbove, text, withoutNumber, type Around, type Group, type GroupKind, type Page, type Said } from './page';
-import { isArabic, isEscaped, isOpenQuotation, opensQuote, readLabel, SENTENCE_END, tagsBehind, unmark, words } from './text';
+import { isArabic, isEscaped, isOpenQuotation, isTagLine, opensQuote, readLabel, SENTENCE_END, tagsBehind, tagsIn, unmark, words } from './text';
 import type { Line, Split } from './types';
 
 /**
@@ -57,13 +57,28 @@ export function paragraphs(page: Page, groups: Group[], around: Around, alone: b
     const listed = parts.length === 1 && holdsList(page, unit.lines) ? 'Its list may be lessons of their own' : null;
     const check = top.check ?? unit.check ?? around.check ?? numbered ?? listed ?? doubt;
     // Labels above a paragraph hold for each lesson it turns out to be.
-    const shared = parts.length > 1 ? unit.above.flatMap((l) => readTopLabel(l, page.options, unit.above) ?? []) : [];
+    const shared = parts.length > 1 ? [...unit.above.flatMap((l) => saysFor(page, l, unit.above) ?? []), ...onTop(page, parts.map((p) => p.lines))] : [];
     parts.forEach(({ lines, check: own }, k) => {
       const above = k === 0 && unit.above.length > 0 ? [...unit.above, { s: '', n: unit.above[unit.above.length - 1].n }] : [];
       const context = k > 0 ? [...shared, ...(around.context ?? [])] : around.context;
       add(page, split, { lines: [...above, ...lines], context, ...((own ?? check) ? { check: (own ?? check)! } : {}) });
     });
   });
+}
+
+/** What a label, a day or hashtags give to the lessons they stand above. */
+export function saysFor({ options }: Page, line: Line, beside: Line[]): Above | null {
+  if (isEscaped(line.s)) return null;
+  if (isTagLine(line.s)) return { line, gives: { themes: tagsIn(line.s) } };
+  const date = readDate(line.s, options.year);
+  return date ? { line, gives: { date } } : readTopLabel(line, options, beside);
+}
+
+/** Such lines right above the first of several lessons, and nothing like them further down: they hold for all. */
+function onTop(page: Page, [first, ...others]: Line[][]): Above[] {
+  const says = first.map((l) => saysFor(page, l, first));
+  const until = says.indexOf(null);
+  return until < 1 || others.flat().some((l) => !!saysFor(page, l, []) || !!readLabel(l.s)) ? [] : says.slice(0, until).flatMap((x) => x ?? []);
 }
 
 /** "What Father used to say / (in the hospital) / - Ask the second question. / - …" */

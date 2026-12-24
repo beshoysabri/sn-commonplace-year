@@ -255,3 +255,25 @@ describe('a day below bullets', () => {
     expect(checks('- Reply before lunch.\n- Bring an umbrella.\n\n12 March 2026')[2]).toEqual(['It stands outside the list']);
   });
 });
+
+describe('one label or one day on top', () => {
+  const [one, two] = ['“You can tell whether a man is clever by his answers.”', '“Nations are but their morals.”'];
+  const pages = [`${one} — Naguib Mahfouz\n${two} — Ahmed Shawqi`, `${one}\n— Naguib Mahfouz\n${two}\n— Ahmed Shawqi`, `- ${one} — Naguib Mahfouz\n- ${two} — Ahmed Shawqi`];
+
+  it.each([
+    ['Themes: wit', { themes: ['wit'] }],
+    ['#wit', { themes: ['wit'] }],
+    ['12 March 2026', { date: '2026-03-12' }],
+    ['Date: 12 March 2026', { date: '2026-03-12' }],
+    ['From: The Beggar', { from: [{ title: 'The Beggar' }] }],
+    ['التاريخ: ١٢ مارس ٢٠٢٦', { date: '2026-03-12' }],
+  ])('%s holds for all below it, when none of them has its own', (top, gives) => {
+    for (const page of pages) for (const gap of ['\n', '\n\n']) {
+      expect(read(top + gap + page).lessons, top + gap + page).toMatchObject([{ body: one, who: ['Naguib Mahfouz'], ...gives }, { body: two, who: ['Ahmed Shawqi'], ...gives }]);
+    }
+  });
+
+  it('and only for the first one when another has its own', () => {
+    expect(read(`Themes: wit\n${one} — Naguib Mahfouz\nThemes: morals\n${two} — Ahmed Shawqi`).lessons.map((l) => l.themes)).toEqual([['wit'], ['morals']]);
+  });
+});
