@@ -12,12 +12,12 @@
  */
 import { compareLesson, everyone, MOVED_ON, readAlike, type Change, type Loaded } from './compare';
 import { splitSynthesis } from './fragments';
-import { isAside, lessonToText, lostWords, readAside, readOwn } from './lesson-text';
+import { isAside, lostWords, readAside, readOwn } from './lesson-text';
 import { parseMarkdown } from './markdown';
 import { pairUp, type BookLesson } from './match';
 import { lastIndex, numberDispenser, numberKey, numberWriter, readNumber } from './numbering';
 import { entityName, type Entity, type LinkKind } from './ops';
-import { lessonOf, readLessons, type Line, type ReadLesson, type Reading, type ReadOptions } from './reading';
+import { readLessons, type Line, type ReadLesson, type Reading, type ReadOptions } from './reading';
 import { cleanLines } from './reading/text';
 import { editDistance, probablySameName, textKey, words } from './similar';
 import type { Applied } from './apply';
@@ -169,7 +169,7 @@ function readPage(text: string, options: ReadOptions): Page {
 function asBrought(page: Page, loaded: Loaded[], data: CommonplaceYear): Page {
   const { lines, reading } = page;
   if (loaded.length === 0) return page;
-  const book = new Map(data.lessons.map((l) => [l.id, l]));
+  const numbers = new Map(data.lessons.map((l) => [l.id, numberKey(l.number)]));
   const byStart = new Map(reading.lessons.map((r) => [r.lines[0], r]));
   const byNumber = new Map(reading.lessons.flatMap((r) => (r.number ? [[numberKey(r.number), r] as const] : [])));
   const starts = new Map<string, number[]>();
@@ -184,25 +184,26 @@ function asBrought(page: Page, loaded: Loaded[], data: CommonplaceYear): Page {
     leftOut = leftOut.filter((l) => l.n < from || l.n > to);
   };
   for (const { id, text } of loaded) {
-    const lesson = book.get(id);
-    if (!lesson) continue;
     const own = cleanLines(text).map((l) => l.s);
     const from = starts.get(own[0])?.find((n) => own.every((s, i) => s === lines[n + i]) && !lines[n + own.length]?.trim());
-    const first = from === undefined ? byNumber.get(numberKey(lesson.number)) : byStart.get(from);
+    const first = from === undefined ? byNumber.get(numbers.get(id) ?? '') : byStart.get(from);
     if (!first || !lessons.includes(first)) continue;
     if (from !== undefined) {
       const to = from + own.length - 1;
       if (first.lines[1] > to || (first.lines[1] === to && first.number)) continue;
-      const whole = lessonToText(data, lesson) === text ? lessonOf(data, id) : readOwn(text, data.year);
+      const whole = readAs(text, first.number, data.year);
       if (whole) put(first, to, whole);
       continue;
     }
     const to = goesOn(lines, first.lines[1], own);
-    const longer = to > first.lines[1] ? readOwn(lines.slice(first.lines[0], to + 1).join('\n'), data.year) : null;
+    const longer = to > first.lines[1] ? readAs(lines.slice(first.lines[0], to + 1).join('\n'), first.number, data.year) : null;
     if (longer && isMoreOf(longer, first)) put(first, to, longer);
   }
   return lessons === reading.lessons ? page : { ...page, reading: { ...reading, lessons, leftOut } };
 }
+
+/** Our own text, read as it is written. Its number is known already, however this year writes them. */
+const readAs = (text: string, number: string | undefined, year: number) => readOwn(number && text.startsWith(number) ? `#${text.slice(number.length)}` : text, year);
 
 /** The last line up to which the page goes on, below a line, as the text did that was brought in. */
 function goesOn(lines: string[], end: number, own: string[]): number {
