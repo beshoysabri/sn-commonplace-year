@@ -17,11 +17,14 @@ https://beshoysabri.github.io/sn-commonplace-year/ext.json
 
 ### Highlights
 
-- **8 Views** — Book, List, Quotes, Calendar, People, Themes, References, Insights
+- **8 Views** — Book, Desk, Quotes, Calendar, People, Themes, References, Insights
+- **The Desk** — paste or type any number of lessons as text and see each one before it goes in; edit the whole year as a table; fill what is missing; undo everything.
 - **Sources as first-class pages** — not tags. The Carl Jung page becomes a mini-essay over years.
 - **Per-fragment attribution** — one lesson can fuse Hannibal, Rumi, Kabir, Kierkegaard under one theme, each fragment with its own source.
 - **Bookish typography** — giant year numeral, typeset lesson blocks, hair-rule reflections, optional warm Paper Mode.
+- **Arabic as Arabic** — set in IBM Plex Sans Arabic (the face of the Levanta themes), read from the right, in the PDF too.
 - **PDF keystone** — export a properly typeset Book of the Year: title page, indexes, bibliography.
+- **WordPress** — copy the year as blocks and paste it into a page or a post.
 - **Human-readable storage** — the note body is markdown you could edit by hand.
 - **Full SN theme support** — tracks the active Standard Notes theme via CSS variables.
 - **Mobile ready** — responsive down to iPhone 16 widths.
@@ -35,7 +38,7 @@ https://beshoysabri.github.io/sn-commonplace-year/ext.json
 | View | Description |
 |------|-------------|
 | **Book** | The literary default. Chapter opener, typographic lesson blocks, per-fragment attributions, hair-ruled synthesis, boxed reflections. |
-| **List** | Dense, sortable, groupable. Shift-click multi-select with bulk actions. |
+| **Desk** | Where the year is worked on. **Write** is a page of text; **Table** is a sheet on a wide screen and cards on a phone. |
 | **Quotes** | Pure quote stream, sorted by lesson / date / source / length. Strips away every other affordance so the voices carry. |
 | **Calendar** | 12-month mini-grid with heatmap intensity, popover per day, undated tray beneath. |
 | **People** | Left sidebar of every source. Right pane is the source's own page — biography, reverence, timeline of every citing lesson, co-citations. |
@@ -50,7 +53,9 @@ https://beshoysabri.github.io/sn-commonplace-year/ext.json
 - Original-language text (Latin, Sanskrit, Chinese — whatever it came in)
 - Reflection paragraph
 - Priority flag — mark important with one keystroke, export just your canon
-- Theme multi-select + single reference, both with quick-create from the lesson form
+- Any number of names, themes and books, made as you type them
+- The lesson window saves by itself; Previous and Next go through the year, "Write another" keeps the names and themes
+- "Shareable" marks what may go into exports made for others
 
 ### Sources, References, Themes
 
@@ -62,7 +67,7 @@ Three independent entity types, each with its own modal and color palette:
 | **Reference** | _The Road Less Traveled_, a specific lecture, an essay | References view — bibliographic row, every linked lesson |
 | **Theme** | "path", "ego", "method" | Themes view — expandable chapter card |
 
-All three support inline quick-create from within the LessonModal — no context switch to add a new voice.
+All three are made as you type them, wherever a name can go. Two spellings of one name can be merged; a name no lesson uses any more goes by itself, unless you wrote something about it.
 
 ### On a Phone
 
@@ -71,15 +76,32 @@ All three support inline quick-create from within the LessonModal — no context
 - Edit and other hover-only actions show without hover on touch screens
 - The book's serif, Source Serif 4, ships with the plugin for phones and computers that lack Iowan Old Style and Palatino (Android, Linux)
 
-### Bullet-list Importer
+### The Desk
 
-Paste an existing bullet-list commonplace into the import dialog and it parses straight into a year:
+**Write** (`a`) is one page of text. Type, or paste a list as you have it: numbers or bullets, one paragraph for each quote, cells from a spreadsheet. Beside it stands what was understood, before anything is in the book:
 
-- `YEAR|THEME` header, `- YY#NN` lesson markers
-- Single- and multi-bullet lesson bodies
-- Per-fragment attribution (detects `A / B / C` body matched to `Author A / Author B / Author C`)
-- Append (with suffix collisions) or Replace modes
-- Live preview of detected lessons, sources, and per-fragment counts
+- a lesson that is there already is found by its number and words, and only the difference is shown, word by word;
+- what is added or changed starts ticked; taking something away never does;
+- a name that looks like one you have is asked about, not guessed;
+- "Edit as text" brings lessons from the book back onto the page.
+
+An unfinished page is kept in the note until you add it or clear it. The text the Desk writes itself, and reads best:
+
+```
+24#76 ★ A title
+A quote, on as many lines as it takes. /
+Another quote in the same lesson.
+— Lao Tzu / Kabir
+Themes: path, courage
+From: Tao Te Ching
+Date: 12 Mar
+Original (latin): …
+Reflection: …
+```
+
+**Table** is the year in cells: type over a cell, copy and paste blocks from and to a spreadsheet, fill down, sort, choose columns. "Without a theme: 11" shows only those, with the cursor where the work is. Tick lessons to give them a name, a book, a theme or a date together; Replace changes words across the year. On a phone the same lessons are cards, filled with a tap.
+
+Every change is saved at once and can be undone (`Ctrl+Z`), except those that came from another device.
 
 ### On-this-day Resurfacing
 
@@ -90,16 +112,21 @@ If today's month+day matches any lesson's date (year-agnostic), a subtle gold ba
 | Format | Notes |
 |--------|-------|
 | **PDF** | The keystone. A5 or US Letter, title page, optional dedication, people/theme indexes, bibliography, priority-only "canon" mode. |
+| **WordPress** | Blocks to paste into a page or a post: titles, quotes with their credit, reflections; by number or by theme. |
 | **Markdown** | Canonical (round-trips the `@commonplace` grammar) or readable (blog-friendly with headings and blockquotes). |
 | **CSV** | One row per lesson with RFC 4180 quoting. |
 | **Excel (.xlsx)** | Multi-sheet workbook: Cover, Lessons, Sources (with citation counts), References, Themes. |
+
+Each takes all lessons, the important ones, or the shareable ones. The text formats can be copied as well as saved; in the phone app, which can't save files, copying is the way out.
 
 ### Keyboard Shortcuts
 
 | Key | Action |
 |-----|--------|
-| `1`–`8` | Jump to view (Book, List, Quotes, Calendar, People, Themes, References, Insights) |
+| `1`–`8` | Jump to view (Book, Desk, Quotes, Calendar, People, Themes, References, Insights) |
+| `a` | Write or paste several lessons |
 | `n` | New lesson |
+| `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / redo |
 | `s` / `r` / `t` | New source / reference / theme |
 | `e` | Edit year summary |
 | `/` | Focus search |
@@ -111,18 +138,22 @@ If today's month+day matches any lesson's date (year-agnostic), a subtle gold ba
 | `Esc` | Close modal / clear search |
 | `?` | Shortcut overlay |
 
+In the Table: arrows move, `Enter` or typing edits, `Tab` goes right, `Shift` extends, `Ctrl+C` / `Ctrl+V` copy and paste, `Ctrl+D` fills down, `Ctrl+Enter` fills the whole selection, `Delete` clears, `Space` opens the lesson.
+
 ### Standard Notes Integration
 
 - Full theme support — automatically adapts to any SN theme (light or dark)
 - Data persists as human-readable markdown inside your SN note
 - Works on desktop, web, and mobile SN clients
-- Offline fallback via `localStorage` when running standalone
+- A change made on another device is merged, not overwritten
+- A locked note can be read and not changed
+- Outside Standard Notes the year is kept in `localStorage`
 - Paper Mode — opt-in warm parchment surface for Book view, independent of SN theme
 
 ### Mobile Support
 
 - Responsive layout tested to iPhone 16 (420px) widths
-- Header restructures into a three-row stack on narrow screens
+- The Table becomes a list of cards; the Write page fills the screen
 - Touch-friendly targets; bottom-sheet modals
 - People view stacks sidebar on top instead of side-by-side
 
@@ -161,6 +192,7 @@ If today's month+day matches any lesson's date (year-agnostic), a subtle gold ba
 | [jsPDF](https://github.com/parallax/jsPDF) 3 + [jspdf-autotable](https://github.com/simonbengtsson/jsPDF-AutoTable) 5 | Typeset Book PDF export |
 | [xlsx](https://github.com/SheetJS/sheetjs) 0.18 | Excel export |
 | [uuid](https://github.com/uuidjs/uuid) 13 | ID generation |
+| [IBM Plex Sans Arabic](https://www.ibm.com/plex/) | Arabic, in every view and in the PDF; the files of the Levanta themes (SIL OFL 1.1) |
 | [Source Serif 4](https://fonts.adobe.com/fonts/source-serif) via [Fontsource](https://fontsource.org/fonts/source-serif-4) | The book's serif where the system has none (SIL OFL 1.1) |
 | [Vitest](https://vitest.dev/) 3 + [Testing Library](https://testing-library.com/) 16 | Unit and component tests |
 
@@ -193,6 +225,7 @@ npm install
 | `npm run lint` | ESLint (flat config) |
 | `npm test` | Vitest run (unit + component) |
 | `npm run test:watch` | Vitest watch mode |
+| `npm run preview:page` | One HTML file with a working copy and a made-up year, to look at outside Standard Notes (`preview.local/`) |
 
 ### Local Development with Standard Notes
 
@@ -273,6 +306,8 @@ The note body is a small, handwritten-style markdown grammar. Section separator 
     Four voices, one argument. The path is a verb, not a noun.
 ```
 
+Names with commas, semicolons or quotes in them are written in `"quotes"`. An unfinished Write page is kept at the end as `@draft:`, each of its lines behind `| `. Text above `@commonplace:` is never thrown away: it goes onto the Write page.
+
 `parseMarkdown(serializeMarkdown(x))` is structurally equal to `x` (modulo regenerated UUIDs, which the markdown intentionally doesn't encode for readability).
 
 ---
@@ -281,49 +316,34 @@ The note body is a small, handwritten-style markdown grammar. Section separator 
 
 ```
 src/
+  main.tsx                      # Makes the store and the bridge before React
+  App.tsx                       # Views, dialogs, shortcuts
   components/
-    Header.tsx                  # Year + theme + view switcher + actions
-    ChapterOpener.tsx           # Giant year numeral + summary
-    LessonBookEntry.tsx         # Typographic lesson block
-    LessonModal.tsx             # Full edit form
-    SourceModal.tsx
-    ReferenceModal.tsx
-    ThemeModal.tsx
-    YearSummaryModal.tsx
-    ExportDialog.tsx
-    ImportDialog.tsx            # Bullet-list importer
-    OnThisDayBanner.tsx
-    views/
-      BookView.tsx
-      ListView.tsx
-      QuotesView.tsx
-      CalendarView.tsx
-      PeopleView.tsx
-      ThemesView.tsx
-      ReferencesView.tsx
-      InsightsView.tsx
-    shared/                     # Reusable UI (Modal, ColorPicker, chips…)
-    lesson/
-      FragmentAttributionEditor.tsx
+    Header.tsx  ChapterOpener.tsx  LessonBookEntry.tsx  OnThisDayBanner.tsx
+    LessonWindow.tsx            # One lesson; saves by itself
+    desk/                       # Desk, Write, Table, Cards, Picker, SelectionBar, Replace
+    views/                      # Book, Quotes, Calendar, People, Themes, References, Insights
+    SourceModal / ReferenceModal / ThemeModal / YearSummaryModal / ExportDialog
+    PlainNote.tsx               # A note that is not a year is shown, not changed
+    shared/                     # Modal, chips, colour picker…
   lib/
-    sn-api.ts                   # Standard Notes postMessage bridge
-    markdown.ts                 # parseMarkdown + serializeMarkdown
-    import.ts                   # Bullet-list parser
-    data.ts                     # Factories + createSampleYear
-    fragments.ts                # splitSynthesis + per-fragment helpers
-    colors.ts                   # 18-color shared palette + hex helpers
-    dates.ts                    # parseLocalDate + isoWeek + todayIso
-    calendar.ts                 # monthGrid + onThisDayLessons
-    search.ts                   # filterLessons + searchAll
-    stats.ts                    # summaryStats + topSources + co-citations
-    export-md.ts                # canonical + readable markdown
-    export-csv.ts
-    export-xlsx.ts
-    export-pdf.ts               # jsPDF-based typeset Book
-    icons.tsx                   # Inline SVG icon set
-  types/
-    commonplace.ts              # All exported types
-  styles.css                    # All design tokens + component styles
+    sn-bridge.ts                # Standard Notes' component protocol
+    store.ts                    # The year, undo, saving, changes from other devices
+    markdown.ts                 # parseMarkdown + serializeMarkdown (the note)
+    identity.ts                 # The same lesson before and after a reload; merging
+    reading/                    # Any list of lessons, read into fields (with a corpus of tests)
+    lesson-text.ts              # Lessons as the text above
+    plan.ts                     # A page against the year: new, changed, same; and applying it
+    table.ts                    # Cells: copy, paste, fill, clear
+    ops.ts  numbering.ts  replace.ts  missing.ts  similar.ts  search.ts  diff.ts
+    export-pdf.ts  export-wordpress.ts  export-md.ts  export-csv.ts  export-xlsx.ts
+    arabic.ts  colors.ts  dates.ts  calendar.ts  stats.ts  fragments.ts  icons.tsx
+  sample/demo.ts                # A made-up year for the preview page and tests
+  test/                         # A stand-in for Standard Notes, random years
+  types/commonplace.ts          # All exported types
+  fonts.css  fonts/             # Arabic
+  styles.css  desk.css          # Design tokens and component styles
+preview/                        # The page made by `npm run preview:page`
 ```
 
 ---
@@ -334,11 +354,11 @@ src/
 2. Create a feature branch (`git checkout -b feature/my-feature`)
 3. Run `npm run lint && npm test && npm run build` before submitting
 4. Keep the markdown grammar round-trip invariant — every existing test in `src/lib/markdown.test.ts` must continue to pass
-5. If you add a new field to `CommonplaceYear` / `Lesson` / `Source` / `Reference` / `Theme`, update parser, serializer, modal, and export helpers in the same change
+5. If you add a new field to `CommonplaceYear` / `Lesson` / `Source` / `Reference` / `Theme`, update parser, serializer, reader (`lib/reading`), lesson window, and exports in the same change
 6. Open a Pull Request
 
 ---
 
 ## License
 
-MIT © Beshoy Sabri — see [LICENSE](LICENSE).
+MIT © Beshoy Sabri — see [LICENSE](LICENSE). The fonts are under the SIL Open Font License: [LICENSE-3RD-PARTY.txt](public/LICENSE-3RD-PARTY.txt).

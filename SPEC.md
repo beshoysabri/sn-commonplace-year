@@ -1,5 +1,7 @@
 # `sn-commonplace-year` — Claude Code Kickstart Prompt
 
+> The plan the first version was built from, kept as it was. Since 0.2.0 the Desk stands in for the List view, the bullet-list importer and the lesson modal described here; the [README](README.md) says how things are now.
+
 > A single-year commonplace book editor plugin for Standard Notes.
 > One note = one year. A living chapter in the user's intellectual autobiography.
 
