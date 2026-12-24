@@ -41,6 +41,8 @@ const labelOf = (column: ColumnId) => COLUMNS.find((c) => c.id === column)!.labe
 /** What takes typing by itself, and what is open above the table. */
 const FIELDS = 'input:not([type="checkbox"]), textarea, select';
 const ELSEWHERE = '[role="dialog"], [data-takes-keys]:not(.cp-table)';
+/** So near to its edge a drag moves the sheet. */
+const EDGE = 16;
 
 export interface TableHandle {
   /** The keys come back to the marked cell, or to the table. False when they are not wanted here. */
@@ -590,6 +592,40 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
       window.removeEventListener('focus', keysBack);
     };
   }, [keysBack]);
+  /** Dragged to the edge, the sheet goes on, as any sheet does, and the mark with it. */
+  const reach = useEvent((x: number, y: number): boolean => {
+    const el = box.current;
+    if (!el || !dragging.current || !mark || writing || picking) return false;
+    const { left, right, top, bottom } = el.getBoundingClientRect();
+    const head = el.querySelector('.cp-tr-head')?.getBoundingClientRect().bottom ?? top;
+    const past = (at: number, from: number, to: number) => (at > to - EDGE ? Math.min(24, at - to + EDGE) : at < from + EDGE ? Math.max(-24, at - from - EDGE) : 0);
+    const [across, down] = [past(x, left, right), past(y, head, bottom)];
+    const outside = x < left || x > right || y < head || y > bottom;
+    if ((!across && !down) || (!outside && !isRange(mark))) return false;
+    const { scrollLeft, scrollTop } = el;
+    el.scrollBy(across / 2, down / 2);
+    const under = document.elementFromPoint(Math.min(right - 4, Math.max(left + 4, x)), Math.min(bottom - 4, Math.max(head + 4, y)));
+    const [row, column] = (under?.closest('[data-cell]')?.getAttribute('data-cell') ?? '').split(':').map(Number);
+    if (sheet.rows[row] && sheet.columns[column]) setMarked(stretch(mark, { row: sheet.rows[row], column: sheet.columns[column] }, sheet));
+    return el.scrollTop !== scrollTop || el.scrollLeft !== scrollLeft;
+  });
+  useEffect(() => {
+    let frame = 0;
+    let at = { x: 0, y: 0 };
+    const go = () => {
+      frame = reach(at.x, at.y) ? requestAnimationFrame(go) : 0;
+    };
+    const move = (e: PointerEvent) => {
+      if (!dragging.current || e.buttons !== 1) return;
+      at = { x: e.clientX, y: e.clientY };
+      frame ||= requestAnimationFrame(go);
+    };
+    window.addEventListener('pointermove', move);
+    return () => {
+      window.removeEventListener('pointermove', move);
+      cancelAnimationFrame(frame);
+    };
+  }, [reach]);
   const tick = (id: UUID, range: boolean) => {
     const next = new Set(selected);
     const from = lastTicked.current ? rows.findIndex((l) => l.id === lastTicked.current) : -1;
