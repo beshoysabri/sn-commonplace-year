@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { copyText, useMedia, useMenu, NARROW } from '../../lib/hooks';
+import { useImperativeHandle, useRef, useState } from 'react';
+import { copyText, useHeight, useMedia, useMenu, NARROW } from '../../lib/hooks';
 import { CloseIcon, StarFilledIcon, StarOutlineIcon } from '../../lib/icons';
 import { lessonsToText } from '../../lib/lesson-text';
 import { removeLessons, renumber, setField, setImportant, setVisibility, tidyNames, type LinkKind } from '../../lib/ops';
@@ -26,6 +26,10 @@ interface SelectionBarProps {
 export function SelectionBar({ ref, store, data, ids, onClear, onBack, onEditAsText }: SelectionBarProps) {
   const [picking, setPicking] = useState<LinkKind | null>(null);
   const [more, setMore] = useState(false);
+  const bar = useRef<HTMLDivElement>(null);
+  useImperativeHandle(ref, () => bar.current!);
+  // The message at the bottom stands above it.
+  useHeight(bar, '--cp-bar');
   /** The button the names were opened with: they stand beside it, and it gets the keys back. */
   const opener = useRef<HTMLButtonElement | null>(null);
   const narrow = useMedia(NARROW);
@@ -44,7 +48,7 @@ export function SelectionBar({ ref, store, data, ids, onClear, onBack, onEditAsT
 
   return (
     <div
-      ref={ref}
+      ref={bar}
       className="cp-selbar"
       role="toolbar"
       aria-label="Selected lessons"

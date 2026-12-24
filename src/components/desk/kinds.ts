@@ -1,8 +1,7 @@
 import { ensureNamed, entityName, linkedIds, setLink, tidyNames, type Entity, type LinkKind } from '../../lib/ops';
-import { splitMarked } from '../../lib/reading/text';
 import { fold, textKey } from '../../lib/similar';
 import type { YearStore } from '../../lib/store';
-import { COLUMNS, type Pasted } from '../../lib/table';
+import { COLUMNS, itemsIn, type Pasted } from '../../lib/table';
 import type { CommonplaceYear, UUID } from '../../types/commonplace';
 
 export const KIND_WORDS: Record<LinkKind, { title: string; one: string; many: string; add: string }> = {
@@ -56,8 +55,7 @@ export function namesTyped(data: CommonplaceYear, kind: LinkKind, typed: string)
   if (!typed.trim()) return [];
   const whole = same(list, typed);
   if (whole) return [whole];
-  const items = splitMarked(typed.replace(/،/g, ',').replace(/؛/g, ';'), kind === 'themes' ? ',' : ';');
-  const names = items.flatMap(({ text, quoted }) =>
+  const names = itemsIn(list.map(entityName), typed, kind === 'themes' ? ',' : ';').flatMap(({ text, quoted }) =>
     quoted ? [same(list, text) ?? text] : (kind === 'themes' ? [text] : apart(list, text)).map((name) => meantBy(list, kind, name) ?? name),
   );
   const key = (n: Entity | string) => (typeof n === 'string' ? flat(n) : n.id);

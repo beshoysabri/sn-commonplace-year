@@ -606,10 +606,11 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
   const [steady] = useState(actions);
 
   const widths = columns.map((c) => {
+    if (c === 'number') return 'var(--cp-number)';
     const { width, least } = COLUMNS.find((x) => x.id === c)!;
     return `minmax(${least}px, ${c === 'text' ? '1fr' : c === 'reflection' || c === 'title' || c === 'original' ? '0.7fr' : `${width}px`})`;
   });
-  const least = columns.reduce((sum, c) => sum + COLUMNS.find((x) => x.id === c)!.least, 0);
+  const least = columns.reduce((sum, c) => sum + (c === 'number' ? 0 : COLUMNS.find((x) => x.id === c)!.least), 0);
 
   return (
     <div
@@ -625,7 +626,7 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
         e.stopPropagation();
         onSelect(new Set());
       }}
-      style={{ '--cp-columns': widths.join(' '), '--cp-table-width': `${least}px` } as React.CSSProperties}
+      style={{ '--cp-columns': widths.join(' '), '--cp-table-width': `calc(${least}px + var(--cp-number))` } as React.CSSProperties}
     >
       {!mark && (
         <div

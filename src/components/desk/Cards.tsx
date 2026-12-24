@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { setImportant, updateLessons, type Entity } from '../../lib/ops';
 import { dirOf } from '../../lib/arabic';
 import { splitSynthesis } from '../../lib/fragments';
-import { useEvent, useGrow, useInSight, useLongPress, whenLeft } from '../../lib/hooks';
+import { glide, useEvent, useGrow, useInSight, useLongPress, whenLeft } from '../../lib/hooks';
 import { CheckIcon, StarFilledIcon, StarOutlineIcon } from '../../lib/icons';
 import { writeDate } from '../../lib/lesson-text';
 import type { Missing } from '../../lib/missing';
@@ -274,5 +274,5 @@ function onNext(e: React.KeyboardEvent<HTMLInputElement>, commit: () => void) {
     return;
   }
   field.focus({ preventScroll: true });
-  next!.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  next!.scrollIntoView({ block: 'start', behavior: glide() });
 }

@@ -73,6 +73,24 @@ export function useMedia(query: string): boolean {
 /** Below this the Table is a list of cards. */
 export const NARROW = '(max-width: 699px)';
 
+/** Tells the stylesheet how high something is, for what has to keep clear of it. */
+export function useHeight(ref: RefObject<HTMLElement | null>, name: `--${string}`) {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const app = el?.closest<HTMLElement>('.app');
+    if (!el || !app || typeof ResizeObserver === 'undefined') return;
+    const seen = new ResizeObserver(() => app.style.setProperty(name, `${el.offsetHeight}px`));
+    seen.observe(el);
+    return () => {
+      seen.disconnect();
+      app.style.removeProperty(name);
+    };
+  }, [ref, name]);
+}
+
+/** Scrolling glides, except for who asked his device for less motion. */
+export const glide = (): ScrollBehavior => (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
+
 /** A text area that is as tall as its text, also when the phone is turned or its font arrives. */
 export function useGrow(ref: RefObject<HTMLTextAreaElement | null>, value: string, on = true) {
   const fit = useCallback(() => {

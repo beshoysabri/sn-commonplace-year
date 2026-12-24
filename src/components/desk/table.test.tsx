@@ -210,6 +210,26 @@ describe('an open cell', () => {
     expect(app.store.getSnapshot().undo).toBeNull();
   });
 
+  it('is saved every so often while he types without a pause, and all of it is one step', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const app = await openTable();
+    await click(app, 2, TEXT);
+    await app.user.keyboard('{Enter}');
+    const words = ' I leave the house before I have to and I walk';
+    for (const letter of words) {
+      await app.user.keyboard(letter);
+      act(() => void vi.advanceTimersByTime(150));
+    }
+    // Seven seconds, and never still for longer than a sixth of one.
+    expect(app.sn.saves().length).toBeGreaterThanOrEqual(3);
+    expect(app.sn.saves().at(-1)!.text).toContain('Leave ten minutes earlier. I leave the house before');
+    await app.user.keyboard('{Enter}');
+    expect(lesson(app.saved(), '26#3')!.body).toBe(`Leave ten minutes earlier.${words}`);
+    await app.user.keyboard('{Control>}z{/Control}');
+    expect(lesson(app.saved(), '26#3')!.body).toBe('Leave ten minutes earlier.');
+    expect(app.store.getSnapshot().undo).toBeNull();
+  });
+
   it('is as it was after Escape, also when it was saved in between', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const app = await openTable();
@@ -492,6 +512,35 @@ describe('the keys', () => {
   });
 });
 
+describe('the View menu', () => {
+  const choose = async (app: App, name: string, role = 'menuitemcheckbox') => {
+    await app.user.click(screen.getByRole('button', { name: 'View' }));
+    await app.user.click(screen.getByRole(role, { name }));
+  };
+  const headings = () => screen.getAllByRole('columnheader').map((h) => h.textContent);
+  const numbers = () => [...document.querySelectorAll('span.cp-td-number')].map((e) => e.textContent);
+
+  it('sorts by number, and goes back to the order of the book', async () => {
+    const year = yearOf('26#1\nFirst.\n\n26#2\nSecond.\n\n26#3\nThird.');
+    const app = openApp({ ...year, lessons: [...year.lessons].reverse() });
+    await app.desk('Table');
+    expect(numbers()).toEqual(['26#3', '26#2', '26#1']);
+    await choose(app, 'Number', 'menuitemradio');
+    expect(numbers()).toEqual(['26#1', '26#2', '26#3']);
+    await choose(app, 'As in the book', 'menuitemradio');
+    expect(numbers()).toEqual(['26#3', '26#2', '26#1']);
+  });
+
+  it('shows and hides columns, also in a locked note, where nothing can be kept', async () => {
+    const app = await openTable(YEAR, { locked: true });
+    await choose(app, 'Reflection');
+    expect(headings()).toEqual(['Number', 'Text', 'Who', 'Themes', 'From', 'Date', 'Reflection']);
+    await app.user.click(screen.getByRole('menuitemcheckbox', { name: 'From' }));
+    expect(headings()).toEqual(['Number', 'Text', 'Who', 'Themes', 'Date', 'Reflection']);
+    expect(app.sn.saves()).toHaveLength(0);
+  });
+});
+
 describe('pasting', () => {
   const paste = (plain: string, html = '') => fireEvent.paste(document.activeElement!, { clipboardData: { getData: (type: string) => (type === 'text/html' ? html : plain) } });
   const sheet = (rows: string[][]) => [rows.map((r) => r.join('\t')).join('\n'), `<table>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>`] as const;
@@ -589,6 +638,7 @@ describe('pasting', () => {
     expect(message()).toContain('There is nothing to paste.');
     await click(app, 0, WHO);
     paste('');
+    paste('', '<table><tr><td><img src="x.png"></td></tr></table>');
     // An empty cell that was copied here empties another one, but makes no lesson.
     const empty = '<span data-commonplace-columns="who"></span>';
     await click(app, 6, TEXT);

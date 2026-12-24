@@ -149,6 +149,18 @@ describe('filling in what is missing', () => {
     expect(saved()!.lessons[1].reflection).toBe('I walked home. The whole way.');
   });
 
+  it('goes to the next card at once for who asked his phone for less motion', async () => {
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+    const { user } = await fill('title');
+    await user.type(within(card(1)).getByRole('textbox'), 'One{Enter}');
+    expect(scrolled).toHaveBeenLastCalledWith({ block: 'start', behavior: 'smooth' });
+    const usual = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ ...usual(query), matches: query.includes('reduced-motion') || usual(query).matches })) as typeof window.matchMedia;
+    await user.keyboard('Two{Enter}');
+    expect(scrolled).toHaveBeenLastCalledWith({ block: 'start', behavior: 'auto' });
+    scrolled.mockRestore();
+  });
+
   it('keeps the field when the names to choose from change', async () => {
     const { user } = await fill('theme');
     const inside = () => [...card(5).querySelector('.cp-fill')!.children].map((e) => e.className);
