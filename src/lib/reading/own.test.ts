@@ -159,6 +159,13 @@ describe('our own text, read like any other list', () => {
     expect(markLines(['One.', '', '“Two.” — Rumi', '', 'Three.', 'Themes: x', '★ y'])).toEqual(['One.', '', '\\“Two.” — Rumi', '', 'Three.', '\\Themes: x', '\\★ y']);
   });
 
+  it('the words of a list need no mark, a name that could belong to the text does', () => {
+    expect(markLines(['Places I love:', '- Cairo', '- Aswan'])).toEqual(['Places I love:', '- Cairo', '- Aswan']);
+    expect(markLines(['Three rules', '- Patience', '- Courage'])).toEqual(['Three rules', '- Patience', '- Courage']);
+    expect(markLines(['I met three poets.', '- Rumi', '- Hafez'])[1]).toBe('\\- Rumi');
+    expect(markLines(['Festina lente', '- Augustus'])).toEqual(['Festina lente', '\\- Augustus']);
+  });
+
   it('a title that reads like a quotation or a sentence gets its label', () => {
     const l = { body: 'Text.', emptied: [], guessed: [], checks: [], lines: [0, 0] as [number, number] };
     expect(writeLesson({ ...l, number: '24#1', title: 'On beginning' }, 2024)).toBe('24#1 On beginning\nText.');

@@ -174,7 +174,7 @@ export function findTables(lines: string[], options: ReadOptions): Table[] {
     const rows = rowsFromText(lines.join('\n'));
     if (looksLikeCells(rows)) return [{ rows, from: 0, to: lines.length }];
   }
-  return [...commaTables(lines), ...barTables(lines, options), ...tabTables(lines, options)].sort((a, b) => a.from - b.from);
+  return [...commaTables(lines, options), ...barTables(lines, options), ...tabTables(lines, options)].sort((a, b) => a.from - b.from);
 }
 
 /** "Quote,Author,Book" */
@@ -184,9 +184,9 @@ function isTop(line: string, sign: ',' | ';'): boolean {
 }
 
 /** A sheet saved as text: a first line of names of columns, commas or semicolons between them, and rows with as many. */
-function commaTables(lines: string[]): Table[] {
+function commaTables(lines: string[], options: ReadOptions): Table[] {
   for (const sign of [',', ';'] as const) {
-    const from = lines.findIndex((l) => isTop(l, sign));
+    const from = lines.findIndex((l) => isTop(l, sign) && !isHead(l, options));
     if (from < 0) continue;
     const rows: Row[] = [];
     let to = from;
@@ -259,7 +259,7 @@ const barCells = (line: string) =>
 function tabTables(lines: string[], options: ReadOptions): Table[] {
   if (!lines.some((l) => l.includes('\t'))) return [];
   const rows = rowsFromText(lines.join('\n'));
-  const isRow = (r: Row | undefined) => !!r && r.cells.length > 1 && !r.cells[0].trimStart().startsWith('\\') && filled(r) >= 2;
+  const isRow = (r: Row | undefined) => !!r && r.cells.length > 1 && !isEscaped(r.cells[0]) && filled(r) >= 2 && !isHead(r.cells.join('\t'), options);
   const follows = (a: Row, b: Row | undefined) => !!b && b.lines[0] === a.lines[1] + 1;
   // Below a row, one with empty cells is a row too; below a header even one that lost them, unless it has a name of its own.
   const goesOn = (r: Row, headed: boolean) => (r.cells.length > 1 && !!r.cells[0].trim() && !ONLY_MARK.test(r.cells[0])) || (headed && r.cells.length === 1 && !inlineName(r.cells[0]));
@@ -299,9 +299,15 @@ function saysWhat(row: string[], options: ReadOptions): boolean {
   return cells.length > 2 || cells.some((c) => isLessonNumber(c, options) || readDate(c, options.year) !== null || isOnlyName(c) || isHomely(c) || !!options.isKnown?.(c) || !!options.isTheme?.(c) || !!options.isWork?.(c) || (isArabic(c) && words(c).length < 4 && long > words(c).length));
 }
 
+/** The first line of a lesson: its number, alone or with a title, which may hold a tab. A number alone in a cell begins a row. */
+function isHead(line: string, { ownNumber }: ReadOptions): boolean {
+  const number = readNumberLine(line.split('\t')[0], ownNumber);
+  return !!number && (!line.includes('\t') || !!number.head);
+}
+
 /** Right under the number of a lesson, without a blank line between, stands its text. */
-function insideLesson(lines: string[], from: number, { ownNumber }: ReadOptions): boolean {
-  for (let i = from; i >= 0 && lines[i].trim(); i--) if (readNumberLine(lines[i], ownNumber) && !lines[i].includes('\t')) return true;
+function insideLesson(lines: string[], from: number, options: ReadOptions): boolean {
+  for (let i = from; i >= 0 && lines[i].trim(); i--) if (isHead(lines[i], options)) return true;
   return false;
 }
 

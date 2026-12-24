@@ -430,7 +430,7 @@ function lookAt(block: Block, below: boolean, options: ReadOptions): { pieces: P
  * other looks like names, and is a list of his. Only the first of them, right
  * under a finished text, may say who said it.
  */
-function listedItems(block: Block, options: ReadOptions): Set<Line> {
+export function listedItems(block: Pick<Block, 'head' | 'lines'>, options: ReadOptions): Set<Line> {
   const listed = new Set<Line>();
   let above = block.head?.s.trim() ?? '';
   let run: Line[] = [];
@@ -456,7 +456,7 @@ function listedItems(block: Block, options: ReadOptions): Set<Line> {
     if (nameBehind(line)) run.push(line);
     else {
       close();
-      above = line.s.trim();
+      if (!readLabel(line.s)) above = line.s.trim();
     }
   }
   close();

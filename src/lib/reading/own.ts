@@ -8,23 +8,22 @@ import { YEAR_TAG } from './around';
 import { beginsTable } from './cells';
 import { readDate } from './dates';
 import { readLessons } from './index';
-import { readWorks } from './lesson';
+import { listedItems, readWorks } from './lesson';
 import { isDivider, readMark } from './marks';
 import { isNumberLine, readDashed, type OwnNumber } from './numbers';
 import { inlineName, isSomebody, nameInFront, nameLine, readWho } from './names';
 import { isTagLine, opensQuote, readLabel, splitThemes, tagsBehind, unmark } from './text';
 
-/** Would be read as something else than text, wherever it stands. */
-function isMark(line: string, own?: OwnNumber): boolean {
+/** Would be read as something else than text, wherever it stands; `listed`: among the items of a list no single word is a name. */
+function isMark(line: string, listed: boolean, own?: OwnNumber): boolean {
   const s = line.trim();
   const inside = readMark(line)?.text ?? s;
   return (
     // a backslash, a dash, a quotation of Markdown, a cell, a star, a note to himself
     /^(?:\\|[—―]|>|\||★|⭐|🌟|☆|\/\/|\[!\w+\]|@(?:lesson|commonplace):)/u.test(s) ||
     line.includes('\t') ||
-    !!nameLine(s) ||
+    (!listed && (!!nameLine(s) || (/^-\s/.test(s) && isSomebody(inside)))) ||
     !!nameLine(inside) ||
-    (/^-\s/.test(s) && isSomebody(inside)) ||
     !!readLabel(s) ||
     isNumberLine(line, own) ||
     !!readDashed(line) ||
@@ -47,9 +46,12 @@ function startsLesson(paragraph: string[]): boolean {
 
 /** The lines of a text, with a backslash in front of those that need one. */
 export function markLines(lines: string[], own?: OwnNumber): string[] {
+  // A list for the reader, whether he knows the words in it as names or not.
+  const block = { lines: lines.map((s, n) => ({ s, n })) };
+  const [unknown, known] = [undefined, () => true].map((isKnown) => listedItems(block, { year: 2000, isKnown }));
   return lines.map((line, i) => {
     if (!line.trim()) return line;
-    if (isMark(line, own)) return `\\${line}`;
+    if (isMark(line, unknown.has(block.lines[i]) && known.has(block.lines[i]), own)) return `\\${line}`;
     if (i === 0 || lines[i - 1].trim()) return line;
     const end = lines.findIndex((l, k) => k > i && !l.trim());
     return startsLesson(lines.slice(i, end < 0 ? undefined : end)) ? `\\${line}` : line;
