@@ -58,6 +58,42 @@ export function useInSight(what: string) {
   }, [what]);
 }
 
+/** What he writes in. The unseen field of a marked cell and a tick need no keyboard. */
+const WRITTEN_IN = '.cp-desk input:not([type="checkbox"]), .cp-desk textarea:not(.cp-table-catcher)';
+
+/**
+ * Marks the app while he writes in a field of the Desk: a low pane then keeps
+ * only the words (see desk.css). The mark stays for a moment after he has left
+ * the field. If the header came back while his finger is down, the cell he taps
+ * would move away from under it, and the tap would be for nothing.
+ */
+export function useWriting() {
+  useEffect(() => {
+    const app = document.querySelector<HTMLElement>('.app');
+    if (!app) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const field = () => (document.activeElement?.matches(WRITTEN_IN) ? document.activeElement : null);
+    const look = () => {
+      const now = field();
+      if (now) app.dataset.writing = now.closest('.cp-desk-body') ? 'cell' : 'page';
+      else delete app.dataset.writing;
+    };
+    const hear = () => {
+      if (field()) look();
+      clearTimeout(timer);
+      timer = setTimeout(look, 350);
+    };
+    const events = ['focusin', 'focusout', 'keydown', 'pointerup'];
+    events.forEach((x) => document.addEventListener(x, hear, true));
+    hear();
+    return () => {
+      clearTimeout(timer);
+      events.forEach((x) => document.removeEventListener(x, hear, true));
+      delete app.dataset.writing;
+    };
+  }, []);
+}
+
 /** Follows a media query; false where there are none (tests). */
 export function useMedia(query: string): boolean {
   const [list] = useState(() => (typeof window.matchMedia === 'function' ? window.matchMedia(query) : null));

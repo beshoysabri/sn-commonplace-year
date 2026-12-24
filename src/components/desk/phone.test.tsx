@@ -233,6 +233,33 @@ describe('filling in what is missing', () => {
   });
 });
 
+describe('a low pane', () => {
+  it('gives the words its height while he writes, and the header back when the next tap is over', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { user, desk } = openApp(yearOf(LESSONS));
+    await desk('Table');
+    const app = document.querySelector<HTMLElement>('.app')!;
+    const pass = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+    await user.click(screen.getByRole('button', { name: /Without a theme/ }));
+    await user.click(within(card(5)).getByRole('textbox'));
+    expect(app.dataset.writing).toBe('cell');
+    // From field to field nothing moves; beside them it waits until the finger is up again.
+    await user.click(within(card(6)).getByRole('textbox'));
+    pass(400);
+    expect(app.dataset.writing).toBe('cell');
+    act(() => (document.activeElement as HTMLElement).blur());
+    expect(app.dataset.writing).toBe('cell');
+    pass(400);
+    expect(app.dataset.writing).toBeUndefined();
+    await desk('Write');
+    await user.click(screen.getByLabelText('Your page'));
+    expect(app.dataset.writing).toBe('page');
+    await user.click(screen.getByRole('button', { name: 'Close the page' }));
+    pass(400);
+    expect(app.dataset.writing).toBeUndefined();
+  });
+});
+
 describe('choosing with a finger', () => {
   const count = () => screen.queryByRole('toolbar')?.querySelector('.cp-selbar-count')?.textContent ?? null;
 
