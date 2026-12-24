@@ -340,6 +340,17 @@ describe('numbers are worked out after the renumbering on the page', () => {
     expect(data.lessons.map((l) => l.number)).toEqual(Array.from({ length: 27 }, (_, i) => `26#${String(i + 1).padStart(2, '0')}`));
   });
 
+  it('one that was to be deleted and is back on the page keeps its number', () => {
+    const c = choose({ remove: [lesson(y, '26#28').id] });
+    const text = `#\nA lesson above the others.\n\n${textOf(y, '26#27', '26#28')}`;
+    const p = makePlan(text, y, bring(y, '26#27', '26#28'), c);
+    expect(p.items.map((i) => i.number)).toEqual(['26#29', '26#27', '26#28']);
+    expect(applyPlan(y, p, c)).toMatchObject({ removed: [] });
+    // Off the page it goes, and its number is free.
+    const q = makePlan(text.replace(textOf(y, '26#28'), ''), y, bring(y, '26#27', '26#28'), c);
+    expect(applyPlan(y, q, c).data.lessons.slice(-2).map((l) => `${l.number} ${l.body}`)).toEqual(['26#27 Man errs as long as he strives.', '26#28 A lesson above the others.']);
+  });
+
   it('a tick that would give a number twice can’t be set', () => {
     const p = makePlan(textOf(y, '26#04').replace('26#04', '26#05'), y, bring(y, '26#04'));
     const forced = choose({ ticks: { [tickKey(p.items[0], 'number')]: true } });
