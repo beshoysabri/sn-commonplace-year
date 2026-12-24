@@ -447,6 +447,20 @@ describe('the keys', () => {
     expect(app.saved()!.lessons.slice(0, 4).map((l) => l.date)).toEqual(['2026-03-01', '2026-03-02', '2026-03-03', '2026-03-04']);
   });
 
+  it('Ctrl+Enter says what could not be filled in, and why', async () => {
+    const app = await openTable();
+    const message = () => screen.getByRole('status').textContent;
+    await click(app, 0, THEMES);
+    await app.user.keyboard('{Shift>}');
+    await click(app, 2, DATE);
+    await app.user.keyboard('{/Shift}soon{Control>}{Enter}{/Control}');
+    expect(message()).toContain('6 cells filled, 1 new book, 1 new theme, 3 not: “soon” is not a date.');
+    await click(app, 0, DATE);
+    await app.user.keyboard('{Shift>}{ArrowDown}{/Shift}later{Control>}{Enter}{/Control}');
+    expect(message()).toContain('2 cells not filled: “later” is not a date.');
+    expect(app.saved()!.lessons.slice(0, 3).map((l) => l.date)).toEqual(['2026-03-01', '2026-03-02', '2026-03-03']);
+  });
+
   it('work with the Arabic layout on', async () => {
     const app = await openTable();
     await click(app, 2, DATE);
@@ -470,6 +484,9 @@ describe('the keys', () => {
     expect(editor()).toBeNull();
     expect(within(screen.getByRole('status')).getByText('This note is locked. You can read it, not change it.')).toBeInTheDocument();
     await app.user.keyboard('x');
+    await app.user.click(screen.getByRole('button', { name: 'Dismiss' }));
+    await app.user.keyboard('{Control>}d{/Control}');
+    expect(within(screen.getByRole('status')).getByText('This note is locked. You can read it, not change it.')).toBeInTheDocument();
     expect(app.sn.saves()).toHaveLength(0);
     await waitFor(() => expect(cell(2, TEXT)).toHaveTextContent('Leave ten minutes earlier.'));
   });
@@ -554,6 +571,33 @@ describe('pasting', () => {
     const y = app.saved()!;
     expect(lesson(y, '26#3')!.body).toBe('Leave twenty minutes earlier.');
     expect(y.lessons.slice(0, 2).map((l) => [names(y, l), themes(y, l)])).toEqual([[['Epictetus'], ['path']], [['Seneca'], ['work']]]);
+  });
+
+  it('numbered rows go to the page, also when most of their cells are empty', async () => {
+    const app = await openTable();
+    await click(app, 0, THEMES);
+    paste(...sheet([['Number', 'Themes'], ['26#1', ''], ['26#2', ''], ['26#3', ''], ['26#4', 'love'], ['26#5', '']]));
+    expect(message()).toContain('These cells carry lesson numbers, so they are matched by them. Look before they go in.');
+    expect((screen.getByLabelText('Your page') as HTMLTextAreaElement).value).toContain('26#4\nThemes: love');
+    expect(app.store.getSnapshot().data.lessons.map((l) => l.themeIds.length)).toEqual([1, 1, 1, 0, 0, 0]);
+  });
+
+  it('a picture, or nothing at all, leaves the cell as it is', async () => {
+    const app = await openTable();
+    await click(app, 0, TEXT);
+    paste('', '<img src="x.png">');
+    expect(message()).toContain('There is nothing to paste.');
+    await click(app, 0, WHO);
+    paste('');
+    // An empty cell that was copied here empties another one, but makes no lesson.
+    const empty = '<span data-commonplace-columns="who"></span>';
+    await click(app, 6, TEXT);
+    paste('', empty);
+    expect(app.sn.saves()).toHaveLength(0);
+    await click(app, 0, WHO);
+    paste('', empty);
+    const y = app.saved()!;
+    expect([y.lessons.length, y.lessons[0].body, y.lessons[0].sourceIds]).toEqual([6, 'One thing at a time.', []]);
   });
 
   it('a cell from a sheet goes into an open cell without the marks around it', async () => {

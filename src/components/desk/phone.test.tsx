@@ -159,6 +159,32 @@ describe('filling in what is missing', () => {
     expect(within(card(6)).getByRole('button', { name: 'Same as above' })).toBeEnabled();
   });
 
+  it('is written before the button acts that he pressed to leave it, also in Safari', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { user, saved } = await fill('name');
+    // There a button gets no focus: the press takes it from the field, and does not say where it goes.
+    const press = (button: HTMLElement) => {
+      fireEvent.mouseDown(button);
+      act(() => (document.activeElement as HTMLElement).blur());
+      fireEvent.mouseUp(button);
+      fireEvent.click(button);
+      act(() => void vi.advanceTimersByTime(600));
+    };
+    await user.click(within(card(6)).getByRole('button', { name: 'Epictetus' }));
+    await user.type(within(card(7)).getByRole('textbox'), 'Rabia');
+    press(undo());
+    expect([5, 6].map((i) => names(saved(), i))).toEqual([['Epictetus'], []]);
+    await user.click(screen.getByRole('button', { name: 'Show all 12' }));
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    await user.click(screen.getByRole('button', { name: /Without a reflection/ }));
+    await user.type(within(card(2)).getByRole('textbox'), 'I walked home.');
+    act(() => void vi.advanceTimersByTime(600));
+    expect(saved()!.lessons[1].reflection).toBe('I walked home.');
+    press(undo());
+    expect(saved()!.lessons[1].reflection).toBeUndefined();
+    expect(within(card(2)).getByRole('textbox')).toHaveValue('');
+  });
+
   it('is not offered in a locked note', async () => {
     const { user, desk } = openApp(yearOf(LESSONS), { locked: true });
     await desk('Table');

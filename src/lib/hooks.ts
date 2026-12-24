@@ -19,19 +19,29 @@ export function useEvent<A extends unknown[], R>(fn: (...args: A) => R): (...arg
  * or another part of Standard Notes, where this editor is a frame.
  */
 let away = false;
+/** Something in here is being pressed at this moment. */
+let pressing = false;
 if (typeof window !== 'undefined') {
   window.addEventListener('blur', () => (away = true));
   window.addEventListener('focus', () => (away = false));
+  const press = () => {
+    pressing = true;
+    setTimeout(() => (pressing = false));
+  };
+  window.addEventListener('mousedown', press, true);
 }
 
 /**
  * For `onBlur`: calls back when the focus has gone somewhere else in here. When
  * the window has lost it he may only have gone to copy a line, and the field
  * waits for him. (A frame says so a moment after the field has lost it.)
+ *
+ * After a press it is certain, and must not wait: Safari gives a button no focus
+ * and says nothing about it, and what he pressed, perhaps Undo, acts right away.
  */
 export function whenLeft(e: React.FocusEvent<HTMLElement>, left: () => void) {
   const field = e.currentTarget;
-  if (e.relatedTarget) left();
+  if (e.relatedTarget || pressing) left();
   // By then the field may be gone, and another one open in its place.
   else setTimeout(() => !away && field.isConnected && document.activeElement !== field && left());
 }

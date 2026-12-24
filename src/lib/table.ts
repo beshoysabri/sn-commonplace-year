@@ -347,7 +347,10 @@ export function readPaste(plain: string, html: string, column: ColumnId, data: C
   const doc = html.includes('<') ? new DOMParser().parseFromString(html, 'text/html') : null;
   const own = doc?.querySelector('[data-commonplace-columns]');
   if (own && !own.matches('table')) return { text: plain };
-  const cells = readClipboard(bareCell(plain, html), doc && isOnlyTable(doc) ? rowsFromHtml(html) : null, column);
+  const table = doc && isOnlyTable(doc) ? rowsFromHtml(html) : null;
+  // A picture, or nothing: that empties no cell.
+  if (!table && !plain.trim()) return {};
+  const cells = readClipboard(bareCell(plain, html), table, column);
   if (cells.length === 0) return {};
   if (cells.length === 1 && cells[0].length === 1) return { text: cells[0][0] };
   if (own) {
@@ -467,11 +470,12 @@ export function pasteBlock(
 /**
  * Cells as lessons in our own text, for the Write page: a readable line can
  * be corrected, a row of tabs can't. An empty cell under a column that is
- * there empties the field, if the lesson has one.
+ * there empties the field, if the lesson has one. `sure`: these are cells, also
+ * when most of them are empty.
  */
-export function cellsToText(rows: string[][], data: CommonplaceYear): string | null {
+export function cellsToText(rows: string[][], data: CommonplaceYear, sure = false): string | null {
   const list: Row[] = rows.map((cells, i) => ({ cells, lines: [i, i] }));
-  if (!looksLikeCells(list)) return null;
+  if (!sure && !looksLikeCells(list)) return null;
   const known = new Map(data.lessons.map((l) => [numberKey(l.number), l]));
   const lessons = lessonsFromRows(list, { year: data.year });
   if (lessons.length === 0) return null;

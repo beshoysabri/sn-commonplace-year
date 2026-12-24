@@ -286,6 +286,7 @@
 .cp-tr.selected, .cp-tr.selected > .cp-td, .cp-tr > .cp-td.in { background: color-mix(in srgb, var(--cp-accent) 13%, var(--cp-page)); }
 /* The marked cell. When the keys are somewhere else, in the search field or a menu, its place is kept, and quiet. */
 .cp-tr > .cp-td.at { box-shadow: inset 0 0 0 1.5px var(--cp-border); z-index: 4; }
+.cp-tr.starred > .cp-td.cp-td-number.at:not(:focus-within) { box-shadow: inset 2px 0 var(--cp-star), inset 0 0 0 1.5px var(--cp-border); }
 .cp-tr > .cp-td.at:focus-within, .cp-table-picking .cp-td.at { box-shadow: inset 0 0 0 1.5px var(--cp-accent); }
 /* The field of the marked cell. Until it opens it lies unseen over the cell, for the keys. */
 .cp-cell-box { position: absolute; inset: 0; overflow: hidden; opacity: 0; pointer-events: none; }
