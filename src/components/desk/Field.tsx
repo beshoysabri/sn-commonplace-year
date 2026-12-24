@@ -58,7 +58,10 @@ export function Field({ column, name, text, open, typed, picks, silent, locked, 
     const el = ref.current!;
     if (silent) return;
     el.focus({ preventScroll: true });
-    el.setSelectionRange(el.value.length, el.value.length);
+    // Opened by a tap, a date waits to be typed anew, as it does in a marked cell.
+    el.setSelectionRange(open && column === 'date' ? 0 : el.value.length, el.value.length);
+    // Once, when he comes to the cell.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [silent]);
   useLayoutEffect(() => {
     if (!open) return;

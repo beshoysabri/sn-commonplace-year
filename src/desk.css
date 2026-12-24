@@ -380,6 +380,8 @@
 }
 .cp-card-meta { margin-top: 4px; font-size: 0.8125rem; color: var(--cp-muted); text-align: start; }
 .cp-fill { padding: 0 0 14px; display: flex; flex-direction: column; gap: 10px; }
+/* It grows with what he writes. */
+.cp-fill textarea { line-height: 1.5; resize: none; overflow: hidden; }
 .cp-fill-chips { display: flex; flex-wrap: wrap; align-items: flex-start; align-content: flex-start; gap: 8px; }
 .cp-chip {
   min-height: 34px;
@@ -482,7 +484,8 @@
 }
 .cp-picker-option.at, .cp-picker-option:hover { background: var(--cp-surface-hover); }
 .cp-picker-tick { width: 14px; display: inline-grid; place-items: center; color: var(--cp-accent); flex: none; }
-.cp-picker-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* Beside its tick, whatever way it is written. */
+.cp-picker-name { flex: 1; min-width: 0; overflow-wrap: anywhere; text-align: left; }
 .cp-picker-count, .cp-picker-empty { color: var(--cp-muted); font-size: 0.75rem; }
 .cp-picker-new .cp-picker-name { color: var(--cp-accent); }
 .cp-picker-empty { margin: 8px; }
