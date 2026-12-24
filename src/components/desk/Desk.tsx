@@ -2,13 +2,13 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { NARROW, useMedia, useMenu, useWriting } from '../../lib/hooks';
 import { RedoIcon, UndoIcon } from '../../lib/icons';
 import { sameContent } from '../../lib/identity';
-import { broughtTexts, bringOnto, changePage, loadedOn, stepsOnPage } from '../../lib/page';
+import { broughtTexts, bringOnto, changePage, stepsOnPage } from '../../lib/page';
 import { plural, type Applied } from '../../lib/plan';
 import { columnOf, countMissing, inOrder, isMissing, MISSING, ORDERS, sayLeft, type Missing, type Order } from '../../lib/missing';
 import { filterLessons } from '../../lib/search';
 import type { StoreState, YearStore } from '../../lib/store';
 import { COLUMNS, DEFAULT_COLUMNS, type ColumnId } from '../../lib/table';
-import { addBelow, asWhole, bringBack } from '../../lib/whole-page';
+import { addBelow, bringBack, withAllLessons } from '../../lib/whole-page';
 import type { CommonplaceYear, Lesson, UUID } from '../../types/commonplace';
 import { Cards } from './Cards';
 import { lessonsWord } from './kinds';
@@ -139,8 +139,8 @@ export function Desk({ store, state, page, onPage, searchQuery, showImportantOnl
   const bringAll = () => {
     setBare(false);
     if (!draft) return;
-    const { draft: next, put } = bringOnto(draft, data, data.lessons, broughtTexts(draft));
-    changePage(store, 'bring', asWhole(next, loadedOn(next, data, broughtTexts(next)), data), put > 0 ? `${plural(put, 'lesson')} put on the page.` : undefined);
+    const { draft: next, put } = withAllLessons(draft, data);
+    changePage(store, 'bring', next, put > 0 ? `${plural(put, 'lesson')} put on the page.` : undefined);
   };
   /** What has just come from the page, in the Table. */
   const showInTable = ({ added, changed }: Applied, before: CommonplaceYear) => {

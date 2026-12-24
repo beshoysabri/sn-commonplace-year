@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createEmptyYear, createNewLesson, createSampleYear } from './data';
 import { diffItems, diffWords } from './diff';
 import { lessonsToText, lessonToText } from './lesson-text';
-import { applyPlan, makePlan, NO_CHOICES, sayApplied, sayTally, tally, tickKey, type Change, type Choices, type Loaded, type Plan } from './plan';
+import { anewKey, applyPlan, makePlan, NO_CHOICES, sayApplied, sayTally, tally, tickKey, type Change, type Choices, type Loaded, type Plan } from './plan';
 import { lessonOf } from './reading';
 import { randomYear } from '../test/randomYear';
 import { seeded } from '../test/random';
@@ -139,11 +139,28 @@ describe('editing lessons as text', () => {
     expect(applyPlan(now, p).data).toBe(now);
   });
 
-  it('a lesson he rewrote under its number is still that lesson', () => {
+  it('another text under the number of a lesson is still that lesson, and waits for his tick, unless he wrote it there', () => {
     const y = createSampleYear();
-    const p = makePlan('23#5\nCompletely different words.', y, bring(y, ['23#5']));
-    expect(item(p, '23#5')).toMatchObject({ kind: 'changed' });
-    expect(change(p, '23#5', 'body')!.on).toBe(true);
+    const text = '23#5\nCompletely different words.\n— Somebody';
+    const p = makePlan(text, y, bring(y, ['23#5']));
+    expect(item(p, '23#5')).toMatchObject({ kind: 'changed', other: true });
+    expect(change(p, '23#5', 'body')).toMatchObject({ on: false, why: 'Another text. Tick it to replace the old one' });
+    // Its name goes with the text: one tick is enough.
+    expect(change(p, '23#5', 'who')).toMatchObject({ on: false, with: 'body' });
+    expect(sayTally(tally(p, NO_CHOICES))).toBe('Nothing to add');
+    expect(says(applyPlan(y, p, choose({ ticks: { [tickKey(item(p, '23#5'), 'body')]: true } })).data, '23#5')).toMatchObject({ body: 'Completely different words.', who: ['Somebody'] });
+    const anew = makePlan(text, y, bring(y, ['23#5']), choose({ ticks: { [anewKey(item(p, '23#5'))]: true } }));
+    expect(item(anew, '23#5')).toMatchObject({ kind: 'changed', other: false });
+    expect(change(anew, '23#5', 'body')!.on).toBe(true);
+  });
+
+  it('one that is added as new takes no lesson away from another one on the page', () => {
+    const y = createSampleYear();
+    const text = '23#5\nCompletely different words.\n\n23#5\nAnd quite another text.';
+    const [first, second] = makePlan(text, y, bring(y, ['23#5'])).items;
+    expect([first.lesson?.number, second.lesson]).toEqual(['23#5', null]);
+    const p = makePlan(text, y, bring(y, ['23#5']), choose({ as: { [first.key]: 'new' } }));
+    expect(p.items.map((i) => [i.kind, i.number])).toEqual([['new', '23#6'], ['changed', '23#5']]);
   });
 });
 

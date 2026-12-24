@@ -11,12 +11,14 @@
 import { readAlike } from './compare';
 import { createNewLesson } from './data';
 import { isAside, writeNumber } from './lesson-text';
+import { areUnlike } from './match';
 import { mergeList, mergePage, mergeText } from './merge-text';
 import { nextNumber, numberKey, readNumber } from './numbering';
-import { changedLines, choicesOf, insertApart, lastChange, loadedOn, numberFor, renamed, signature, stays, withText, writeItem, writePage } from './page';
-import { isTicked, lessonsOnPage, makePlan, NO_CHOICES, writtenNumber, type Choices, type Loaded, type Plan, type PlanItem } from './plan';
+import { bringOnto, broughtTexts, changedLines, choicesOf, insertApart, lastChange, loadedOn, numberFor, renamed, signature, stays, withText, writeItem, writePage } from './page';
+import { anewKey, isTicked, lessonsOnPage, makePlan, NO_CHOICES, writtenNumber, type Choices, type Loaded, type Plan, type PlanItem } from './plan';
 import { GAP, isLoneHash, readMark } from './reading/marks';
 import { ownNumbers, readNumberLine } from './reading/numbers';
+import { words } from './similar';
 import { hisPart, yearPage, type Standing } from './year-page';
 import type { CommonplaceYear, Draft, Lesson, UUID } from '../types/commonplace';
 
@@ -160,6 +162,67 @@ function pageWith(text: string, loaded: Loaded[], { since, choices }: Pick<Draft
 export const startPage = (data: CommonplaceYear): Draft =>
   pageWith(yearPage(data).text, data.lessons.map((l) => asInBook(data, l)), {}, data);
 
+/** What the page means for the year as far as he has written on it, whether it shows all of it or only some lessons. */
+const itemsOf = (draft: Draft, data: CommonplaceYear): PlanItem[] => {
+  if (draft.whole) return itemsOn(draft.text, data, loadedOnWhole(draft, data), choicesOf(draft));
+  try {
+    return makePlan(draft.text, data, loadedOn(draft, data, broughtTexts(draft)), choicesOf(draft)).items;
+  } catch (error) {
+    console.error(error);
+    return [];
+  }
+};
+
+const decide = (draft: Draft, change: Partial<Choices>): Draft => ({ ...draft, choices: { ...choicesOf(draft), ...change } });
+
+/**
+ * The same after he has typed: `was` is what stood in the field. When he
+ * writes a lesson anew, its old words go and others come below its number. That
+ * is a change he means. Where another text comes to stand under the number of a
+ * lesson in any other way, in a list, or when two versions are put together,
+ * nothing is ticked before he has looked.
+ */
+export function typedOn(draft: Draft | null, was: string, text: string, data: CommonplaceYear): Draft | null {
+  const now = writtenOn(draft, text, data);
+  if (!now?.loaded) return now;
+  const [lines, own] = [was.split('\n'), ownNumbers(data)];
+  const [from, to] = changedLines(was, text);
+  let first = from;
+  while (first > 0 && !readNumberLine(lines[first] ?? '', own)) first -= 1;
+  const number = first < from ? readNumberLine(lines[first], own)?.key : undefined;
+  const lesson = number === undefined ? undefined : data.lessons.find((l) => numberKey(l.number) === numberKey(number));
+  if (!lesson?.body) return now;
+  /** What stands below the number, down to the next one. */
+  const words = (page: string[]) => {
+    const below = page.slice(first + 1);
+    const end = below.findIndex((s) => readNumberLine(s, own));
+    return below.slice(0, end < 0 ? undefined : end).join('\n');
+  };
+  // Most of the time it still has words of what it was, or was looked at before.
+  if (!areUnlike(words(text.split('\n')), lesson.body)) return now;
+  const { ticks } = choicesOf(now);
+  const here = lessonsOnPage(now.whole ? hisPart(text, data).text : text, data, choicesOf(now));
+  if (here.some((l) => ticks[anewKey(l)] && l.read.lines[0] === first)) return now;
+  const at = (item: { lesson: Lesson | null; source: PlanItem['source'] }) => item.lesson?.id === lesson.id && item.source.lines[0] === first;
+  const item = itemsOf(now, data).find((i) => i.other && at(i));
+  if (!item) return now;
+  // It was this lesson before, or only its number was left of it, and he has written inside of it.
+  const before = { ...(draft ?? startPage(data)), text: was };
+  const alone = before.whole ? hisPart(was, data).alone.find((s) => s.id === lesson.id && s.lines[0] === first)?.lines : undefined;
+  const last = words(lines).trim() ? (alone ?? itemsOf(before, data).find((i) => at(i) && !i.other)?.source.lines)?.[1] : first;
+  const isInside = last !== undefined && lines.slice(last + 1, to + 1).every((s) => !s.trim());
+  return isInside ? decide(now, { ticks: { ...ticks, [anewKey(item)]: true } }) : now;
+}
+
+/** The same after a list has come in: what stands in it under the number of a lesson, and says something else, is another lesson. */
+export function listOn(draft: Draft | null, text: string, data: CommonplaceYear): Draft | null {
+  const now = writtenOn(draft, text, data);
+  if (!now?.loaded) return now;
+  const { as } = choicesOf(now);
+  const others = itemsOf(now, data).filter((i) => i.other && as[i.key] === undefined);
+  return others.length === 0 ? now : decide(now, { as: { ...as, ...Object.fromEntries(others.map((i) => [i.key, 'new' as const])) } });
+}
+
 /**
  * The unfinished page once this stands on it. None when it says what the book
  * says, or nothing at all. With no page to begin from it is the whole year.
@@ -179,7 +242,7 @@ export function writtenOn(draft: Draft | null, text: string, data: CommonplaceYe
  * as its card said.
  */
 function keptApart(was: Draft, now: Draft, data: CommonplaceYear): Draft {
-  if (!was.whole || !now.whole || now.text.length >= was.text.length) return now;
+  if (!was.whole || !now.whole || now.text === was.text) return now;
   const own = ownNumbers(data);
   const keyAt = (line: string) => {
     const n = readNumberLine(line, own);
@@ -256,7 +319,7 @@ export function planWhole(text: string, data: CommonplaceYear, loaded: Loaded[],
   const same = alone.flatMap(({ id, lines }): PlanItem[] => {
     const lesson = lessons.get(id)!;
     const read = { number: lesson.number, body: lesson.body, emptied: [], guessed: [], checks: [], lines };
-    return again.has(id) ? [] : [{ key: `=${id}`, kind: 'same', source: read, read, lesson, like: null, twin: false, deleted: false, number: lesson.number, changes: [], notes: [], asides: [], asks: [] }];
+    return again.has(id) ? [] : [{ key: `=${id}`, kind: 'same', source: read, read, lesson, like: null, other: false, twin: false, deleted: false, number: lesson.number, changes: [], notes: [], asides: [], asks: [] }];
   });
   const lines = text.split('\n');
   const ends = new Map(alone.map((s) => [s.lines[1], lessons.get(s.id)!.number]));
@@ -329,6 +392,7 @@ function put(between: Map<string, string>, place: string, text = '') {
 
 function takeApart(text: string, data: CommonplaceYear, loaded: Loaded[], choices: Choices): Parts {
   const lines = text.split('\n');
+  const { texts } = yearPage(data);
   const blocks = hisPart(text, data).alone.map((s) => ({ ...s, own: null as string | null }));
   const known = new Set(blocks.map((b) => b.id));
   const items = itemsOn(text, data, loaded, choices);
@@ -338,7 +402,9 @@ function takeApart(text: string, data: CommonplaceYear, loaded: Loaded[], choice
     known.add(lesson.id);
     let last = to;
     while (last + 1 < lines.length && isAside(lines[last + 1])) last += 1;
-    blocks.push({ id: lesson.id, lines: [from, last], own: lines.slice(from, last + 1).join('\n') });
+    const own = lines.slice(from, last + 1).join('\n');
+    // It may only look changed because his next words stand right below it.
+    blocks.push({ id: lesson.id, lines: [from, last], own: own === texts.get(lesson.id) ? null : own });
   });
   const parts: Parts = { own: new Map(), between: new Map() };
   let [place, next] = [TOP, 0];
@@ -375,12 +441,16 @@ export function followBook(draft: Draft | null, was: CommonplaceYear, now: Commo
   const parts = takeApart(body, was, loaded, choices);
   const here = new Map(now.lessons.map((l) => [l.id, l]));
   const next: Parts = { own: new Map(), between: new Map() };
+  // What he has made of a lesson and adds as a new one may still become a change of it, should he think again.
+  const asNew = Object.values(choices.as).includes('new') ? itemsOn(body, was, loaded, choices).filter((i) => choices.as[i.key] === 'new') : [];
+  const lent = new Set(asNew.map((i) => i.like?.id));
   const kept = loaded.flatMap((l): Loaded[] => {
     if (!l.id) return [l];
     const lesson = here.get(l.id);
     const own = parts.own.get(l.id);
     // He has changed it here, and it was deleted there.
     if (!lesson) return own ? [{ ...l, id: '' }] : [];
+    if (own === undefined && lent.has(l.id)) return [{ ...l, number: lesson.number, text: withNumber(l.text, l.number ?? '', lesson.number, was, now) }];
     if (!own) return [{ ...asInBook(now, lesson), ...(own === undefined && l.movedOn ? { movedOn: true } : {}) }];
     const [his, then] = [own, l.text].map((text) => withNumber(text, l.number ?? '', lesson.number, was, now));
     const text = after.get(l.id)!;
@@ -490,11 +560,12 @@ export function completePage(draft: Draft, data: CommonplaceYear): Draft {
   return { ...draft, text: page.text + end, loaded: page.loaded.map((l) => l.number ?? '') };
 }
 
-/** A page of some lessons, once all the others were brought onto it as well: they stand in the order of the book. None when he has changed nothing on it. */
-export function asWhole(draft: Draft, loaded: Loaded[], data: CommonplaceYear): Draft | null {
-  const all = inOrder(loaded, data);
-  const text = putTogether(takeApart(draft.text, data, all, choicesOf(draft)), data);
-  return saysTheYear(text, data) ? null : pageWith(text, all, draft, data);
+/** A page of some lessons with all the others: they stand in the order of the book. None when he has changed nothing on it. */
+export function withAllLessons(draft: Draft, data: CommonplaceYear): { draft: Draft | null; put: number } {
+  const { draft: next, put } = bringOnto(draft, data, data.lessons, broughtTexts(draft));
+  const all = inOrder(loadedOn(next, data, broughtTexts(next)), data);
+  const text = putTogether(takeApart(next.text, data, all, choicesOf(next)), data);
+  return { draft: saysTheYear(text, data) ? null : pageWith(text, all, next, data), put };
 }
 
 /** Brings lessons back that he has taken off the page. */
@@ -635,21 +706,32 @@ function piecesOf(text: string, data: CommonplaceYear): string[] {
   return out;
 }
 
+/** What a lesson of his says, without its number. */
+function saidIn(piece: string, data: CommonplaceYear): string {
+  const first = piece.split('\n', 1)[0];
+  return (readNumberLine(first, ownNumbers(data))?.head ?? (isLoneHash(first) ? '' : first)) + piece.slice(first.length);
+}
+
+/** One has all the words of the other, in the same order: he has only gone on with it. */
+function goesOnWith(long: string, short: string): boolean {
+  const [a, b] = [words(long), words(short)];
+  let at = 0;
+  for (const w of a) if (w === b[at]) at += 1;
+  return b.length > 1 && at === b.length;
+}
+
 /** New lessons from two devices: those of both, each once, and in the same order wherever they are put together. */
 function mergeBetween(was: string, mine: string, theirs: string, data: CommonplaceYear): string {
   if (mine === theirs || theirs === was) return mine;
   if (mine === was) return theirs;
   const [o, a, b] = [was, mine, theirs].map((t) => piecesOf(t, data));
   if ([...a].sort().join('\n\n') === [...b].sort().join('\n\n')) return mine < theirs ? mine : theirs;
-  const own = ownNumbers(data);
   const seen = new Set<string>();
-  return mergeList(o, a, b)
-    .filter((p) => {
-      const first = p.split('\n', 1)[0];
-      const words = (readNumberLine(first, own)?.head ?? first) + p.slice(first.length);
-      return !seen.has(words) && seen.add(words);
-    })
-    .join('\n\n');
+  const all = mergeList(o, a, b).filter((p) => !seen.has(saidIn(p, data)) && seen.add(saidIn(p, data)));
+  // One that is new on both, and longer on one of them, is not two lessons.
+  const only = (p: string, here: string[], there: string[]) => here.includes(p) && !there.includes(p);
+  const isOlder = (p: string) => all.some((q) => ((only(p, a, b) && only(q, b, a)) || (only(p, b, a) && only(q, a, b))) && goesOnWith(saidIn(q, data), saidIn(p, data)));
+  return all.filter((p) => !isOlder(p)).join('\n\n');
 }
 
 /**
@@ -682,9 +764,12 @@ export function mergeWhole(was: Draft | null, mine: Draft, theirs: Draft, both: 
     return other && other.text !== then.text ? { ...then, movedOn: true } : then;
   });
   loaded.push(...deleted.values());
+  // One that went back to the page with Undo, and that he had changed there before: only what he has made of it counts.
+  const undone = new Set([...deleted.values()].map((l) => saidIn(l.text, data)));
   for (const place of new Set([o, a, b].flatMap(({ between }) => [...between.keys()]))) {
     const [w, m, t] = [o, a, b].map(({ between }) => between.get(place) ?? '');
-    put(next.between, place, mergeBetween(w, m, t, data));
+    const all = mergeBetween(w, m, t, data);
+    put(next.between, place, undone.size === 0 ? all : piecesOf(all, data).filter((p) => !undone.has(saidIn(p, data))).join('\n\n'));
   }
   const said = withoutCopies(putTogether(next, data), data, loaded, choicesOf(both));
   const text = said + endOf(said, waits || end, data);

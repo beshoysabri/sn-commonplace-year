@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { readChoices, writeChoices } from './choices';
 import { createEmptyYear, createNewLesson } from './data';
 import { insertByNumber } from './numbering';
 import { removeLessons, updateLessons } from './ops';
 import { bringOnto, withText } from './page';
 import { applyPlan, makePlan, NO_CHOICES, sayTally, tally, toCheck, type Choices } from './plan';
 import corpus from './reading/reading.corpus.json';
-import { addBelow, asWhole, bringBack, completePage, followBook, isOutOfOrder, loadedOnWhole, mergeWhole, nextOnPage, numberBelow, planWhole, putList, restingPage, samePage, saysTheYear, startPage, waitsAt, wholeAfterAdding, withNext, withoutWaiting, writtenOn } from './whole-page';
+import { addBelow, bringBack, completePage, followBook, isOutOfOrder, listOn, loadedOnWhole, mergeWhole, nextOnPage, numberBelow, planWhole, putList, restingPage, samePage, saysTheYear, startPage, typedOn, waitsAt, wholeAfterAdding, withAllLessons, withNext, withoutWaiting, writtenOn } from './whole-page';
 import { lessonOf } from './reading';
 import { foldPage, unfoldPage, yearPage } from './year-page';
 import { demoYear } from '../sample/demo';
@@ -428,9 +429,91 @@ describe('two lessons with one number on the page', () => {
     expect(button(d, later)).toBe('Add 1 lesson');
   });
 
-  it('writing it anew at its place still changes it', () => {
-    const next = write(YEAR, (t) => t.replace('Answer the message you have been avoiding.', 'Bread is a slow teacher.'));
-    expect(button(next, YEAR)).toBe('Change 1 lesson');
+  it('nor when he puts a longer list over it', () => {
+    const over = putList(page.text, [page.text.indexOf('26#4\nFrom'), page.text.indexOf('26#4\nBread')], '1. Rain is not late, it is thorough and it has all day.\n2. Snow is quiet, and nobody has ever asked it why it is.', later)!;
+    const next = listOn(page, over.text, later)!;
+    expect(button(next, later)).toBe('Add 3 lessons');
+    expect(applyPlan(later, planOf(next, later), { ...NO_CHOICES, ...next.choices } as Choices).data.lessons.map((l) => l.body)).toContain('From the phone.');
+  });
+});
+
+describe('another text under the number of a lesson', () => {
+  const OLD = 'Answer the message you have been avoiding.';
+  /** He types, or takes away, one letter after the other. */
+  const typing = (from: Draft | null, texts: string[], y = YEAR) => texts.reduce<[Draft | null, string]>(([d, was], text) => [typedOn(d, was, text, y), text], [from, from?.text ?? restingPage(y)])[0]!;
+  const at = (words: string) => restingPage(YEAR).replace(OLD, words);
+  const letters = (words: string) => [...words].map((_, i) => at(words.slice(0, i + 1)));
+
+  it('is meant to replace it when he writes it there, whichever way he begins', () => {
+    const all = 'Bread is a slow teacher.';
+    const ways = {
+      'over the marked words': letters(all),
+      'after taking them away at once': [at(''), ...letters(all)],
+      'after taking them away letter by letter': [...[...OLD].map((_, i) => at(OLD.slice(0, OLD.length - 1 - i))), ...letters(all)],
+      'pasted in one piece': [at(all)],
+    };
+    for (const [way, texts] of Object.entries(ways)) {
+      const d = typing(null, texts);
+      expect(button(d, YEAR), way).toBe('Change 1 lesson');
+      expect(planOf(d, YEAR).items[2].changes, way).toMatchObject([{ field: 'body', on: true }]);
+      // Also when the note is opened again, and when he goes on elsewhere.
+      const again = completePage(unfoldPage({ ...foldPage(d, YEAR), loaded: [...d.loaded!], choices: readChoices([writeChoices(d.choices)!]).choices }, YEAR), YEAR);
+      expect(button(typing(again, [again.text.replace('little', 'less')]), YEAR), way).toBe('Change 2 lessons');
+    }
+  });
+
+  it('but not once the book has other words there: those are not taken back unseen', () => {
+    const d = typing(null, letters('Bread is a slow teacher.'));
+    const later = edit(YEAR, '26#3', { body: `${OLD} Today, before noon.` });
+    const next = followBook(d, YEAR, later)!;
+    expect(button(next, later)).toBe('Nothing to add');
+    expect(planOf(next, later).items[2].changes).toMatchObject([{ field: 'body', on: false, why: 'The book has changed since' }]);
+  });
+
+  it('is another lesson when it comes in a list', () => {
+    const LISTED = '26#1\nA quiet house hears the rain first.\n\n26#2\nLend the ladder before you are asked.\n\n26#4\nThe market forgives a late baker once.';
+    const rest = restingPage(YEAR);
+    // Over everything, over two lessons, and below a page that he has taken them off.
+    const without = rest.slice(rest.indexOf('26#3'));
+    const pages: Array<[Draft | null, string, [number, number]]> = [
+      [null, rest, [0, rest.length]],
+      [null, rest, [0, rest.indexOf('26#3')]],
+      [typedOn(null, rest, without, YEAR), without, [without.length, without.length]],
+    ];
+    for (const [draft, text, place] of pages) {
+      const next = listOn(draft, putList(text, place, LISTED, YEAR)!.text, YEAR)!;
+      const choices = { ...NO_CHOICES, ...next.choices } as Choices;
+      expect(button(next, YEAR)).toBe('Add 3 lessons');
+      const { data } = applyPlan(YEAR, planOf(next, YEAR), choices);
+      expect(data.lessons.slice(0, 3).map((l) => l.body)).toEqual(YEAR.lessons.map((l) => l.body));
+    }
+  });
+
+  it('and one he has written anew stays the lesson when such a list is put above it', () => {
+    const d = typing(null, letters('Bread is a slow teacher.'));
+    const place = d.text.indexOf('26#2');
+    const list = putList(d.text, [place, place], '26#1\nA quiet house hears the rain first.\n\n26#3\nLend the ladder before you are asked.', YEAR)!;
+    const next = listOn(d, list.text, YEAR)!;
+    expect(button(next, YEAR)).toBe('Add 2 and change 1');
+    expect(planOf(next, YEAR).items.find((i) => i.lesson?.number === '26#3')!.read.body).toBe('Bread is a slow teacher.');
+  });
+
+  it('waits for his tick when it got there in any other way', () => {
+    const d = write(YEAR, (t) => t.replace(OLD, 'Bread is a slow teacher.'));
+    expect(button(d, YEAR)).toBe('Nothing to add');
+    expect(toCheck(planOf(d, YEAR), NO_CHOICES)).toHaveLength(1);
+  });
+});
+
+describe('a lesson he has changed, adds as new, and changes after all', () => {
+  it('goes on top of what the book has made of it since', () => {
+    const d = write(YEAR, (t) => t.replace('Answer the message', 'Always answer the message'));
+    const [item] = planOf(d, YEAR).items.filter((i) => i.kind === 'changed');
+    const asNew = { ...d, choices: { ...NO_CHOICES, as: { [item.key]: 'new' as const } } };
+    expect(button(asNew, YEAR)).toBe('Add 1 lesson');
+    const later = edit(YEAR, '26#3', { body: 'Answer the message you have been avoiding. Today, before noon.' });
+    const back = { ...followBook(asNew, YEAR, later)!, choices: NO_CHOICES };
+    expect(planOf(back, later).items.find((i) => i.lesson?.number === '26#3')!.changes).toMatchObject([{ field: 'body', on: false, why: 'The book has changed since' }]);
   });
 });
 
@@ -444,12 +527,11 @@ describe('a page of some lessons that becomes the whole year', () => {
   });
 
   it('is nothing unfinished when he has changed nothing, and stands in the order of the book', () => {
-    const then = new Map<string, string>();
-    const { draft } = bringOnto(some(YEAR, then).draft, YEAR, YEAR.lessons, then);
-    const loaded = () => YEAR.lessons.map((l) => ({ id: l.id, text: then.get(l.id)!, number: l.number }));
-    expect(asWhole(draft, loaded(), YEAR)).toBeNull();
-    const typed = asWhole({ ...draft, text: draft.text.replace('message', 'letter') }, loaded(), YEAR)!;
+    const { draft } = some(YEAR);
+    expect(withAllLessons(draft, YEAR)).toEqual({ draft: null, put: 1 });
+    const typed = withAllLessons({ ...draft, text: draft.text.replace('message', 'letter') }, YEAR).draft!;
     expect(typed.text).toBe(LIST.replace('message', 'letter'));
+    expect(button(typed, YEAR)).toBe('Change 1 lesson');
   });
 });
 

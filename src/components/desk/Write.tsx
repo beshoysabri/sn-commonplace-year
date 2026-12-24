@@ -9,7 +9,7 @@ import { withHeadings } from '../../lib/reading/headings';
 import { normalizeBreaks } from '../../lib/reading/text';
 import type { YearStore } from '../../lib/store';
 import { cellsToText } from '../../lib/table';
-import { isOutOfOrder, loadedOnWhole, nextOnPage, numberBelow, planWhole, putList, restingPage, tidyWhole, waitsAt, wholeAfterAdding, withNext, withoutWaiting, writtenOn } from '../../lib/whole-page';
+import { isOutOfOrder, listOn, loadedOnWhole, nextOnPage, numberBelow, planWhole, putList, restingPage, tidyWhole, typedOn, waitsAt, wholeAfterAdding, withNext, withoutWaiting } from '../../lib/whole-page';
 import type { CommonplaceYear, Draft } from '../../types/commonplace';
 import { ErrorBoundary } from '../ErrorBoundary';
 import { Understood, type Choose } from './Understood';
@@ -101,12 +101,12 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
   const waiting = useRef<Array<() => void>>([]);
   const onceShown = (does: () => void) => void waiting.current.push(does);
 
-  /** The unfinished page once this stands on it: the one there was, or the whole year; on an emptied page only this. */
-  const pageWith = (clean: string): Draft | null => {
+  /** The unfinished page before this comes onto it: the one there is, or none, which is the whole year; on an emptied page only this. */
+  const pageBefore = (clean: string): Draft | null => {
     const { noteId, draft: now } = store.getSnapshot();
     const last = emptied.get(store);
     const back = last && last.noteId === noteId && last.draft.text === clean ? last.draft : null;
-    return writtenOn(now ?? back ?? (bare ? { text: '' } : null), clean, data);
+    return now ?? back ?? (bare ? { text: '' } : null);
   };
   const type = (value: string) => {
     const clean = normalizeBreaks(value);
@@ -114,7 +114,7 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
     // "Page tidied. Undo" speaks of the page as it was before he went on writing.
     if (toast && isPageStep(undo) && !isClearing(undo)) store.dismissToast(toast.id);
     if (now && !clean.trim()) emptied.set(store, { noteId, draft: now });
-    const next = pageWith(clean);
+    const next = typedOn(pageBefore(clean), text, clean, data);
     setText(clean);
     setPushed(next ? clean : clean.trim() ? rest : '');
     if (!next) onBare(!clean.trim() && data.lessons.length > 0);
@@ -231,7 +231,7 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
   const putIn = (el: HTMLTextAreaElement, was: string, at: [number, number], list: string): number => {
     const put = (resting || whole) && data.lessons.length > 0 ? putList(was, at, list, data) : null;
     if (!put) return 0;
-    const unfinished = put.count > 1 ? pageWith(put.text) : null;
+    const unfinished = put.count > 1 ? listOn(pageBefore(put.text), put.text, data) : null;
     if (unfinished) {
       onceShown(() => caretAt(put.caret));
       changePage(store, 'list', unfinished, `${plural(put.count, 'lesson')} put on the page.`);
@@ -303,7 +303,7 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
         isList = true;
         const put = insertApart(text, from, to, readable);
         onceShown(() => caretAt(put.caret));
-        changePage(store, 'cells', pageWith(put.text), 'The cells are on the page, as text.');
+        changePage(store, 'cells', listOn(pageBefore(put.text), put.text, data), 'The cells are on the page, as text.');
       }
     } else {
       const headed = withHeadings(normalizeBreaks(plain), html);

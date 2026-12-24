@@ -51,6 +51,8 @@ export interface Loaded {
 
 export const MOVED_ON = 'The book has changed since';
 export const ELSEWHERE = 'Changed on another device since';
+/** Only the number is the same. It may be a lesson of its own that got here by accident. */
+export const ANOTHER = 'Another text. Tick it to replace the old one';
 
 const FIELDS = ['title', 'important', 'body', 'who', 'also', 'from', 'themes', 'date', 'reflection', 'original', 'links', 'shareable'] as const;
 type Part = (typeof FIELDS)[number];
@@ -262,6 +264,7 @@ export interface Comparison {
 /**
  * @param r what was read on the page, with his answers about names put in by `answer`
  * @param block the lines it was read from
+ * @param other its words are not those of the lesson at all
  */
 export function compareLesson(
   r: ReadLesson,
@@ -271,10 +274,14 @@ export function compareLesson(
   brought: Loaded | null,
   options: ReadOptions,
   answer: (r: ReadLesson) => ReadLesson = (x) => x,
+  other = false,
 ): Comparison {
   const now = ownOf(lesson, data, options);
   if (block.trim() === (brought?.text ?? now.text).trim()) return { read: r, changes: [] };
-  if (brought) return compareBrought(r, block, brought, now, data, options, answer);
+  if (brought) {
+    const found = compareBrought(r, block, brought, now, data, options, answer);
+    return other ? { ...found, changes: notByItself(found.changes) } : found;
+  }
   // While he writes, the other lessons of the page say what they said a moment ago.
   const said = JSON.stringify({ ...r, lines: null });
   const last = lastPasted.get(lesson);
@@ -318,6 +325,15 @@ function compareBrought(r: ReadLesson, block: string, brought: Loaded, today: Ow
     }
   }
   return { read, changes: withQuotes(changes, is, book) };
+}
+
+/** Nothing of another text goes into the lesson before he has said so, and then all of it together. */
+function notByItself(changes: Change[]): Change[] {
+  const text = changes.find((c) => c.field === 'body' && c.after);
+  return changes.map((c): Change => {
+    if (!c.on) return c;
+    return c === text || !text ? { ...c, on: false, why: ANOTHER } : { ...c, on: false, with: 'body' };
+  });
 }
 
 /** With a quote more or less, the names of the quotes go with the text: they would stand at other quotes without it. */

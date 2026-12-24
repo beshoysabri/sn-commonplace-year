@@ -120,14 +120,46 @@ export function mergePage(was: string, mine: string, theirs: string): string {
   return mergePieces(was.split('\n'), mine.split('\n'), theirs.split('\n'), both)!.join('\n');
 }
 
+/** Which text of `list` each of `was` has become: the same one, or else the one most like it. */
+function becameIn(was: string[], list: string[]): Array<number | undefined> {
+  const taken = new Set<number>();
+  const at = was.map((x) => {
+    const i = list.findIndex((y, k) => y === x && !taken.has(k));
+    return i < 0 || !taken.add(i) ? undefined : i;
+  });
+  const prints = list.map(fingerprint);
+  const pairs = was.flatMap((x, k) => (at[k] !== undefined ? [] : prints.map((p, i) => ({ k, i, score: taken.has(i) ? 0 : likeness(fingerprint(x), p) }))));
+  for (const { k, i, score } of pairs.sort((p, q) => q.score - p.score || p.k - q.k || p.i - q.i)) {
+    if (score < 0.5 || at[k] !== undefined || taken.has(i)) continue;
+    at[k] = i;
+    taken.add(i);
+  }
+  return at;
+}
+
 /**
  * A list of texts, changed in two places: each text is kept whole. Where both
- * changed the same one it is merged by words, or else both are there.
+ * changed the same one it is merged by words, or else both are there. One that
+ * was written on in one place, while another one was added in the other, is
+ * still the same text.
  */
 export function mergeList(was: string[], mine: string[], theirs: string[]): string[] {
+  const one = (x: string, a: string, b: string) => (a === b || b === x ? a : a === x ? b : (mergeText(x, a, b) ?? [a, b]));
   const both = (o: Pieces, a: Pieces, b: Pieces): Pieces => {
-    if (o.length === a.length && o.length === b.length) return o.flatMap((x, i) => (a[i] === b[i] || b[i] === x ? a[i] : a[i] === x ? b[i] : (mergeText(x, a[i], b[i]) ?? [a[i], b[i]])));
-    return [...a, ...b.filter((x) => !a.includes(x))];
+    if (o.length === a.length && o.length === b.length) return o.flatMap((x, i) => one(x, a[i], b[i]));
+    const [inA, inB] = [becameIn(o, a), becameIn(o, b)];
+    const used = new Set<number>();
+    const out = a.flatMap((x, i) => {
+      const k = inA.indexOf(i);
+      if (k < 0) return x;
+      const j = inB[k];
+      // Taken away there: it goes, unless it was changed here.
+      if (j === undefined) return x === o[k] ? [] : x;
+      used.add(j);
+      return one(o[k], x, b[j]);
+    });
+    const isGone = (y: string, j: number) => inB.includes(j) && y === o[inB.indexOf(j)];
+    return [...out, ...b.filter((y, j) => !used.has(j) && !isGone(y, j) && !a.includes(y))];
   };
   return mergePieces(was, mine, theirs, both)!;
 }

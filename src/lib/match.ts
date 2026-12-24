@@ -23,7 +23,8 @@
  *    list that starts again at 1, and a number proves nothing.
  * 5. A lesson that was brought onto the page is expected there. For it the
  *    number is enough, however much of it was rewritten, unless its text is
- *    found under another number.
+ *    found under another number. Where the number is all that they have in
+ *    common, that is said (`other`): it may be another lesson after all.
  * 6. In doubt it is a new lesson, "much like" the old one. One too many is
  *    seen and left out with a tap; one that was written over is not.
  */
@@ -228,6 +229,9 @@ function relation(x: Sentence, y: Sentence): Likeness {
 
 /** "This too shall pass" has hardly a word of meaning: there every word counts, and more has to be the same. */
 const isThin = (s: Sentence) => s.weight < 2;
+
+/** Hardly a word of the one stands in the other: not a text that was changed, but another one. */
+export const areUnlike = (a: string, b: string): boolean => compareTexts(a, b).score < 0.25;
 
 /** Most pairs have nothing to do with each other, and that is seen without laying them side by side. */
 function somethingShared(x: Sentence, y: Sentence): boolean {
@@ -439,6 +443,8 @@ export interface Pairing {
   lesson: Array<number | null>;
   /** For one that is none, the lesson it is much like. */
   like: Array<number | null>;
+  /** It has the number of a lesson that was brought in, and other words. */
+  other: boolean[];
   /** The numbers of the page are the book's (rule 4)… */
   believed: boolean;
   /** …and how many of them stand for another lesson there. */
@@ -570,9 +576,14 @@ export function pairUp(page: PageLesson[], book: BookLesson[]): Pairing {
     if (owns(x, i) && r.numbered && (believed || book[i].brought)) return 60 + r.score;
     return book[i].brought && r.close ? 50 + r.score : 0;
   });
+  const other = page.map(() => false);
   page.forEach((x, p) => {
     if (!x.text || !x.number) return;
-    for (const i of brought.get(x.number) ?? []) take(p, i);
+    for (const i of brought.get(x.number) ?? []) {
+      if (lesson[p] !== null || holder[i] !== null) continue;
+      take(p, i);
+      other[p] = !book[i].open && areUnlike(x.text, book[i].text);
+    }
     const i = byNumber.get(x.number);
     if (believed && i !== undefined && book[i].open) take(p, i);
   });
@@ -589,7 +600,7 @@ export function pairUp(page: PageLesson[], book: BookLesson[]): Pairing {
     }
     return best < 0 ? null : best;
   });
-  return { lesson, like, believed, astray };
+  return { lesson, like, other, believed, astray };
 }
 
 const NOTHING: ReadonlyMap<number, Likeness> = new Map();

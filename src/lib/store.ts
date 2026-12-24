@@ -16,7 +16,7 @@ import { isClearing, isPageStep } from './page';
 import type { BridgeState, OpenNote, StandardNotesBridge } from './sn-bridge';
 import type { CommonplaceYear, Draft } from '../types/commonplace';
 import { baseOf, joinSigns, knows, newEditor, printOf, readSigns, sameSign, sign, withVersion, writeSigns, type Sign, type Version } from './versions';
-import { completePage, followBook, mergeWhole, samePage, wordsOn } from './whole-page';
+import { completePage, followBook, mergeWhole, samePage, withAllLessons, wordsOn } from './whole-page';
 import { foldPage, unfoldPage } from './year-page';
 
 /** 'other' is a note whose text is not a commonplace year (yet). */
@@ -614,11 +614,18 @@ function mergeDrafts(was: Draft | null, mine: Draft | null, theirs: Draft | null
     if (wordsOn(theirs, data) === said) return mine;
     return mine ?? theirs;
   }
-  const both = mergeFields(was ?? { text: '' }, mine, theirs);
-  if (mine.whole && theirs.whole) return mergeWhole(was, mine, theirs, both, data);
   // Where only one of them has done something, that is the page, with all that is known about it.
-  if (samePage(theirs, was, data)) return mine;
-  if (samePage(mine, was, data)) return theirs;
+  if (!mine.whole || !theirs.whole) {
+    if (samePage(theirs, was, data)) return mine;
+    if (samePage(mine, was, data)) return theirs;
+  }
+  // One of them shows the whole year, the other only some lessons: then both do.
+  if (!mine.whole !== !theirs.whole) {
+    const [w, m, t] = [was, mine, theirs].map((d) => (d && !d.whole ? withAllLessons(d, data).draft : d));
+    return m && t ? mergeDrafts(w, m, t, data) : (m ?? t);
+  }
+  const both = mergeFields(was ?? { text: '' }, mine, theirs);
+  if (mine.whole) return mergeWhole(was, mine, theirs, both, data);
   // How the lessons on it looked when they were brought is only known of either page, not of both together.
   return { ...both, ...(both.loaded ? { loaded: [...both.loaded] } : {}), text: mergePage(was?.text ?? '', mine.text, theirs.text) };
 }

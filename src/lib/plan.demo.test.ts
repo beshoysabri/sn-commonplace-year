@@ -168,10 +168,11 @@ describe('a name that stands on the page stays with the lesson', () => {
   });
 
   it('when another text takes the place of both', () => {
-    const { p, after } = edit((t) => t.replace(/“That[\s\S]*stronger\.”/, 'Both of them took the hard road and said so.'));
-    expect(says(after, '26#05').who).toEqual(['Marcus Aurelius', 'Friedrich Nietzsche']);
+    const { p } = edit((t) => t.replace(/“That[\s\S]*stronger\.”/, 'Both of them took the hard road and said so.'));
+    const text = { [tickKey(p.items[0], 'body')]: true };
+    expect(says(applyPlan(y, p, choose({ ticks: text })).data, '26#05')).toMatchObject({ body: 'Both of them took the hard road and said so.', who: ['Marcus Aurelius', 'Friedrich Nietzsche'] });
     // Unticked, the names stay just as well.
-    const no = choose({ ticks: { [tickKey(p.items[0], 'who')]: false } });
+    const no = choose({ ticks: { ...text, [tickKey(p.items[0], 'who')]: false } });
     expect(says(applyPlan(y, p, no).data, '26#05').who).toEqual(['Marcus Aurelius', 'Friedrich Nietzsche']);
   });
 

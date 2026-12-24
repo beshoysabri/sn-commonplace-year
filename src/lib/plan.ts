@@ -15,7 +15,7 @@ import { compareLesson, ELSEWHERE, everyone, MOVED_ON, readAlike, type Change, t
 import { splitSynthesis } from './fragments';
 import { isAside, lostWords, readAside, readOwn } from './lesson-text';
 import { parseMarkdown } from './markdown';
-import { pairUp, type BookLesson } from './match';
+import { pairUp, type BookLesson, type PageLesson, type Pairing } from './match';
 import { lastIndex, numberDispenser, numberKey, numberWriter, readNumber } from './numbering';
 import { entityName, type Entity, type LinkKind } from './ops';
 import { knownIn, readLessons, type Line, type ReadLesson, type Reading, type ReadOptions } from './reading';
@@ -42,6 +42,8 @@ export interface PlanItem {
   lesson: Lesson | null;
   /** The lesson it is much like, when that isn't sure. */
   like: Lesson | null;
+  /** It has the number of `lesson`, and other words: nothing of it is ticked by itself. */
+  other: boolean;
   /** The same words stand further up on the page: not taken unless he says so. */
   twin: boolean;
   /** It was deleted from the book since it was brought here, and nothing in it was changed: not taken either. */
@@ -100,6 +102,8 @@ export const NO_CHOICES: Choices = { as: {}, ticks: {}, remove: [], names: {} };
 
 export const nameKey = (kind: LinkKind, name: string) => `${kind}|${textKey(name) || name}`;
 export const tickKey = (item: Pick<PlanItem, 'key'>, field: Change['field']) => `${item.key}|${field}`;
+/** He has written the lesson anew at its place: its other words are meant for it. */
+export const anewKey = (item: Pick<PlanItem, 'key'>) => `${item.key}|anew`;
 /** What moves out of the text goes with its tick. */
 export const tickOf = (item: Pick<PlanItem, 'key'>, change: Change) => tickKey(item, change.with ?? change.field);
 export const isTicked = (item: Pick<PlanItem, 'key'>, change: Change, choices: Choices) => !change.blocked && (choices.ticks[tickOf(item, change)] ?? change.on);
@@ -401,20 +405,18 @@ function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: 
   const there = new Set(data.lessons.map((l) => numberKey(l.number)));
   const numbers = reads.map((r) => (r.number ? writtenNumber(r.number, data, true) : null));
 
-  const pairs = pairUp(
-    reads.map((r, i) => {
-      const number = numbers[i] ? numberKey(numbers[i]) : null;
-      const known = !!number && there.has(number);
-      return {
-        // A number of another year is no number here, unless the book has it. Nor is one it was brought with, and that the book has taken from it since.
-        number: known || (r.number && writtenNumber(r.number, data, !!choices.keepNumbers) && had.get(number ?? '')?.id !== '') ? number : null,
-        // A number without a text speaks of the lesson it belongs to.
-        text: r.body || (known ? '' : keyText(r)),
-        raw: withoutNumber(page.block(r), r.number),
-      };
-    }),
-    bookFor(data, loaded),
-  );
+  const lessons = reads.map((r, i) => {
+    const number = numbers[i] ? numberKey(numbers[i]) : null;
+    const known = !!number && there.has(number);
+    return {
+      // A number of another year is no number here, unless the book has it. Nor is one it was brought with, and that the book has taken from it since.
+      number: known || (r.number && writtenNumber(r.number, data, !!choices.keepNumbers) && had.get(number ?? '')?.id !== '') ? number : null,
+      // A number without a text speaks of the lesson it belongs to.
+      text: r.body || (known ? '' : keyText(r)),
+      raw: withoutNumber(page.block(r), r.number),
+    };
+  });
+  const pairs = pairOthersFirst(lessons, keys.map((k) => choices.as[k] === 'new'), bookFor(data, loaded));
 
   // Labels on top of the page speak of the lessons that are new on it, not of those brought in.
   let forNone: Line[] = [];
@@ -432,7 +434,7 @@ function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: 
 
   const claimed = new Set<UUID>();
   const items = reads.map((r, i): PlanItem => {
-    const base = { key: keys[i], source: sources[i], read: r, twin: false, deleted: false, number: '', changes: [], asides: [], asks: [] };
+    const base = { key: keys[i], source: sources[i], read: r, other: false, twin: false, deleted: false, number: '', changes: [], asides: [], asks: [] };
     const as = choices.as[keys[i]];
     let lesson = pairs.lesson[i] === null ? null : data.lessons[pairs.lesson[i]];
     let like = pairs.like[i] === null ? null : data.lessons[pairs.like[i]];
@@ -440,7 +442,8 @@ function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: 
     else if (!lesson && like && as === 'that' && !claimed.has(like.id)) [lesson, like] = [like, null];
     if (lesson) {
       claimed.add(lesson.id);
-      return { ...base, ...judge(r, lesson), lesson, like: null, number: lesson.number };
+      const other = pairs.other[i] && !choices.ticks[anewKey({ key: keys[i] })];
+      return { ...base, ...judge(r, lesson, other), lesson, like: null, other, number: lesson.number };
     }
     const nothing = !keyText(r) && !r.reflection;
     // A thought about a lesson that isn't there: a lesson of its own, unless its number is a slip.
@@ -453,8 +456,8 @@ function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: 
   });
 
   /** A known lesson against its text: changed or not, and what of the text wasn't used. */
-  function judge(r: ReadLesson, lesson: Lesson): Pick<PlanItem, 'kind' | 'read' | 'changes' | 'notes'> {
-    const { read, changes } = compareLesson(r, page.block(r), lesson, data, brought.get(lesson.id) ?? null, options, answer);
+  function judge(r: ReadLesson, lesson: Lesson, other = false): Pick<PlanItem, 'kind' | 'read' | 'changes' | 'notes'> {
+    const { read, changes } = compareLesson(r, page.block(r), lesson, data, brought.get(lesson.id) ?? null, options, answer, other);
     // Words that found no place are worth a look also where nothing changes.
     return { kind: changes.length > 0 ? 'changed' : 'same', read, changes, notes: changes.length > 0 ? [...read.checks] : lostWords(read) };
   }
@@ -483,6 +486,19 @@ function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: 
   for (const item of items) if (item.lesson && item.kind !== 'same' && item.changes.length === 0) item.kind = 'same';
 
   return { items, gone, names, ownCount, reading: reading2 };
+}
+
+/** One that he adds as new takes no lesson away from the others on the page. It is still said which one it would be. */
+function pairOthersFirst(lessons: PageLesson[], asNew: boolean[], book: BookLesson[]): Pairing {
+  const all = pairUp(lessons, book);
+  if (!asNew.some(Boolean)) return all;
+  const rest = pairUp(lessons.map((x, i) => (asNew[i] ? { number: null, text: '' } : x)), book);
+  const free = (i: number | null) => (i !== null && rest.lesson.includes(i) ? null : i);
+  return {
+    ...rest,
+    lesson: rest.lesson.map((l, i) => (asNew[i] ? free(all.lesson[i]) : l)),
+    like: rest.like.map((l, i) => (asNew[i] ? free(all.like[i]) : l)),
+  };
 }
 
 /** Lines that stand in no lesson and were used all the same. */

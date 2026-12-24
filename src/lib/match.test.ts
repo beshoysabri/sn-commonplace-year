@@ -141,7 +141,7 @@ describe('a list whose numbers are the book’s', () => {
   it('corrects by number, and a taken number with other words is a new lesson', () => {
     const old = book('1 Answer the easy message first.', '2 Say the hard thing early.', '3 Men are disturbed, not by things, but by the principles and notions which they form concerning things.', '4 Know thyself.');
     const p = pairUp(page('1 Answer the hard message first.', '2 Say the hard thing early.', '3 Men are disturbed not by things, but by the views which they take of things.', '4 Bring an umbrella.', '5 A new one.'), old);
-    expect(p).toEqual({ lesson: [0, 1, 2, null, null], like: [null, null, null, null, null], believed: true, astray: 1 });
+    expect(p).toEqual({ lesson: [0, 1, 2, null, null], like: [null, null, null, null, null], other: [false, false, false, false, false], believed: true, astray: 1 });
   });
 
   it('a number without a text is that lesson', () => {
@@ -171,8 +171,9 @@ describe('lessons that were brought onto the page', () => {
     expect(p.lesson).toEqual([0, null, 1, 2]);
   });
 
-  it('are found by their number when everything was rewritten', () => {
-    expect(pairUp(page('5 Completely different words.'), book('>5 When you’re sad, learn something.')).lesson).toEqual([0]);
+  it('are found by their number when everything was rewritten, and that is said', () => {
+    expect(pairUp(page('5 Completely different words.'), book('>5 When you’re sad, learn something.'))).toMatchObject({ lesson: [0], other: [true] });
+    expect(pairUp(page('5 When you’re sad, bake something.'), book('>5 When you’re sad, learn something.'))).toMatchObject({ lesson: [0], other: [false] });
     expect(pairUp(page('5 Completely different words.'), book('5 When you’re sad, learn something.')).lesson).toEqual([null]);
   });
 
