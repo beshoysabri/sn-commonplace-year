@@ -184,11 +184,6 @@ export function mend(own: string, seen: string, page: string): string {
 }
 
 function put(own: string, seen: string, page: string): string | null {
-  return putIn(own, seen, page, false);
-}
-
-/** `edited`: he wrote on it himself, so a line break more or less is his doing too. */
-function putIn(own: string, seen: string, page: string, edited: boolean): string | null {
   const held = visible(own, seen, page);
   if (!held) return null;
   const mine = read(held.tokens);
@@ -198,7 +193,7 @@ function putIn(own: string, seen: string, page: string, edited: boolean): string
   if (!pairs) return null;
 
   // Line breaks of the page are only believed where it has the lesson's own everywhere else.
-  const believed = edited || pairs.every(([i, j], k) => {
+  const believed = pairs.every(([i, j], k) => {
     const next = k > 0 && pairs[k - 1][0] === i - 1 && pairs[k - 1][1] === j - 1;
     return !next || lineBreaks(mine.tokens[i].gap) === lineBreaks(theirs.tokens[j].gap);
   });
@@ -231,14 +226,13 @@ function putIn(own: string, seen: string, page: string, edited: boolean): string
     }
     if (kept) {
       let { gap } = kept;
-      if (edited) gap = lineBreaks(gap) === lineBreaks(after) ? gap : after;
-      else if (fresh.length > 0 && gone.length === 0) gap = first ? pageGap(after) : stronger(gap, pageGap(after));
+      if (fresh.length > 0 && gone.length === 0) gap = first ? pageGap(after) : stronger(gap, pageGap(after));
       // Two quotes that became one stand on one line, as on the page.
       else if (gone[gone.length - 1]?.text === '/') gap = pageGap(after);
       // Behind new words a new paragraph begins where the page has one.
       else if (fresh.length > 0) gap = lineBreaks(after) === 2 ? after : gap;
       // A line that lost its first word is a line still.
-      else if (fresh.length === 0) for (const g of gone) if (lineBreaks(g.gap) > lineBreaks(gap)) gap = g.gap;
+      else for (const g of gone) if (lineBreaks(g.gap) > lineBreaks(gap)) gap = g.gap;
       out.push({ gap: out.length === 0 ? mine.tokens[0].gap : gap, text: carried + kept.text, around: mine.around[kept.part], kept: true });
       carried = '';
     }
@@ -265,12 +259,6 @@ function putIn(own: string, seen: string, page: string, edited: boolean): string
     })
     .join('');
   return isEven(text) || !isEven(own) ? text + held.end : null;
-}
-
-/** The same for a text he edited himself, with all he did there. */
-export function mendEdited(own: string, seen: string, page: string): string {
-  if (!own.trim() || !page.trim()) return page;
-  return putIn(own, seen, page, true) ?? putIn(seen, seen, page, true) ?? page;
 }
 
 /** Every star that opens closes again. */

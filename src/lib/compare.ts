@@ -16,7 +16,7 @@
 import { splitSynthesis } from './fragments';
 import { joinItems, lessonToText, readOwn, slotsOf, writeDate, writeWho } from './lesson-text';
 import { takesAway } from './match';
-import { mend, mendEdited } from './mend';
+import { mend } from './mend';
 import { numberKey } from './numbering';
 import { lessonOf, readLessons, type Field, type ReadLesson, type ReadOptions } from './reading';
 import { fingerprint, textKey, words } from './similar';
@@ -306,7 +306,7 @@ function compareBrought(r: ReadLesson, block: string, brought: Loaded, today: Ow
       let { after, before } = { after: page.shown, before: field === 'who' && inOne ? inOneLine(book, year) : now.shown };
       if (isText(field) && !literal && today.written[field] !== book[field]) {
         const own = today.written[field] ?? '';
-        read[field] = mendEdited(own, book[field] ?? '', is[field]!);
+        read[field] = mend(own, book[field] ?? '', is[field]!);
         [before, after] = field === 'original' ? [withLanguage(own, today.written), withLanguage(read[field]!, is)] : [own, read[field]!];
         if (before === after) continue;
       }
