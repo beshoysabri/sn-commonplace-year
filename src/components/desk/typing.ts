@@ -42,8 +42,8 @@ export class Typing {
   private readonly noteId: string | null;
   private readonly fresh?: Lesson;
   private readonly onTaken?: () => void;
-  /** One step for Undo, however often it is saved. */
-  private readonly key: string;
+  /** What is saved under one key is one step for Undo, however often. A change from elsewhere begins a new one. */
+  private key = '';
   private steps = 0;
   /** The year before this step, and as the step left it: the words are always written into the former. */
   private before: CommonplaceYear | null = null;
@@ -59,6 +59,8 @@ export class Typing {
   private busy = false;
   /** Changed here and on another device. */
   private both = false;
+  /** Deleted there and kept here: said once more at the end, if another message has taken its place. */
+  private kept = '';
   private readonly stop: Array<() => void> = [];
 
   constructor(store: YearStore, id: UUID, column: ColumnId, { fresh, onTaken }: TypingOptions = {}) {
@@ -68,8 +70,6 @@ export class Typing {
     this.column = column;
     this.fresh = fresh;
     this.onTaken = onTaken;
-    count += 1;
-    this.key = `typing-${count}`;
     this.last = this.known = store.getSnapshot().data;
     this.was = this.cell = this.read(this.last);
     this.text = this.was ?? '';
@@ -94,6 +94,7 @@ export class Typing {
     if (this.stop.length === 0) return undefined;
     const problem = this.save();
     this.end();
+    if (this.kept && this.store.getSnapshot().toast?.text !== this.kept) this.store.toast(this.kept);
     return problem;
   }
 
@@ -155,26 +156,46 @@ export class Typing {
       }
       return problem;
     }
-    const lesson = data.lessons.find((l) => l.id === this.id);
-    const back = !this.fresh && !from.lessons.some((l) => l.id === this.id);
-    const label = this.fresh ? `Add ${lesson?.number}` : this.label();
-    const toast = back
-      ? `${lesson?.number} was deleted on another device while you wrote in it. It is kept.`
-      : this.both
-        ? `${label} was changed on another device too. What you typed here is kept.`
-        : WAITS.has(this.column) && newNames(from, data);
+    const label = this.fresh ? `Add ${data.lessons.find((l) => l.id === this.id)?.number}` : this.label();
+    const toast = this.both ? `${label} was changed on another device too. What you typed here is kept.` : WAITS.has(this.column) ? newNames(from, data) : '';
+    if (this.change(label, data, toast, goesOn)) this.saved = this.text;
+    return problem;
+  }
+
+  private change(label: string, next: CommonplaceYear, toast: string, goesOn = false): boolean {
+    const now = this.store.getSnapshot().data;
+    if (!goesOn) {
+      count += 1;
+      this.key = `typing-${count}`;
+    }
     this.busy = true;
-    const done = this.store.change(label, data, { key: this.key, ...(toast ? { toast } : {}) });
+    const done = this.store.change(label, next, { key: this.key, ...(toast ? { toast } : {}) });
     this.busy = false;
-    if (!done) return problem;
+    if (!done) return false;
     if (!goesOn) {
       this.steps += 1;
       this.before = now;
     }
     this.last = this.after = this.known = this.store.getSnapshot().data;
-    this.saved = this.text;
     this.cell = this.read(this.last);
-    return problem;
+    return true;
+  }
+
+  /**
+   * The lesson was deleted on another device while he was writing in it. It
+   * comes back before the table has noticed, so the cell stays open under his
+   * hands. Escape lets it go after all.
+   */
+  private bringBack(year: CommonplaceYear) {
+    const number = this.known.lessons.find((l) => l.id === this.id)?.number;
+    const mine = WAITS.has(this.column) ? this.known : setCell(this.known, this.id, this.column, this.text).data;
+    const without = { ...this.known, lessons: this.known.lessons.filter((l) => l.id !== this.id) };
+    const back = settleNumbers(mergeYears(without, mine, year), year);
+    this.kept = `${number} was deleted on another device while you wrote in it. It is kept.`;
+    this.change(`Keep ${number}`, back, this.kept);
+    // The next words are a step of their own: taking them back must not take the lesson.
+    this.after = null;
+    if (!WAITS.has(this.column)) this.saved = this.text;
   }
 
   /** Nothing was written of what he typed, because it can't be. */
@@ -192,18 +213,12 @@ export class Typing {
       const result = setCell(year, this.id, this.column, this.text, meant);
       return { ...result, data: result.data === year ? year : tidyNames(year, result.data) };
     }
-    if (this.fresh) {
-      if (!this.text.trim()) return { data: year };
-      const at = new Date().toISOString();
-      const added = { ...year, lessons: [...year.lessons, { ...this.fresh, number: nextNumber(year), createdAt: at, updatedAt: at }] };
-      const result = setCell(added, this.id, this.column, this.text);
-      // A value that is refused adds no lesson either.
-      return result.problem && result.data === added ? { ...result, data: year } : result;
-    }
-    // Deleted on another device while he was writing in it: nothing he typed gets lost.
-    const mine = setCell(this.known, this.id, this.column, this.text);
-    if (mine.data === this.known) return { ...mine, data: year };
-    return { ...mine, data: settleNumbers(mergeYears(this.known, mine.data, year), year) };
+    if (!this.fresh || !this.text.trim()) return { data: year };
+    const at = new Date().toISOString();
+    const added = { ...year, lessons: [...year.lessons, { ...this.fresh, number: nextNumber(year), createdAt: at, updatedAt: at }] };
+    const result = setCell(added, this.id, this.column, this.text);
+    // A value that is refused adds no lesson either.
+    return result.problem && result.data === added ? { ...result, data: year } : result;
   }
 
   private takeBack() {
@@ -235,7 +250,8 @@ export class Typing {
     if (cell === this.cell) return;
     const { saved } = this;
     this.cell = cell;
-    if (saved !== null && cell === this.was) {
+    if (cell === null && !this.fresh) this.bringBack(data);
+    else if (saved !== null && cell === this.was) {
       // An older note than ours took the words away again, or the lesson that was begun here.
       this.saved = null;
       this.soon();

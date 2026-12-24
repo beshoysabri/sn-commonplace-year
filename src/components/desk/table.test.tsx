@@ -147,15 +147,23 @@ describe('a change from another device', () => {
     expect(lesson(app.saved(), '26#4')!.body).toBe('The heart has its reasons. Theirs.');
   });
 
-  it('that deletes the lesson he is writing in does not take his words with it', async () => {
+  it('that deletes the lesson he is writing in does not take it from under his hands', async () => {
     const app = await openTable();
     await click(app, 3, TEXT);
-    await app.user.keyboard('{Enter} And I have more to say.');
+    await app.user.keyboard('{Enter} And I have');
     app.arrives(without('26#4'));
+    expect(editor()).toHaveValue('The heart has its reasons. And I have');
+    await app.user.keyboard(' more to say.{Enter}');
     const y = app.saved()!;
+    expect(y.lessons.map((l) => l.number)).toEqual(['26#1', '26#2', '26#3', '26#4', '26#5', '26#6']);
     expect(lesson(y, '26#4')!.body).toBe('The heart has its reasons. And I have more to say.');
     expect(names(y, lesson(y, '26#4')!)).toEqual(['Blaise Pascal']);
     expect(screen.getByText('26#4 was deleted on another device while you wrote in it. It is kept.')).toBeInTheDocument();
+    // Undo takes back his words first, then lets the lesson go.
+    await app.user.keyboard('{Control>}z{/Control}');
+    expect(lesson(app.saved(), '26#4')!.body).toBe('The heart has its reasons. And I have');
+    await app.user.keyboard('{Control>}z{/Control}');
+    expect(lesson(app.saved(), '26#4')).toBeUndefined();
   });
 
   it('that opens another note never gets words that were typed for this one', async () => {
@@ -295,6 +303,19 @@ describe('what is marked', () => {
     expect([marked(), ...inRange()]).toEqual([null]);
   });
 
+  it('can be drawn with the mouse, and stays when the button is let go beside the table', async () => {
+    const app = await openTable();
+    await app.user.pointer([{ keys: '[MouseLeft>]', target: cell(1, WHO) }, { target: cell(2, THEMES) }, { target: cell(3, THEMES) }, { keys: '[/MouseLeft]' }]);
+    expect(marked()).toBe('3:3');
+    expect(inRange()).toEqual(['1:2', '1:3', '2:2', '2:3', '3:2', '3:3']);
+    expect(screen.getByRole('toolbar', { name: 'Selected lessons' })).toHaveTextContent('3 lessons');
+    await app.user.pointer([{ keys: '[MouseLeft>]', target: cell(1, WHO) }, { target: screen.getByRole('button', { name: 'View' }) }, { keys: '[/MouseLeft]' }]);
+    expect(marked()).toBe('1:2');
+    // A click beside everything lets go of it.
+    await app.user.click(document.querySelector('.cp-desk-line')!);
+    expect(marked()).toBeNull();
+  });
+
   it('stays on its lessons when they are sorted', async () => {
     const app = await openTable();
     await click(app, 1, DATE); // 26#2 by Seneca
@@ -424,6 +445,15 @@ describe('the keys', () => {
     expect(app.saved()!.lessons.slice(0, 4).map((l) => l.date)).toEqual(['2026-09-09', '2026-09-09', '2026-09-09', '2026-03-04']);
     await app.user.keyboard('{Control>}z{/Control}');
     expect(app.saved()!.lessons.slice(0, 4).map((l) => l.date)).toEqual(['2026-03-01', '2026-03-02', '2026-03-03', '2026-03-04']);
+  });
+
+  it('work with the Arabic layout on', async () => {
+    const app = await openTable();
+    await click(app, 2, DATE);
+    await app.user.keyboard('٩ مايو{Enter}');
+    expect(lesson(app.saved(), '26#3')!.date).toBe('2026-05-09');
+    fireEvent.keyDown(document.activeElement!, { key: 'ئ', code: 'KeyZ', ctrlKey: true });
+    expect(lesson(app.saved(), '26#3')!.date).toBe('2026-03-03');
   });
 
   it('a line break in an open cell is typed like any other sign', async () => {

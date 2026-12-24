@@ -105,6 +105,8 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
   const dragging = useRef(false);
   /** What was used last: 'mouse', 'touch', 'pen' or 'key'. A click does not say so in every browser. */
   const used = useRef('');
+  /** The press began in a cell. The click of a drag goes to what the two cells have in common. */
+  const inCell = useRef(false);
   const lastTicked = useRef<UUID | null>(null);
   const touch = useMedia('(pointer: coarse)');
   useInSight('.cp-cell-box');
@@ -248,7 +250,7 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
     const on = (what: string) => e.composedPath().some((x) => x instanceof Element && x.matches(what));
     // On a control: its work is done, the keys come back. Beside everything: he has left the table.
     if (on(`button, a, label, input, ${FIELDS}, ${ELSEWHERE}`)) setTimeout(takeKeys);
-    else if (!on('[data-cell]')) unmark();
+    else if (!inCell.current) unmark();
   });
   const onKeyAnywhere = useEvent((e: KeyboardEvent) => {
     const el = e.target as Element;
@@ -425,7 +427,8 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
   const walk = (e: React.KeyboardEvent) => {
     if (!mark) return;
     const ctrl = e.ctrlKey || e.metaKey;
-    const key = e.key.toLowerCase();
+    // With the Arabic layout on, Ctrl+Z says "ئ": then its place on the keyboard counts.
+    const key = (e.key.length === 1 && e.key > '~' ? (/^Key(.)$/.exec(e.code)?.[1] ?? '') : e.key).toLowerCase();
     const step = (down: number, right: number) => {
       e.preventDefault();
       tabbedFrom.current = null;
@@ -526,6 +529,7 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
   useEffect(() => {
     const down = (e: PointerEvent) => {
       used.current = e.pointerType;
+      inCell.current = !!(e.target as Element).closest?.('[data-cell]');
     };
     const key = () => {
       used.current = 'key';
