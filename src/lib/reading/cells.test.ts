@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { hasNumbers } from '../table';
+import { cellsToText, hasNumbers } from '../table';
+import { numberWriter } from '../numbering';
 import { createEmptyYear, createNewLesson, createNewReference, createNewSource, createNewTheme } from '../data';
 import { findColumns, lessonsFromRows, looksLikeCells, rowsFromHtml, rowsFromText, type Row } from './cells';
 import { knownIn, readLessons, type ReadOptions } from './index';
@@ -187,5 +188,28 @@ describe('nothing in a sheet goes without a word', () => {
     const r = readLessons('“Hitch your wagon to a star.”\n— Ralph Waldo Emerson\n\nBorn\t1803\nDied\t1882', { year: 2026 });
     expect(r.lessons).toHaveLength(1);
     expect(r.leftOut.map((l) => l.s)).toEqual(['Born\t1803', 'Died\t1882']);
+  });
+});
+
+describe('cells that go onto the page as text', () => {
+  const back = (cells: string[][], y = createEmptyYear(2026)) => {
+    const text = cellsToText(cells, y)!;
+    return [text.split('\n')[0], ...readLessons(text, knownIn(y)).lessons.map((l) => [l.number, l.body])];
+  };
+
+  it('1, 2, 3 in front are the places of a list, not a line of the text', () => {
+    expect(back([['No', 'Quote'], ['1', 'Festina lente.'], ['2', 'Know thyself.']])).toEqual(['#1', ['1', 'Festina lente.'], ['2', 'Know thyself.']]);
+  });
+
+  it.each(['Lesson N', 'N/YY', 'N', 'YY-N'])('the numbers of a year that writes %s find their lessons', (numberFormat) => {
+    const empty = createEmptyYear(2026);
+    const settings = { ...empty.settings, numberFormat };
+    const write = numberWriter({ ...empty, settings });
+    const y = { ...empty, settings, lessons: [1, 2].map((i) => createNewLesson(write(i), { body: `Thought ${i}.` })) };
+    const text = cellsToText([['Number', 'Text'], [write(1), 'Thought 1.'], [write(2), 'Thought 2, said better.']], y)!;
+    const known = knownIn(y);
+    const read = readLessons(text, known).lessons;
+    expect(read.map((l) => l.body)).toEqual(['Thought 1.', 'Thought 2, said better.']);
+    expect(read.map((l) => (/^\d+$/.test(l.number!) ? write(Number(l.number)) : l.number))).toEqual([write(1), write(2)]);
   });
 });
