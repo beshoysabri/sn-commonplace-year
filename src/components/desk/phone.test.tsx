@@ -211,3 +211,24 @@ describe('what has just come from the page', () => {
     expect(saved()!.lessons).toHaveLength(12);
   });
 });
+
+describe('Replace, once more', () => {
+  it('makes one person of two', async () => {
+    const { user, desk, saved } = openApp(yearOf(`${LESSONS}\n— Tzu`));
+    await desk('Table');
+    await user.click(screen.getByRole('button', { name: 'Replace' }));
+    const box = screen.getByRole('dialog', { name: 'Replace' });
+    await user.type(within(box).getByRole('textbox', { name: 'Find' }), 'Tzu');
+    const put = within(box).getByRole<HTMLInputElement>('textbox', { name: 'Put in its place' });
+    await user.type(put, 'Lao Tzu');
+    expect(within(box).getByText('Becomes one with Lao Tzu, who is here already.')).toBeInTheDocument();
+    // The button stands below the form and is the one that Enter presses in it.
+    const button = within(box).getByRole<HTMLButtonElement>('button', { name: 'Replace in 1 place' });
+    expect([button.type, button.form]).toEqual(['submit', put.form]);
+    await user.click(button);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const y = saved()!;
+    expect(y.sources.map((s) => s.name)).toEqual(['Epictetus', 'Lao Tzu']);
+    expect(names(y, 11)).toEqual(['Lao Tzu']);
+  });
+});
