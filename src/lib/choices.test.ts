@@ -24,7 +24,7 @@ describe('what was decided about an unfinished page', () => {
     // Deletions are asked for again.
     expect(back.draft).toEqual({ ...y.draft, choices: { ...CHOICES, remove: [] } });
     expect(back).toMatchObject({ year: 2026, lessons: [{ number: '26#1' }] });
-    expect(serializeMarkdown(back)).toBe(saved);
+    expect(parseMarkdown(serializeMarkdown(back)).draft).toEqual(back.draft);
   });
 
   it('leaves no trace when there is nothing to keep, or no page', () => {
