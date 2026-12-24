@@ -22,6 +22,8 @@ interface PickerProps {
   anchor: () => DOMRect | null;
   /** Typing that opened it. */
   query?: string;
+  /** Where a finger goes on at once, instead of only closing it. */
+  goesOn?: string;
   onPick: (names: Array<Entity | string>, on: boolean) => void;
   /** `next` is where the keyboard wants to go on. */
   onClose: (next?: 'down' | 'right') => void;
@@ -36,7 +38,7 @@ const keyOf = (e: Entity) => textKey(entityName(e)) || entityName(e);
  * name that is there; the line that Enter takes is always the marked one.
  * Going away takes it too, like every other cell; only Escape does not.
  */
-export function Picker({ ref, kind, data, lessons, anchor, query = '', onPick, onClose }: PickerProps) {
+export function Picker({ ref, kind, data, lessons, anchor, query = '', goesOn, onPick, onClose }: PickerProps) {
   const [text, setText] = useState(query);
   /** The line he went to with the arrow keys. */
   const [at, setAt] = useState<number | null>(null);
@@ -97,7 +99,7 @@ export function Picker({ ref, kind, data, lessons, anchor, query = '', onPick, o
     if (typed.length > 0) onPick(options[current].names, true);
     onClose();
   });
-  useDismiss(box, (by) => (by === 'press' ? leave() : onClose()));
+  useDismiss(box, (by) => (by === 'press' ? leave() : onClose()), goesOn);
   useImperativeHandle(ref, () => ({ leave }), [leave]);
 
   useLayoutEffect(() => {

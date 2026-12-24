@@ -171,9 +171,10 @@ export function useGrow(ref: RefObject<HTMLTextAreaElement | null>, value: strin
 /**
  * Calls back on Escape and on a press outside. A press on the button that
  * opened it is that button's own: it closes what it has opened. A finger that
- * presses outside only closes; what lies under it was not meant.
+ * presses outside only closes; what lies under it was not meant, unless it is
+ * one of `goesOn`, where he goes on with the same work.
  */
-export function useDismiss(ref: RefObject<HTMLElement | null>, onClose: (by: 'key' | 'press') => void) {
+export function useDismiss(ref: RefObject<HTMLElement | null>, onClose: (by: 'key' | 'press') => void, goesOn?: string) {
   const close = useRef(onClose);
   useEffect(() => {
     close.current = onClose;
@@ -182,7 +183,7 @@ export function useDismiss(ref: RefObject<HTMLElement | null>, onClose: (by: 'ke
     const press = (e: PointerEvent) => {
       const el = e.target as Element;
       if (!ref.current || ref.current.contains(el) || el.closest?.('[aria-haspopup][aria-expanded="true"]')) return;
-      if (e.pointerType !== 'mouse' && e.pointerType && !el.closest?.('[aria-haspopup]')) swallowTap(e);
+      if (e.pointerType !== 'mouse' && e.pointerType && !el.closest?.(goesOn ? `[aria-haspopup], ${goesOn}` : '[aria-haspopup]')) swallowTap(e);
       close.current('press');
     };
     const key = (e: KeyboardEvent) => {
@@ -196,7 +197,7 @@ export function useDismiss(ref: RefObject<HTMLElement | null>, onClose: (by: 'ke
       document.removeEventListener('pointerdown', press, true);
       document.removeEventListener('keydown', key, true);
     };
-  }, [ref]);
+  }, [ref, goesOn]);
 }
 
 /** Nothing under the finger hears of this tap: no lesson is ticked or opened by it, no field takes the focus. */
