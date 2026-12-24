@@ -98,3 +98,29 @@ describe.each(Object.entries(LANGUAGES))('%s lists', (_, l) => {
     }
   });
 });
+
+describe('records of lines with labels', () => {
+  const NAMES = {
+    English: { quote: ['Quote', 'Text', ''], who: ['Author', 'Who', 'By'], themes: ['Themes', 'Tags', 'Topics'], date: ['Date', 'Date', 'Date'] },
+    Arabic: { quote: ['الاقتباس', 'النص', ''], who: ['المؤلف', 'القائل', 'بقلم'], themes: ['المواضيع', 'الوسوم', 'الموضوع'], date: ['التاريخ', 'التاريخ', 'التاريخ'] },
+  };
+  type Field = keyof (typeof NAMES)['English'];
+  const ORDERS: Field[][] = [['quote', 'who'], ['who', 'quote'], ['quote', 'who', 'themes', 'date'], ['who', 'quote', 'themes'], ['themes', 'who', 'quote'], ['date', 'who', 'quote', 'themes'], ['quote', 'themes'], ['date', 'quote']];
+  /** In front of the first line of a lesson, and of the others. */
+  const FRONTS: Array<[(i: number) => string, string]> = [[() => '', ''], [() => '- ', '- '], [(i) => `${i + 1}. `, ''], [(i) => `${i + 1}. `, '   ']];
+
+  describe.each(['English', 'Arabic'] as const)('%s', (language) => {
+    const l = LANGUAGES[language];
+    const values: Record<Field, string[]> = { quote: l.quotes, who: l.names, themes: l.themes, date: l.days };
+
+    it.each(ORDERS.map((o) => [o.join(', '), o] as const))('%s: every field comes back', (_, order) => {
+      for (const set of [0, 1, 2]) for (const bold of ['', '**']) for (const between of ['\n', '\n\n']) for (const [first, other] of FRONTS) {
+        const line = (f: Field, i: number) => (NAMES[language][f][set] ? `${bold}${NAMES[language][f][set]}:${bold} ${values[f][i]}` : values[f][i]);
+        const text = l.quotes.map((_q, i) => order.map((f, k) => (k === 0 ? first(i) : other) + line(f, i)).join('\n')).join(between);
+        const { lessons, leftOut } = readLessons(text, { year: 2026 });
+        const want = l.quotes.map((q, i) => [q, order.includes('who') ? [l.names[i]] : undefined, order.includes('themes') ? [l.themes[i]] : undefined, order.includes('date') ? DAYS[i] : undefined]);
+        expect([lessons.map((x) => [x.body, x.who, x.themes, x.date]), leftOut], text).toEqual([want, []]);
+      }
+    });
+  });
+});

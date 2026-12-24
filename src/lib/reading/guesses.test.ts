@@ -277,3 +277,17 @@ describe('one label or one day on top', () => {
     expect(read(`Themes: wit\n${one} — Naguib Mahfouz\nThemes: morals\n${two} — Ahmed Shawqi`).lessons.map((l) => l.themes)).toEqual([['wit'], ['morals']]);
   });
 });
+
+describe('labels behind bullets', () => {
+  const lessons = (text: string) => read(text).lessons.map((l) => [l.body, l.who, l.themes]);
+  const want = [['One thing.', ['Seneca'], ['wit']], ['Another thing.', ['Kabir'], ['morals']]];
+
+  it.each([
+    ['each label in its own bullet', '- Quote: One thing.\n- Author: Seneca\n- Themes: wit\n- Quote: Another thing.\n- Author: Kabir\n- Themes: morals'],
+    ['the text below them', '- Who: Seneca\n- Themes: wit\nOne thing.\n- Who: Kabir\n- Themes: morals\nAnother thing.'],
+    ['the text between them, and a blank line', '- Who: Seneca\nOne thing.\n- Themes: wit\n\n- Who: Kabir\nAnother thing.\n- Themes: morals'],
+    ['the text in a bullet without a label', '- One thing.\n- Who: Seneca\n- Themes: wit\n- Another thing.\n- Who: Kabir\n- Themes: morals'],
+  ])('%s: two lessons', (_, text) => {
+    expect(lessons(text)).toEqual(want);
+  });
+});
