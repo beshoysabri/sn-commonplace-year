@@ -1,14 +1,16 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { CommonplaceYear } from '../types/commonplace';
 import { Modal } from './shared/Modal';
-import { exportMarkdown } from '../lib/export-md';
-import { exportCsv } from '../lib/export-csv';
+import { saveText } from '../lib/download';
+import { csvText, exportCsv } from '../lib/export-csv';
+import { exportMarkdown, markdownText } from '../lib/export-md';
 import type { PdfExportOptions } from '../lib/export-pdf';
-import type { Scope } from '../lib/scope';
+import { bookTitle, DEFAULT_WORDPRESS_OPTIONS, toWordPress, type WordPressOptions } from '../lib/export-wordpress';
+import { copyText } from '../lib/hooks';
+import { scopeSuffix, type Scope } from '../lib/scope';
 
 // Heavy-deps (jsPDF, xlsx) lazy-loaded on demand to keep the main bundle lean.
 // See vite's "chunks larger than 500 kB" warning.
-
 const DEFAULT_PDF_OPTIONS: PdfExportOptions = {
   scope: 'all',
   includeReflections: true,
@@ -17,23 +19,54 @@ const DEFAULT_PDF_OPTIONS: PdfExportOptions = {
   paperSize: 'a5',
 };
 
-type Format = 'md-canonical' | 'md-readable' | 'csv' | 'xlsx' | 'pdf';
+type Format = 'pdf' | 'wordpress' | 'md-readable' | 'md-canonical' | 'csv' | 'xlsx';
+
+const FORMATS: ReadonlyArray<{ value: Format; label: string; hint: string }> = [
+  { value: 'pdf', label: 'PDF', hint: 'Typeset book of your year' },
+  { value: 'wordpress', label: 'WordPress', hint: 'Blocks to paste into a page or a post' },
+  { value: 'md-readable', label: 'Markdown (readable)', hint: 'Blog-friendly, no metadata tags' },
+  { value: 'md-canonical', label: 'Markdown (canonical)', hint: 'Round-trips the commonplace format' },
+  { value: 'csv', label: 'CSV', hint: 'One row per lesson' },
+  { value: 'xlsx', label: 'Excel (.xlsx)', hint: 'Multi-sheet workbook' },
+];
 
 interface ExportDialogProps {
   data: CommonplaceYear;
+  /** The phone app has nowhere to put a file: there, text is copied instead. */
+  canSave?: boolean;
   onClose: () => void;
 }
 
-export function ExportDialog({ data, onClose }: ExportDialogProps) {
-  const [format, setFormat] = useState<Format>('pdf');
+export function ExportDialog({ data, canSave = true, onClose }: ExportDialogProps) {
+  const [format, setFormat] = useState<Format>(canSave ? 'pdf' : 'wordpress');
   const [scope, setScope] = useState<Scope>('all');
+  const [pdfOpts, setPdfOpts] = useState<PdfExportOptions>(DEFAULT_PDF_OPTIONS);
+  const [wpOpts, setWpOpts] = useState<Omit<WordPressOptions, 'scope'>>(DEFAULT_WORDPRESS_OPTIONS);
+  const [last, setLast] = useState<{ about: 'text' | 'title'; done: boolean; choice: string } | null>(null);
   const shareable = data.lessons.filter((l) => l.visibility === 'shareable').length;
-  const [pdfOpts, setPdfOpts] = useState<PdfExportOptions>({
-    ...DEFAULT_PDF_OPTIONS,
-  });
+  const asFile = format === 'pdf' || format === 'xlsx';
+  // “Copied” is true until something else is chosen.
+  const choice = JSON.stringify([format, scope, wpOpts]);
+  const said = last?.choice === choice ? last : null;
 
-  const handleExport = async () => {
+  const text = (): string => {
     switch (format) {
+      case 'wordpress':
+        return toWordPress(data, { ...wpOpts, scope });
+      case 'csv':
+        return csvText(data, { scope });
+      default:
+        return markdownText(data, { scope, variant: format === 'md-canonical' ? 'canonical' : 'readable' });
+    }
+  };
+  const copy = (about: 'text' | 'title', what: string) => setLast({ about, done: copyText(what), choice });
+
+  const save = async () => {
+    switch (format) {
+      case 'wordpress':
+        // Plain text on purpose: opened, copied and pasted, it is still blocks.
+        saveText(`\uFEFF${text()}`, `commonplace-${data.year}${scopeSuffix(scope)}-wordpress.txt`, 'text/plain;charset=utf-8');
+        break;
       case 'md-canonical':
         exportMarkdown(data, { scope, variant: 'canonical' });
         break;
@@ -64,11 +97,18 @@ export function ExportDialog({ data, onClose }: ExportDialogProps) {
     <div className="cp-modal-footer-actions">
       <div className="cp-modal-footer-spacer" />
       <button type="button" className="cp-btn cp-btn-ghost" onClick={onClose}>
-        Cancel
+        {said ? 'Done' : 'Cancel'}
       </button>
-      <button type="button" className="cp-btn cp-btn-primary" onClick={handleExport}>
-        Export
-      </button>
+      {(canSave || asFile) && (
+        <button type="button" className={`cp-btn ${asFile ? 'cp-btn-primary' : 'cp-btn-ghost'}`} disabled={!canSave} onClick={() => void save()}>
+          {asFile ? 'Export' : 'Save file'}
+        </button>
+      )}
+      {!asFile && (
+        <button type="button" className="cp-btn cp-btn-primary" onClick={() => copy('text', text())}>
+          {said?.about === 'text' && said.done ? 'Copied' : 'Copy'}
+        </button>
+      )}
     </div>
   );
 
@@ -78,122 +118,79 @@ export function ExportDialog({ data, onClose }: ExportDialogProps) {
         <fieldset className="cp-form-field">
           <legend className="cp-form-label">Format</legend>
           <div className="cp-format-grid">
-            <FormatRadio
-              value="pdf"
-              current={format}
-              onChange={setFormat}
-              label="PDF"
-              hint="Typeset book of your year"
-            />
-            <FormatRadio
-              value="md-canonical"
-              current={format}
-              onChange={setFormat}
-              label="Markdown (canonical)"
-              hint="Round-trips the commonplace format"
-            />
-            <FormatRadio
-              value="md-readable"
-              current={format}
-              onChange={setFormat}
-              label="Markdown (readable)"
-              hint="Blog-friendly, no metadata tags"
-            />
-            <FormatRadio
-              value="csv"
-              current={format}
-              onChange={setFormat}
-              label="CSV"
-              hint="One row per lesson"
-            />
-            <FormatRadio
-              value="xlsx"
-              current={format}
-              onChange={setFormat}
-              label="Excel (.xlsx)"
-              hint="Multi-sheet workbook"
-            />
+            {FORMATS.map((f) => (
+              <FormatRadio
+                key={f.value}
+                {...f}
+                current={format}
+                onChange={setFormat}
+              />
+            ))}
           </div>
         </fieldset>
+        {!canSave && asFile && (
+          <p className="cp-form-note" role="note">
+            Files can’t be saved from here. Open this note in Standard Notes on a computer or in the browser for this one, or copy one of the text formats.
+          </p>
+        )}
 
         <fieldset className="cp-form-field">
           <legend className="cp-form-label">Scope</legend>
-          <label className="cp-form-radio">
-            <input
-              type="radio"
-              name="scope"
-              checked={scope === 'all'}
-              onChange={() => setScope('all')}
-            />
-            <span>All lessons</span>
-          </label>
-          <label className="cp-form-radio">
-            <input
-              type="radio"
-              name="scope"
-              checked={scope === 'important'}
-              onChange={() => setScope('important')}
-            />
-            <span>Important only (your canon)</span>
-          </label>
-          <label className="cp-form-radio">
-            <input
-              type="radio"
-              name="scope"
-              checked={scope === 'shareable'}
-              disabled={shareable === 0}
-              onChange={() => setScope('shareable')}
-            />
-            <span>
-              {shareable > 0
-                ? `Shareable only (${shareable})`
-                : 'Shareable only (none is marked yet: in a lesson, or for several on the Desk)'}
-            </span>
-          </label>
+          <Choice name="scope" on={scope === 'all'} onPick={() => setScope('all')}>
+            All lessons
+          </Choice>
+          <Choice name="scope" on={scope === 'important'} onPick={() => setScope('important')}>
+            Important only (your canon)
+          </Choice>
+          <Choice name="scope" on={scope === 'shareable'} disabled={shareable === 0} onPick={() => setScope('shareable')}>
+            {shareable > 0
+              ? `Shareable only (${shareable})`
+              : 'Shareable only (none is marked yet: in a lesson, or for several on the Desk)'}
+          </Choice>
         </fieldset>
 
-        {format === 'pdf' && (
+        {format === 'wordpress' && (
+          <fieldset className="cp-form-field cp-pdf-options">
+            <legend className="cp-form-label">On the page</legend>
+            <Tick on={wpOpts.includeSummary} onTick={(includeSummary) => setWpOpts((o) => ({ ...o, includeSummary }))}>
+              Your letter for the year at the top
+            </Tick>
+            <Tick on={wpOpts.includeReflections} onTick={(includeReflections) => setWpOpts((o) => ({ ...o, includeReflections }))}>
+              Reflections
+            </Tick>
+            <Tick on={wpOpts.includeDetails} onTick={(includeDetails) => setWpOpts((o) => ({ ...o, includeDetails }))}>
+              Number, date and themes under each lesson
+            </Tick>
+            <Tick on={wpOpts.byTheme} onTick={(byTheme) => setWpOpts((o) => ({ ...o, byTheme }))}>
+              Grouped by theme, with headings
+            </Tick>
+            <p className="cp-form-note">
+              Press Copy. In WordPress, open a page or a post, tap where the text begins, and paste: the blocks build themselves. The title goes in by itself:{' '}
+              <strong dir="auto">{bookTitle(data)}</strong>{' '}
+              <button type="button" className="cp-link" onClick={() => copy('title', bookTitle(data))}>
+                {said?.about === 'title' && said.done ? 'Title copied' : 'Copy title'}
+              </button>
+            </p>
+          </fieldset>
+        )}
+        {said && !said.done && (
+          <p className="cp-form-note" role="alert">
+            Copying is not possible here.{canSave ? ' Save the file instead.' : ''}
+          </p>
+        )}
+
+        {format === 'pdf' && canSave && (
           <fieldset className="cp-form-field cp-pdf-options">
             <legend className="cp-form-label">PDF options</legend>
-            <label className="cp-form-radio">
-              <input
-                type="checkbox"
-                checked={pdfOpts.includeReflections}
-                onChange={(e) =>
-                  setPdfOpts((p) => ({
-                    ...p,
-                    includeReflections: e.target.checked,
-                  }))
-                }
-              />
-              <span>Include reflections</span>
-            </label>
-            <label className="cp-form-radio">
-              <input
-                type="checkbox"
-                checked={pdfOpts.includeSummary}
-                onChange={(e) =>
-                  setPdfOpts((p) => ({
-                    ...p,
-                    includeSummary: e.target.checked,
-                  }))
-                }
-              />
-              <span>Include foreword / summary</span>
-            </label>
-            <label className="cp-form-radio">
-              <input
-                type="checkbox"
-                checked={pdfOpts.includeIndexes}
-                onChange={(e) =>
-                  setPdfOpts((p) => ({
-                    ...p,
-                    includeIndexes: e.target.checked,
-                  }))
-                }
-              />
-              <span>Include indexes (people, themes, bibliography)</span>
-            </label>
+            <Tick on={pdfOpts.includeReflections} onTick={(includeReflections) => setPdfOpts((p) => ({ ...p, includeReflections }))}>
+              Include reflections
+            </Tick>
+            <Tick on={pdfOpts.includeSummary} onTick={(includeSummary) => setPdfOpts((p) => ({ ...p, includeSummary }))}>
+              Include foreword / summary
+            </Tick>
+            <Tick on={pdfOpts.includeIndexes} onTick={(includeIndexes) => setPdfOpts((p) => ({ ...p, includeIndexes }))}>
+              Include indexes (people, themes, bibliography)
+            </Tick>
             <div className="cp-form-row-inline">
               <label className="cp-form-field">
                 <span className="cp-form-label">Paper size</span>
@@ -216,6 +213,7 @@ export function ExportDialog({ data, onClose }: ExportDialogProps) {
                 <input
                   type="text"
                   className="cp-input"
+                  dir="auto"
                   value={pdfOpts.dedication ?? ''}
                   onChange={(e) =>
                     setPdfOpts((p) => ({
@@ -231,6 +229,24 @@ export function ExportDialog({ data, onClose }: ExportDialogProps) {
         )}
       </div>
     </Modal>
+  );
+}
+
+function Tick({ on, onTick, children }: { on: boolean; onTick: (on: boolean) => void; children: ReactNode }) {
+  return (
+    <label className="cp-form-radio">
+      <input type="checkbox" checked={on} onChange={(e) => onTick(e.target.checked)} />
+      <span>{children}</span>
+    </label>
+  );
+}
+
+function Choice({ name, on, disabled, onPick, children }: { name: string; on: boolean; disabled?: boolean; onPick: () => void; children: ReactNode }) {
+  return (
+    <label className="cp-form-radio">
+      <input type="radio" name={name} checked={on} disabled={disabled} onChange={onPick} />
+      <span>{children}</span>
+    </label>
   );
 }
 

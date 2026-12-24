@@ -19,7 +19,35 @@ interface Hot {
   ready?: (start: (data: { note?: string }) => void) => void
   snapshot?: (read: () => { note: string }) => void
 }
-const hot = (window as unknown as { claude?: { hot?: Hot } }).claude?.hot
+interface Downloads {
+  save: (file: { filename: string; data: Blob }) => Promise<unknown>
+}
+const claude = (window as unknown as { claude?: { hot?: Hot; use?: (name: string) => Promise<Downloads | null> } }).claude
+const hot = claude?.hot
+
+/** A page like this may not start a download itself: files the editor makes are handed to the page around it. */
+let downloads: Downloads | null = null
+const made = new Map<string, Blob>()
+const createObjectURL = URL.createObjectURL.bind(URL)
+URL.createObjectURL = (thing: Blob | MediaSource) => {
+  const url = createObjectURL(thing)
+  if (thing instanceof Blob) made.set(url, thing)
+  return url
+}
+const handOver = (a: HTMLAnchorElement) => {
+  const data = made.get(a.href)
+  if (!a.download || !data || !downloads) return false
+  downloads.save({ filename: a.download, data }).catch(() => {})
+  return true
+}
+const { click, dispatchEvent } = HTMLAnchorElement.prototype
+HTMLAnchorElement.prototype.click = function () {
+  if (!handOver(this)) click.call(this)
+}
+HTMLAnchorElement.prototype.dispatchEvent = function (event: Event) {
+  return event.type === 'click' && handOver(this) ? true : dispatchEvent.call(this, event)
+}
+void claude?.use?.('downloads').then((d) => { downloads = d }, () => {})
 
 /** The keys the editor listens to anyway: a for the Write page, 2 for the Desk, 1 for the Book. */
 const press = (key: string) => window.dispatchEvent(new KeyboardEvent('keydown', { key }))
@@ -45,7 +73,7 @@ function Page({ store, onAgain }: { store: YearStore; onAgain: () => void }) {
       <App store={store} />
       {open && (
         <div className="pv-sheet" role="dialog" aria-label="What to try">
-          <h2>Four things to try</h2>
+          <h2>Five things to try</h2>
           <ol>
             <li>
               <b>Paste a list.</b> Five lessons: three are new, one changes, one is there already.
@@ -61,6 +89,12 @@ function Page({ store, onAgain }: { store: YearStore; onAgain: () => void }) {
             </li>
             <li>
               <b>Fill in what is missing.</b> In the Table, press “Without a theme”.
+            </li>
+            <li>
+              <b>Export to WordPress.</b> Choose WordPress, press Copy, and paste into a new page there. The PDF prints Arabic now too.
+              <button type="button" onClick={() => go(() => document.querySelector<HTMLElement>('.cp-hdr-export')?.click())}>
+                Open Export
+              </button>
             </li>
             <li>
               <b>Read some Arabic.</b> It is set in Levanta’s Arabic font, in every view, whatever theme is on.
@@ -102,7 +136,12 @@ function Page({ store, onAgain }: { store: YearStore; onAgain: () => void }) {
 }
 
 function Preview({ note }: { note?: string }) {
-  const make = (text?: string) => new YearStore(null, { load: () => (text ? parseMarkdown(text) : demoYear()), save: () => {} })
+  const make = (text?: string) => {
+    const store = new YearStore(null, { load: () => (text ? parseMarkdown(text) : demoYear()), save: () => {} })
+    // Known a moment after the page is up; asked when the Export window opens.
+    Object.defineProperty(store, 'canDownload', { get: () => !claude?.use || downloads !== null })
+    return store
+  }
   const [store, setStore] = useState(() => make(note))
   const [turn, setTurn] = useState(0)
   hot?.snapshot?.(() => {

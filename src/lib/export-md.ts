@@ -1,19 +1,8 @@
 import type { CommonplaceYear, Lesson } from '../types/commonplace';
+import { saveText } from './download';
 import { serializeMarkdown } from './markdown';
 import { splitSynthesis } from './fragments';
 import { inScope, scopeSuffix, type Scope } from './scope';
-
-function downloadText(content: string, filename: string, mime: string) {
-  const blob = new Blob([content], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-}
 
 export interface MarkdownExportOptions {
   scope: Scope;
@@ -21,21 +10,20 @@ export interface MarkdownExportOptions {
   variant: 'canonical' | 'readable';
 }
 
+export function markdownText(data: CommonplaceYear, options: MarkdownExportOptions): string {
+  const scoped = { ...data, lessons: inScope(data.lessons, options.scope) };
+  return options.variant === 'canonical' ? serializeMarkdown(scoped) : toReadableMarkdown(scoped);
+}
+
 export function exportMarkdown(
   data: CommonplaceYear,
   options: MarkdownExportOptions = { scope: 'all', variant: 'canonical' },
 ) {
-  const scoped = { ...data, lessons: inScope(data.lessons, options.scope) };
-  const text =
-    options.variant === 'canonical'
-      ? serializeMarkdown(scoped)
-      : toReadableMarkdown(scoped);
-  downloadText(
-    text,
-    `commonplace-${data.year}${scopeSuffix(options.scope)}.md`,
-    'text/markdown',
-  );
+  saveText(markdownText(data, options), `commonplace-${data.year}${scopeSuffix(options.scope)}.md`, 'text/markdown');
 }
+
+/** Two spaces keep the end of a line, which verse needs. */
+const LINE_END = '  \n> ';
 
 function toReadableMarkdown(data: CommonplaceYear): string {
   const out: string[] = [];
@@ -54,7 +42,7 @@ function toReadableMarkdown(data: CommonplaceYear): string {
     if (l.date) out.push(`_${l.date}_`);
     if (l.originalText) {
       out.push('');
-      out.push(`> *${l.originalText}*`);
+      out.push(`> ${l.originalText.trim().split('\n').map((t) => `*${t.trim()}*`).join(LINE_END)}`);
       if (l.originalLanguage) {
         out.push(`> — ${l.originalLanguage}`);
       }
@@ -62,7 +50,7 @@ function toReadableMarkdown(data: CommonplaceYear): string {
     out.push('');
     const fragments = splitSynthesis(l.body);
     for (let i = 0; i < fragments.length; i++) {
-      const frag = fragments[i];
+      const frag = fragments[i].split('\n').join(LINE_END);
       const fragIds = l.bodyAttributions?.[i] ?? [];
       const fragNames = fragIds
         .map((id) => sourceById.get(id)?.name)
@@ -102,7 +90,7 @@ function toReadableMarkdown(data: CommonplaceYear): string {
     }
     if (l.reflection) {
       out.push('');
-      out.push(`**Reflection:** ${l.reflection}`);
+      out.push(`**Reflection:** ${l.reflection.split('\n').join('  \n')}`);
     }
     out.push('');
     out.push('---');

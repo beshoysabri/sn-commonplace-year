@@ -2880,6 +2880,7 @@ body.sn-embedded {
   /* Mouse-sized controls, made finger-sized. The star and close icons
    * grow their hit area with padding and give it back as negative
    * margin, so rows keep their layout. */
+  .cp-form-radio { min-height: 40px; }
   .cp-priority-toggle,
   .cp-modal-close-btn {
     padding: 12px;

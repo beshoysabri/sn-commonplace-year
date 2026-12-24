@@ -46,9 +46,6 @@
 body { overflow: hidden; }
 #root { display: flex; flex-direction: column; height: 100dvh; }
 #root > .app { flex: 1; min-height: 0; height: auto; position: relative; }
-/* This page can't hand out files. */
-.cp-hdr-export { display: none !important; }
-
 .pv-strip {
   display: flex;
   align-items: center;

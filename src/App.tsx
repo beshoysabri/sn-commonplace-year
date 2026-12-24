@@ -351,7 +351,7 @@ function App({ store: given }: { store?: YearStore }) {
       {dialog?.kind === 'year' && (
         <YearSummaryModal data={data} onSave={(patch) => store.change('Edit the year', (y) => ({ ...y, ...patch }))} onClose={() => setDialog(null)} />
       )}
-      {dialog?.kind === 'export' && <ExportDialog data={data} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'export' && <ExportDialog data={data} canSave={store.canDownload} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'shortcuts' && <ShortcutsHelp onClose={() => setDialog(null)} />}
     </>,
     writing ? 'cp-app-writing' : '',

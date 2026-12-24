@@ -1,4 +1,5 @@
 import type { CommonplaceYear } from '../types/commonplace';
+import { saveText } from './download';
 import { inScope, scopeSuffix, type Scope } from './scope';
 
 function escapeCell(v: string | number | boolean | undefined | null): string {
@@ -10,18 +11,6 @@ function escapeCell(v: string | number | boolean | undefined | null): string {
   return s;
 }
 
-function downloadCsv(content: string, filename: string) {
-  const blob = new Blob(['\uFEFF' + content], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-}
-
 export interface CsvExportOptions {
   scope: Scope;
 }
@@ -30,6 +19,11 @@ export function exportCsv(
   data: CommonplaceYear,
   options: CsvExportOptions = { scope: 'all' },
 ) {
+  // The mark in front tells Excel that the letters are Unicode.
+  saveText(`\uFEFF${csvText(data, options)}`, `commonplace-${data.year}${scopeSuffix(options.scope)}.csv`, 'text/csv;charset=utf-8');
+}
+
+export function csvText(data: CommonplaceYear, options: CsvExportOptions): string {
   const sourceById = new Map(data.sources.map((s) => [s.id, s]));
   const themeById = new Map(data.themes.map((t) => [t.id, t]));
   const refById = new Map(data.references.map((r) => [r.id, r]));
@@ -91,5 +85,5 @@ export function exportCsv(
         .join(','),
     );
   }
-  downloadCsv(lines.join('\n'), `commonplace-${data.year}${scopeSuffix(options.scope)}.csv`);
+  return lines.join('\n');
 }
