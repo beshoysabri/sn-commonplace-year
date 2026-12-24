@@ -301,7 +301,7 @@ export function LessonWindow({ store, data, locked, id, seed, among, onGo, onClo
             {form.important ? <StarFilledIcon size={16} /> : <StarOutlineIcon size={16} />}
           </button>
           <span className="cp-spacer" />
-          {existing && around.length > 1 && (
+          {place >= 0 && around.length > 1 && (
             <>
               <button type="button" className="cp-icon-btn" disabled={!previous} onClick={() => go(previous!)} aria-label="Previous lesson" title="Previous lesson">
                 <ChevronLeftIcon size={16} />
