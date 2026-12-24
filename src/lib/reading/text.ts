@@ -176,8 +176,10 @@ export interface Label {
   source?: boolean;
 }
 
-export function readLabel(line: string): Label | null {
-  if (!/[:：]/.test(line)) return null;
+export function readLabel(written: string): Label | null {
+  if (!/[:：]/.test(written)) return null;
+  // "*Theme: control*", the whole line in italics
+  const line = written.replace(/^(\s*(?:[-*•]\s+)?)([*_]{1,3})([^*_]+)\2\s*$/, '$1$3');
   for (const { key, borrowed, source, pattern } of LABEL_LINES) {
     const m = pattern.exec(line);
     if (!m) continue;

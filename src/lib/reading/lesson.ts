@@ -796,7 +796,7 @@ function nameAlone(quote: Quote, pieces: Piece[], at: number, block: Block, { is
     if (!after?.s || !opensQuote(after.s) || quote.above) return null;
     const colon = /[:：]$/.test(line);
     const name = readCredit(line.replace(/\s*[:：]$/, ''), isKnown).who[0] ?? '';
-    const looks = isOnlyName(name) || isArabicNameBeside(name, after.s);
+    const looks = (isOnlyName(name) && !isOfTheCalendar(name)) || isArabicNameBeside(name, after.s);
     if (isKnown?.(name) || (colon && looks) || (block.habits?.above && looksLikeName(name))) return 'above';
     return looks && !pieces.some((p) => p.name) ? 'perhaps' : null;
   }

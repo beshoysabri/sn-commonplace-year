@@ -7,7 +7,7 @@
 import { isTalk } from './around';
 import { readDate } from './dates';
 import { readMark } from './marks';
-import { looksLikeName, readCredit } from './names';
+import { isOfTheCalendar, looksLikeName, readCredit } from './names';
 import { groupsOf, type Group, type Page } from './page';
 import { isArabic, isEscaped, isTagLine, opensQuote, readLabel, SENTENCE_END, unmark, words } from './text';
 import type { Line } from './types';
@@ -53,7 +53,10 @@ function inTurn(page: Page, lines: Line[]): Line[] {
   let above: Line | null = null;
   main.forEach((t, i) => {
     const [last, next] = [main[i - 1], main[i + 1]];
-    if (label ? isHead(t) : t.colon && isHead(t) && next?.kind === 'text' && !next.marked && (t.known || opens(next))) {
+    if (label?.unsure) {
+      // A line in a paragraph of its own says already that it may be a heading.
+      if (isHead(t) && next.group === t.group) said.set(t.line, [{ ...t.line, check: `May be the name: ${t.said}` }]);
+    } else if (label ? isHead(t) : t.colon && isHead(t) && next?.kind === 'text' && !next.marked && (t.known || opens(next))) {
       const written = labelled(page, t, label?.key ?? 'Who');
       const points = label ? label.above : true;
       above = points ? written : null;
@@ -85,11 +88,18 @@ function turnOf({ options: { isKnown, year } }: Page, line: Line, group: Group):
   const name = readCredit(said, isKnown).who[0] ?? '';
   const known = !!isKnown?.(name);
   if (looksLikeName(name, isKnown) && (known || words(name).length > 1)) return { ...turn, known, kind: 'name' };
-  return { ...turn, kind: /^[\p{L}'’-]+$/u.test(said) ? 'word' : 'text' };
+  return { ...turn, kind: /^[\p{L}'’-]+$/u.test(said) && !isOfTheCalendar(said) ? 'word' : 'text' };
+}
+
+interface Reading {
+  key: 'Who' | 'Themes';
+  above: boolean;
+  /** Nothing shows whether they are names or titles: they stay, and each lesson says so. */
+  unsure?: boolean;
 }
 
 /** How the lines that stand alone are to be read, when the page shows it. */
-function labelFor(main: Turn[]): { key: 'Who' | 'Themes'; above: boolean } | null {
+function labelFor(main: Turn[]): Reading | null {
   const heads = main.filter(isHead);
   if (heads.length < 2 || main.some((t, i) => isHead(t) && !!main[i + 1] && isHead(main[i + 1]))) return null;
   const above = isHead(main[0]);
@@ -106,12 +116,15 @@ function labelFor(main: Turn[]): { key: 'Who' | 'Themes'; above: boolean } | nul
   if (above ? marks[1] && !marks[0] : marks[0] && !marks[1]) return null;
   const people = heads.some((t) => t.kind === 'name');
   if (!above && !heads.every((t) => t.known || looksLikeName(t.said) || t.kind === 'name')) return null;
-  if (texts.every(opens)) return { key: people || !above ? 'Who' : 'Themes', above };
-  if (!people || texts.some((t) => words(t.said).length < 4)) return null;
+  // "Karim:" above a quotation is speaking; "Patience" is what it is about.
+  if (texts.every(opens)) return { key: people || !above || heads.some((t) => t.colon) ? 'Who' : 'Themes', above };
+  // "Marcus Aurelius / was right about the mornings." is one sentence.
+  if (!people || texts.some((t) => words(t.said).length < 4 || (above && /^\p{Ll}/u.test(t.said)))) return null;
   if (heads.some((t) => t.known)) return { key: 'Who', above };
   // Above a text such a line may be its title; below it, it needs company.
-  const enough = heads.every((t) => t.kind === 'name' && !t.marked) && (heads.length > 2 || !heads.some((t) => isArabic(t.said)));
-  return !above && enough ? { key: 'Who', above } : null;
+  const names = heads.every((t) => t.kind === 'name' && !t.marked);
+  if (above) return names ? { key: 'Who', above, unsure: true } : null;
+  return names && (heads.length > 2 || !heads.some((t) => isArabic(t.said))) ? { key: 'Who', above } : null;
 }
 
 function labelled({ options: { isTheme } }: Page, t: Turn, key: 'Who' | 'Themes'): Line {

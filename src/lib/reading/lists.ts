@@ -78,7 +78,9 @@ function gather(page: Page, groups: Group[], g: number, at: number, first: Mark)
   let next = g + 1;
   let above: boolean | undefined;
   const labelsAbove = () => (above ??= standsAbove(groups.map((x) => kindOf(page, x)), 'labels'));
-  while (next < groups.length && goesOn(page, groups, next, { first, isItem, outer, last: items[items.length - 1], labelsAbove })) {
+  let days: boolean | undefined;
+  const daysAbove = () => (days ??= standsAbove(groups.map((x) => kindOf(page, x)), 'date'));
+  while (next < groups.length && goesOn(page, groups, next, { first, isItem, outer, last: items[items.length - 1], labelsAbove, daysAbove })) {
     take(groups[next], next);
     next += 1;
   }
@@ -107,10 +109,12 @@ interface Running {
   last: List['items'][number];
   /** Paragraphs of labels stand above what they belong to. */
   labelsAbove: () => boolean;
+  /** And so do days. */
+  daysAbove: () => boolean;
 }
 
 /** Whether a group behind a blank line is still part of the list. */
-function goesOn(page: Page, groups: Group[], i: number, { first, isItem, outer, last, labelsAbove }: Running): boolean {
+function goesOn(page: Page, groups: Group[], i: number, { first, isItem, outer, last, labelsAbove, daysAbove }: Running): boolean {
   const group = groups[i];
   const mark = isEscaped(group[0].s) ? null : readMark(group[0].s);
   // Behind a blank line another sign begins another list.
@@ -125,6 +129,7 @@ function goesOn(page: Page, groups: Group[], i: number, { first, isItem, outer, 
     return !repeats(group, said) && !heading && !belongBelow(page, groups, i);
   }
   if (kind === 'long') return true;
+  if (kind === 'date' && !daysAbove() && !said.labels.has('date')) return true;
   if (first.kind !== 'number') return false;
   // Between two numbers, and under a number that is a heading, all belongs to the item above.
   const more = groups.slice(i + 1).some((x) => {

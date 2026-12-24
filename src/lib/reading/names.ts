@@ -403,7 +403,7 @@ const NO_NAMES = new Set(
     'November December Today Tomorrow Yesterday Tonight').split(' '),
 );
 
-export const isOfTheCalendar = (name: string): boolean => NO_NAMES.has(words(name)[0]);
+export const isOfTheCalendar = (name: string): boolean => NO_NAMES.has(words(name)[0]) || NO_BODY_AR.test(name);
 
 /** A name at the end of the line it belongs to: `“Quote.” Name`, `Quote. -Name`, `Quote – Name`. */
 export function inlineName(line: string, options: InlineOptions = {}): Inline | null {
