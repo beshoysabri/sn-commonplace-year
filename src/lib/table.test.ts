@@ -2,8 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { createSampleYear } from './data';
 import { makePlan } from './plan';
 import { rowsFromHtml } from './reading/cells';
-import { cellsToText, cellText, clearBlock, copyBlock, fillDown, hasNumbers, pasteBlock, readClipboard, setCell, swapNumbers, type ColumnId } from './table';
-import type { CommonplaceYear } from '../types/commonplace';
+import { bareCell, cellsToText, cellText, clearBlock, copyBlock, fillDown, hasNumbers, pasteBlock, readClipboard, readPaste, setCell, swapNumbers, type ColumnId } from './table';
+import { sourcesOfTheWhole, splitSynthesis } from './fragments';
+import { setLink } from './ops';
+import { seeded } from '../test/random';
+import { randomYear } from '../test/randomYear';
+import type { CommonplaceYear, Lesson } from '../types/commonplace';
 
 const lesson = (y: CommonplaceYear, number: string) => y.lessons.find((l) => l.number === number)!;
 const cell = (y: CommonplaceYear, number: string, c: ColumnId) => cellText(y, lesson(y, number), c);
@@ -136,5 +140,148 @@ describe('to a spreadsheet and back', () => {
   it('a verse copied from a page goes into one cell of text, names one to a row', () => {
     expect(readClipboard('One\nTwo\n', null, 'text')).toEqual([['One\nTwo']]);
     expect(readClipboard('One\nTwo\n', null, 'who')).toEqual([['One'], ['Two']]);
+  });
+});
+
+describe('a number as he types it', () => {
+  const typed = (y: CommonplaceYear, number: string, text: string) => {
+    const { data, problem } = setCell(y, lesson(y, number).id, 'number', text);
+    return problem ?? data.lessons.map((l) => l.number).join(' ');
+  };
+
+  it('is this year’s, in this year’s style, in any digits', () => {
+    const y = createSampleYear();
+    for (const text of ['30', '#30', '٣٠', '23#30', '٢٣#٣٠']) expect(typed(y, '23#5', text), text).toBe('23#1 23#2 23#3 23#4 23#30');
+    const padded = { ...y, lessons: y.lessons.map((l) => ({ ...l, number: l.number.replace('#', '#0') })) };
+    expect(typed(padded, '23#05', '7')).toBe('23#01 23#02 23#03 23#04 23#07');
+    expect(typed(padded, '23#02', '1a')).toBe('23#01 23#01a 23#03 23#04 23#05');
+  });
+
+  it('is refused when it is none, or another lesson has it', () => {
+    const y = createSampleYear();
+    expect(typed(y, '23#5', 'n')).toBe('“n” is not a number');
+    expect(typed(y, '23#5', '')).toBe('A lesson needs a number');
+    expect(typed(y, '23#5', '٤')).toBe('23#4 is another lesson');
+    expect(typed(y, '23#5', '23#5')).toBe('23#1 23#2 23#3 23#4 23#5');
+  });
+
+  it('a whole column of them can move down by one', () => {
+    const y = createSampleYear();
+    const down = pasteBlock(y, [['23#3'], ['23#4'], ['23#5'], ['23#6']], { rows: ids(y, '23#2'), columns: ['number'] }, shown(y));
+    expect([down.cells, down.refused, down.data.lessons.map((l) => l.number)]).toEqual([4, 0, ['23#1', '23#3', '23#4', '23#5', '23#6']]);
+    expect(down.data.lessons[1].body).toBe(lesson(y, '23#2').body);
+    // Three would have to stay for the last one to be free: only what fits is written, and the rest is counted.
+    const clash = pasteBlock(y, [['23#3'], ['n'], ['23#9']], { rows: ids(y, '23#2'), columns: ['number'] }, shown(y));
+    expect([clash.cells, clash.refused, clash.problems]).toEqual([1, 2, ['“n” is not a number', '23#3 is another lesson']]);
+    expect(clash.data.lessons.map((l) => l.number)).toEqual(['23#1', '23#2', '23#3', '23#5', '23#9']);
+  });
+});
+
+describe('names in a cell', () => {
+  it('a name that is here stays whole, also under several quotes', () => {
+    const y = setCell(createSampleYear(), lesson(createSampleYear(), '23#1').id, 'who', '').data;
+    const first = lesson(y, '23#1').id;
+    const two = setCell(setCell(y, lesson(y, '23#5').id, 'text', 'One. /\nTwo.').data, first, 'who', 'Latin/English proverb').data;
+    const filled = fillDown(two, { rows: [first, lesson(two, '23#5').id], columns: ['who'] });
+    expect(cell(filled, '23#5', 'who').replace(/"/g, '')).toBe('Latin/English proverb');
+    expect(filled.sources.map((s) => s.name).filter((n) => /Latin|English/.test(n))).toEqual(['Latin/English proverb']);
+  });
+
+  it('correcting one leaves the others where they were', () => {
+    const y = createSampleYear();
+    const id = lesson(y, '23#2').id;
+    const jung = y.sources.find((s) => s.name === 'Carl Jung')!;
+    const both = setLink(y, [id], 'sources', jung.id, true);
+    expect(cell(both, '23#2', 'who')).toMatch(/Helena Petrovna Blavatsky; Carl Jung$/);
+    for (const [from, to] of [['Helena Petrovna Blavatsky', 'H. P. Blavatsky'], ['Carl Jung', 'C. G. Jung']]) {
+      const next = setCell(both, id, 'who', cell(both, '23#2', 'who').replace(from, to)).data;
+      const said = (ids_: string[]) => ids_.map((x) => next.sources.find((s) => s.id === x)!.name);
+      expect(said(lesson(next, '23#2').bodyAttributions![4])).toEqual([from.startsWith('Helena') ? to : 'Helena Petrovna Blavatsky']);
+      expect(said(lesson(next, '23#2').sourceIds).at(-1)).toBe(from.startsWith('Carl') ? to : 'Carl Jung');
+    }
+  });
+
+  it('read back from the cell as they are, in any year', () => {
+    for (let seed = 1; seed <= 150; seed++) {
+      const y = randomYear(seeded(seed));
+      for (const a of y.lessons) {
+        for (const c of COLUMNS) expect(setCell(y, a.id, c, cellText(y, a, c)).data, `${seed} ${a.number} ${c}`).toBe(y);
+        // The same words in another lesson with as many quotes, and nobody of its own as a whole, say the same there.
+        const alike = (l: Lesson) => splitSynthesis(l.body).length === splitSynthesis(a.body).length && (!l.bodyAttributions || sourcesOfTheWhole(l).length === 0);
+        for (const b of y.lessons.filter((l) => l !== a && alike(l))) {
+          for (const c of ['who', 'themes', 'from'] as const) {
+            const { data } = setCell(y, b.id, c, cellText(y, a, c));
+            expect(cellText(data, data.lessons.find((l) => l.id === b.id)!, c), `${seed} ${a.number} ${b.number} ${c}`).toBe(cellText(y, a, c));
+          }
+        }
+      }
+    }
+  });
+});
+
+describe('what a paste is', () => {
+  const y = createSampleYear();
+  const table = (rows: string[][], more = '') => `<table${more}>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>`;
+
+  it('one text goes whole into one cell: a list from Word, a verse, a page with a table in it', () => {
+    for (const text of ['•\tOne thing at a time.\n•\tMost important thing first.', '1.\tBe kind.\n2.\tThey need it.', 'The path\n\tis made\n\tby walking.']) {
+      expect(readPaste(text, '', 'text', y), text).toEqual({ text });
+    }
+    const page = 'Self-Reliance\nTo be yourself.\nAuthor\tYear\nEmerson\t1841\nAnd that is all.';
+    expect(readPaste(page, `<h2>Self-Reliance</h2><p>To be yourself.</p>${table([['Author', 'Year'], ['Emerson', '1841']])}<p>And that is all.</p>`, 'text', y)).toEqual({ text: page });
+    expect(readPaste('•\tKabir\n•\tRumi', '', 'who', y)).toEqual({ cells: [['Kabir'], ['Rumi']] });
+  });
+
+  it('cells are cells, with the names of their columns when these stand above them', () => {
+    const rows = [['Kabir', 'path'], ['Rumi', 'love']];
+    const tabs = (r: string[][]) => r.map((x) => x.join('\t')).join('\n');
+    expect(readPaste(tabs(rows), `<style>td {}</style>${table(rows)}`, 'who', y)).toEqual({ cells: rows });
+    const headed = [['Author', 'Quote', 'Notes', 'Stars'], ['Kabir', 'The river flows.', 'mine', '5']];
+    expect(readPaste(tabs(headed), table(headed), 'text', y)).toEqual({ cells: headed.slice(1), heading: headed[0], columns: ['who', 'text', 'reflection', null] });
+    // Three themes, the first of them called "lesson": no heading.
+    expect(readPaste('lesson\npath\nwork', table([['lesson'], ['path'], ['work']]), 'themes', y)).toEqual({ cells: [['lesson'], ['path'], ['work']] });
+  });
+
+  it('what was copied here knows its columns, wherever it is dropped', () => {
+    const three = copyBlock(y, { rows: ids(y, '23#2', '23#3'), columns: ['who', 'themes', 'from'] }, false);
+    expect(three.html).toContain('data-commonplace-columns="who,themes,from"');
+    expect(readPaste(three.text, three.html, 'text', y).columns).toEqual(['who', 'themes', 'from']);
+    const numbered = copyBlock(y, { rows: ids(y, '23#2'), columns: ['number', 'text'] }, true);
+    expect(readPaste(numbered.text, numbered.html, 'number', y)).toEqual({ cells: [['23#2', lesson(y, '23#2').body]], heading: ['Number', 'Text'], columns: ['number', 'text'] });
+    const themes = copyBlock(y, { rows: ids(y, '23#2', '23#3'), columns: ['themes'] }, false);
+    expect(readPaste(themes.text, themes.html, 'title', y)).toEqual({ cells: [['path'], ['method, ego']] });
+  });
+
+  it('one cell is its bare words, on the way out and on the way in', () => {
+    const two = setCell(y, lesson(y, '23#5').id, 'text', 'He said "two"\nlines.').data;
+    const one = copyBlock(two, { rows: ids(two, '23#5'), columns: ['text'] }, false);
+    expect(one.text).toBe('He said "two"\nlines.');
+    expect(readPaste(one.text, one.html, 'text', two)).toEqual({ text: 'He said "two"\nlines.' });
+    const sheet = '<google-sheets-html-origin><span data-sheets-root="1">x</span>';
+    expect(bareCell('"One\nTwo"', sheet)).toBe('One\nTwo');
+    expect(bareCell('"He said ""two""\nlines."', '')).toBe('He said "two"\nlines.');
+    // Marks around a verse that comes from no sheet are his own.
+    expect(bareCell('"One\nTwo"', '<p>"One<br>Two"</p>')).toBe('"One\nTwo"');
+    expect(bareCell('"One"', sheet)).toBe('"One"');
+  });
+});
+
+describe('a paste says what it could not do', () => {
+  it('cells beyond the last column shown, and cells that were refused', () => {
+    const y = createSampleYear();
+    const usual: ColumnId[] = ['number', 'text', 'who', 'themes', 'from', 'date'];
+    const wide = pasteBlock(y, [['One.', 'Kabir', 'path', 'Songs', '3 Mar', 'Begin', '']], { rows: [], columns: ['text'] }, shown(y, usual));
+    expect([wide.cells, wide.added.length, wide.noPlace]).toEqual([5, 1, 1]);
+    const dates = pasteBlock(y, [['3 Mar'], ['soon'], ['later']], { rows: ids(y, '23#1'), columns: ['date'] }, shown(y, usual));
+    expect([dates.cells, dates.refused, dates.problems]).toEqual([1, 2, ['“soon” is not a date', '“later” is not a date']]);
+  });
+
+  it('with the names of its columns nothing is lost, and what is not shown is said', () => {
+    const y = createSampleYear();
+    const p = pasteBlock(y, [['Seneca / Kabir', 'One. /\nTwo.', 'Mine.', '5']], { rows: [], columns: ['date'] }, shown(y, ['number', 'text', 'who']), ['who', 'text', 'reflection', null]);
+    const l = p.data.lessons.at(-1)!;
+    expect([l.body, l.reflection, p.unseen, p.noPlace]).toEqual(['One. /\nTwo.', 'Mine.', ['reflection'], 1]);
+    // The names came before the text and still belong to its quotes.
+    expect(cell(p.data, l.number, 'who')).toBe('Seneca / Kabir');
   });
 });
