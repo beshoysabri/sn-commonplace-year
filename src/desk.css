@@ -226,6 +226,7 @@
 .cp-table { --cp-number: 4.875rem; }
 .cp-th.cp-td-number, .cp-td.cp-td-number { position: sticky; left: 0; z-index: 3; background: var(--cp-page); }
 .cp-th.cp-td-text, .cp-td.cp-td-text { position: sticky; left: var(--cp-number); z-index: 3; background: var(--cp-page); }
+.cp-table[data-aside] :is(.cp-th, .cp-td).cp-td-text::after { content: ''; position: absolute; top: 0; bottom: -1px; right: 0; width: 1px; background: var(--cp-border); }
 .cp-td.cp-td-number { padding-right: 0; }
 .cp-td-in {
   display: -webkit-box;
@@ -752,15 +753,14 @@
 }
 
 /* The keyboard is up: Standard Notes makes the pane that much lower. Only the
- * words and what he types stay. The unseen field of a marked cell and a tick
- * need no keyboard. */
+ * words and what he types stay (`data-writing`: see useWriting). */
 @media (max-height: 520px) and (pointer: coarse) {
-  .app:has(.cp-desk :is(input:not([type='checkbox']), textarea:not(.cp-table-catcher)):focus) :is(.cp-header, .cp-line-banner) { display: none; }
+  .app[data-writing] :is(.cp-header, .cp-line-banner) { display: none; }
   .cp-window-head { padding-block: 4px; }
 }
 /* A phone held sideways is that low without a keyboard: there Write, Table and Undo stay, the way out. */
 @media (max-height: 520px) and (max-width: 699px) and (pointer: coarse), (max-height: 300px) and (pointer: coarse) {
-  .app:has(.cp-desk-body :is(input:not([type='checkbox']), textarea:not(.cp-table-catcher)):focus) .cp-desk-head { display: none; }
+  .app[data-writing='cell'] .cp-desk-head { display: none; }
 }
 /* The narrowest phones: both arrows still fit beside the words. */
 @media (max-width: 345px) {

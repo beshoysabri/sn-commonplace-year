@@ -213,6 +213,17 @@ describe('filling in what is missing', () => {
     expect(sn.saves()).toHaveLength(0);
   });
 
+  it('that makes a card grow does not swallow the tap on the next lesson', async () => {
+    const { user, saved } = await fill('name');
+    await user.type(within(card(5)).getByRole('textbox'), 'Somebody with a very long name');
+    // The browser finds only the list under the finger, for the cards below have moved.
+    fireEvent.pointerDown(screen.getByText('Thought number 7.'), { pointerType: 'touch' });
+    fireEvent.blur(within(card(5)).getByRole('textbox'), { relatedTarget: card(7).querySelector('.cp-card-tap') });
+    fireEvent.click(document.querySelector('.cp-cards')!);
+    expect(screen.getByRole('dialog', { name: 'Lesson 26#7' })).toBeInTheDocument();
+    expect(names(saved(), 4)).toEqual(['Somebody with a very long name']);
+  });
+
   it('offers the new name also where many sound like it', async () => {
     const people = ['Annie Dillard', 'Hannah Arendt', 'Joanna Macy', 'Susannah York', 'Thomas Mann', 'Johannes Kepler', 'Yann Martel'];
     const { user, desk, saved } = openApp(yearOf(`${LESSONS}\n— ${people.join('; ')}`));
@@ -230,6 +241,33 @@ describe('filling in what is missing', () => {
     await desk('Table');
     await user.click(screen.getByRole('button', { name: 'Without a name: 8' }));
     expect(screen.queryAllByRole('textbox')).toHaveLength(0);
+  });
+});
+
+describe('a low pane', () => {
+  it('gives the words its height while he writes, and the header back when the next tap is over', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { user, desk } = openApp(yearOf(LESSONS));
+    await desk('Table');
+    const app = document.querySelector<HTMLElement>('.app')!;
+    const pass = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+    await user.click(screen.getByRole('button', { name: /Without a theme/ }));
+    await user.click(within(card(5)).getByRole('textbox'));
+    expect(app.dataset.writing).toBe('cell');
+    // From field to field nothing moves; beside them it waits until the finger is up again.
+    await user.click(within(card(6)).getByRole('textbox'));
+    pass(400);
+    expect(app.dataset.writing).toBe('cell');
+    act(() => (document.activeElement as HTMLElement).blur());
+    expect(app.dataset.writing).toBe('cell');
+    pass(400);
+    expect(app.dataset.writing).toBeUndefined();
+    await desk('Write');
+    await user.click(screen.getByLabelText('Your page'));
+    expect(app.dataset.writing).toBe('page');
+    await user.click(screen.getByRole('button', { name: 'Close the page' }));
+    pass(400);
+    expect(app.dataset.writing).toBeUndefined();
   });
 });
 

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { NARROW, useMedia, useMenu } from '../../lib/hooks';
+import { NARROW, useMedia, useMenu, useWriting } from '../../lib/hooks';
 import { RedoIcon, UndoIcon } from '../../lib/icons';
 import { sameContent } from '../../lib/identity';
 import { broughtTexts, bringOnto, changePage, stepsOnPage } from '../../lib/page';
@@ -46,6 +46,7 @@ function takenBack({ added, changed, before }: NonNullable<Filter['only']>, data
 /** The Book is where he reads the year; the Desk is where he works on it. */
 export function Desk({ store, state, page, onPage, searchQuery, showImportantOnly, onOpenLesson, onNewLesson }: DeskProps) {
   const { data, draft, locked } = state;
+  useWriting();
   const narrow = useMedia(NARROW);
   const [filter, setFilter] = useState<Filter>(ALL);
   const [order, setOrder] = useState<Order>('book');
