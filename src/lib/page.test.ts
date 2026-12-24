@@ -205,6 +205,16 @@ describe('after adding', () => {
     expect(sayAdded(applyPlan(y, plan), plan, NO_CHOICES)).toBe('2 lessons added. 2 lines that belonged to no lesson are gone.');
   });
 
+  it('a note to himself under a lesson is one of those lines, unless its lesson stays', () => {
+    const text = '26#30\nBring an umbrella.\n// ask mother who said it\n\n26#31\nKnow thyself.\n// Delphi?';
+    const p = makePlan(text, y);
+    expect(sayAdded(applyPlan(y, p), p, NO_CHOICES)).toBe('2 lessons added. 2 lines that belonged to no lesson are gone.');
+    const c = choose({ as: { [p.items[1].key]: 'skip' } });
+    const q = makePlan(text, y, [], c);
+    expect(sayAdded(applyPlan(y, q, c), q, c)).toBe('1 lesson added. 1 lesson left on the page. A line that belonged to no lesson is gone.');
+    expect(leftAfterAdding({ text }, q, c, y)!.text).toBe('26#31\nKnow thyself.\n// Delphi?');
+  });
+
   it('a lesson of the book that was left out is still one that was brought in', () => {
     const then = new Map<string, string>();
     const { draft } = bringOnto(null, y, [lesson(y, '26#04'), lesson(y, '26#23')], then);

@@ -336,7 +336,9 @@ export function leftAfterAdding(draft: Draft | null, plan: Plan, choices: Choice
 /** "3 lessons added. 1 is left on the page. 2 lines that belonged to no lesson are gone." */
 export function sayAdded(applied: Applied, plan: Plan, choices: Choices): string {
   const left = plan.items.filter((i) => choices.as[i.key] === 'skip').length;
-  const lost = plan.reading.leftOut.length + plan.items.filter((i) => i.kind === 'none' && !isLeftOut(i, choices)).length;
+  // Notes to himself under a lesson go with it, unless the lesson stays.
+  const notes = plan.items.reduce((n, i) => n + (choices.as[i.key] === 'skip' ? 0 : i.asides.length), 0);
+  const lost = plan.reading.leftOut.length + plan.items.filter((i) => i.kind === 'none' && !isLeftOut(i, choices)).length + notes;
   return [
     `${sayApplied(applied)}.`,
     left > 0 ? `${plural(left, 'lesson')} left on the page.` : '',
