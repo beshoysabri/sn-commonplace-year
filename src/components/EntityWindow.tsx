@@ -66,7 +66,7 @@ export function EntityWindow({ store, data, locked, kind, id, start, onClose, on
     read: (y) => (y[kind] as Entity[]).find((e) => e.id === own),
     start: first,
     put: (y, was, form) => putEntity(y, kind, was, form, !id),
-    label: (form) => (id ? `Edit ${entityName(opened)}` : `Add ${entityName(form).trim()}`),
+    label: (form) => (id ? `Edit ${entityName(opened)}` : `Add ${entityName(form).trim() || `a ${WORDS[kind].one}`}`),
   });
   const field = useRef<HTMLInputElement>(null);
   const words = WORDS[kind];

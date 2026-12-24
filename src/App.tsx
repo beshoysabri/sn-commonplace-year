@@ -292,42 +292,44 @@ function App({ store: given }: { store?: YearStore }) {
           </Suspense>
         )}
       </ErrorBoundary>
-      {dialog?.kind === 'lesson' && (
-        <LessonWindow
-          key={dialog.turn}
-          store={store}
-          data={data}
-          locked={locked}
-          id={dialog.id}
-          seed={dialog.seed}
-          among={dialog.among}
-          onGo={(id, seed) => openLesson(id, dialog.among, seed)}
-          onClose={() => setDialog(null)}
-          onDesk={() => {
-            setDialog(null);
-            goWrite();
-          }}
-        />
-      )}
-      {dialog?.kind === 'entity' && (
-        <EntityWindow
-          key={dialog.start ? 'again' : (dialog.id ?? 'new')}
-          store={store}
-          data={data}
-          locked={locked}
-          kind={dialog.list}
-          id={dialog.id}
-          start={dialog.start}
-          onClose={(id) => {
-            setDialog(null);
-            if (id && dialog.list === 'sources') setPerson(id);
-          }}
-          onAgain={(start) => openEntity(dialog.list, null, start)}
-        />
-      )}
-      {dialog?.kind === 'year' && <YearWindow store={store} data={data} locked={locked} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'export' && <ExportDialog data={data} canSave={store.canDownload} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'shortcuts' && <ShortcutsHelp onClose={() => setDialog(null)} />}
+      <ErrorBoundary resetKey={dialog}>
+        {dialog?.kind === 'lesson' && (
+          <LessonWindow
+            key={dialog.turn}
+            store={store}
+            data={data}
+            locked={locked}
+            id={dialog.id}
+            seed={dialog.seed}
+            among={dialog.among}
+            onGo={(id, seed) => openLesson(id, dialog.among, seed)}
+            onClose={() => setDialog(null)}
+            onDesk={() => {
+              setDialog(null);
+              goWrite();
+            }}
+          />
+        )}
+        {dialog?.kind === 'entity' && (
+          <EntityWindow
+            key={dialog.start ? 'again' : (dialog.id ?? 'new')}
+            store={store}
+            data={data}
+            locked={locked}
+            kind={dialog.list}
+            id={dialog.id}
+            start={dialog.start}
+            onClose={(id) => {
+              setDialog(null);
+              if (id && dialog.list === 'sources') setPerson(id);
+            }}
+            onAgain={(start) => openEntity(dialog.list, null, start)}
+          />
+        )}
+        {dialog?.kind === 'year' && <YearWindow store={store} data={data} locked={locked} onClose={() => setDialog(null)} />}
+        {dialog?.kind === 'export' && <ExportDialog data={data} canSave={store.canDownload} onClose={() => setDialog(null)} />}
+        {dialog?.kind === 'shortcuts' && <ShortcutsHelp onClose={() => setDialog(null)} />}
+      </ErrorBoundary>
     </>,
     writing ? 'cp-app-writing' : '',
   );

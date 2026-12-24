@@ -1326,6 +1326,8 @@ input.cp-input, select.cp-input { height: 36px; }
   color: var(--cp-muted);
   opacity: 1;
 }
+/* In a locked note there is nothing to fill in. */
+.app :is(input, textarea):read-only::placeholder { color: transparent; }
 .cp-textarea {
   resize: vertical;
   min-height: 72px;
@@ -2913,7 +2915,8 @@ input.cp-input, select.cp-input { height: 36px; }
   /* A name's cross reaches to the end of its chip. */
   .cp-mschips-input-row { gap: 6px; min-height: 48px; }
   .cp-mschips-input { min-height: 34px; }
-  .cp-mschips-chip { gap: 0; padding: 0 0 0 12px; font-size: 0.8125rem; }
+  .cp-mschips-chip { gap: 0; min-height: 34px; padding: 0 0 0 12px; font-size: 0.8125rem; }
+  .cp-mschips-chip > :last-child:not(button) { padding-inline-end: 12px; }
   .cp-mschips-remove { position: relative; align-items: center; justify-content: center; width: 40px; height: 34px; padding: 0; }
   .cp-mschips-remove::after { content: ''; position: absolute; inset: -3px 0; }
   .cp-mschips-suggestion, .cp-mschips-create { min-height: 44px; font-size: 0.9375rem; }

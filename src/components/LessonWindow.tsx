@@ -13,6 +13,7 @@ import { readDate } from '../lib/reading/text';
 import type { YearStore } from '../lib/store';
 import type { CommonplaceYear, Lesson, UUID } from '../types/commonplace';
 import { byUse, KIND_WORDS } from './desk/kinds';
+import { clip } from './shared/clip';
 import { Field, LateField } from './shared/fields';
 import { MultiSelectChips } from './shared/MultiSelectChips';
 import { useLive } from './shared/useLive';
@@ -233,9 +234,9 @@ export function LessonWindow({ store, data, locked, id, seed, among, onGo, onClo
 
   const setNumber = (text: string): boolean => {
     const number = typedNumber(data, text);
-    if (!number) return false;
-    if (data.lessons.some((l) => l.id !== own && numberKey(l.number) === numberKey(number))) {
-      store.toast(`${number} is another lesson.`);
+    const other = number && data.lessons.some((l) => l.id !== own && numberKey(l.number) === numberKey(number));
+    if (!number || other) {
+      if (text) store.toast(other ? `${number} is another lesson.` : `“${clip(text, 30)}” is not a number.`);
       return false;
     }
     flush();
@@ -246,7 +247,7 @@ export function LessonWindow({ store, data, locked, id, seed, among, onGo, onClo
   const setDate = (text: string): boolean => {
     const date = text ? readDate(text, data.year, true) : undefined;
     // It stays in the field, with what is wrong below it, and is said once more in case the window goes.
-    if (date === null) store.toast(`“${text}” is not a date.`);
+    if (date === null) store.toast(`“${clip(text, 30)}” is not a date.`);
     else set(withText(form, 'date', date ?? ''), true);
     return true;
   };

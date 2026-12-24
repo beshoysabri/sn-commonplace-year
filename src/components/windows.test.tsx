@@ -75,7 +75,7 @@ describe('the windows for the year, a person, a theme and a book', () => {
     const box = screen.getByRole('dialog', { name: 'Edit year' });
     expect(within(box).getByRole('textbox', { name: 'Letter to your future self' })).toHaveValue('Rewritten on the phone.');
     await user.type(within(box).getByRole('textbox', { name: 'Theme of the year' }), 'PATHS');
-    await user.click(within(box).getByRole('checkbox', { name: /Number them/ }));
+    await user.click(within(box).getByRole('checkbox', { name: 'Get the next number automatically' }));
     await user.click(within(box).getByRole('button', { name: 'Done' }));
     expect(saved()).toMatchObject({ theme: 'PATHS', summary: 'Rewritten on the phone.', settings: { showNumbersInBookView: false, autoNumber: false } });
   });
@@ -382,6 +382,24 @@ describe('the lesson window', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     const y = saved();
     expect(who(y, lesson(y, '26#3').sourceIds)).toEqual(['Seneca']);
+  });
+
+  it('says why a number is not taken', async () => {
+    const { user, saved } = openApp(yearOf(YEAR));
+    await user.click(screen.getByRole('article', { name: 'Lesson 26#3' }));
+    await user.click(screen.getByRole('button', { name: /^Title, date/ }));
+    const number = screen.getByRole('textbox', { name: 'Number' });
+    await user.clear(number);
+    await user.type(number, '1{Enter}');
+    expect(status()).toHaveTextContent('26#1 is another lesson.');
+    expect(number).toHaveValue('26#3');
+    await user.clear(number);
+    await user.type(number, 'third{Enter}');
+    expect(status()).toHaveTextContent('“third” is not a number.');
+    await user.clear(number);
+    await user.type(number, '7{Enter}');
+    expect(saved()!.lessons.map((l) => l.number)).toEqual(['26#1', '26#2', '26#7']);
+    expect(screen.getByRole('dialog', { name: 'Lesson 26#7' })).toBeInTheDocument();
   });
 
   it('a date that is none is said, also when the window goes', async () => {
