@@ -61,6 +61,18 @@ describe('the versions of a note', () => {
     expect(baseOf([version([], 0), later], [])!.print).toBe('0');
   });
 
+  it('an unsigned version is only in a text that was made from the same one', () => {
+    const opened = version([{ by: 'here', at: 1 }], 1);
+    // Version 0.1 wrote this from what was opened, and it crossed a save from here.
+    const saved = version([{ by: 'here', at: 2 }], 2);
+    const star: Version = { ...version([{ by: 'here', at: 1 }], 3), unsigned: true };
+    const list = [opened, saved, star];
+    expect(baseOf(list, [{ by: 'here', at: 1 }])).toBe(star);
+    // The old copy has got the save from here by now, and with it lost its star.
+    expect(baseOf(list, [{ by: 'here', at: 2 }])).toBe(saved);
+    expect(baseOf(list, [{ by: 'phone', at: 9 }, { by: 'here', at: 1 }])).toBe(opened);
+  });
+
   it('of very many, the first and the latest stay', () => {
     let list: Version[] = [];
     for (let i = 0; i < 3000; i++) list = withVersion(list, { ...version([], i), year: list[0]?.year ?? createSampleYear(2023) });

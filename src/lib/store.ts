@@ -14,7 +14,7 @@ import { mergePage } from './merge-text';
 import { numberDispenser } from './numbering';
 import type { BridgeState, OpenNote, StandardNotesBridge } from './sn-bridge';
 import type { CommonplaceYear, Draft } from '../types/commonplace';
-import { baseOf, joinSigns, knows, newEditor, printOf, readSigns, sign, withVersion, writeSigns, type Sign, type Version } from './versions';
+import { baseOf, joinSigns, knows, newEditor, printOf, readSigns, sameSign, sign, withVersion, writeSigns, type Sign, type Version } from './versions';
 
 /** 'other' is a note whose text is not a commonplace year (yet). */
 export type NoteKind = 'loading' | 'year' | 'other';
@@ -282,8 +282,11 @@ export class YearStore {
     const data = now === was.year ? theirs : settleNumbers(mergeYears(was.year, now, theirs, 'later', (c) => clashes.push(c)), theirs);
     // Version 0.1 on another device can't clear the page. If it is missing there, or older, that copy lost it.
     const draft = mergeDrafts(was.draft, page, isFromOldCopy(text) ? (was.draft ?? read.draft) : read.draft);
-    this.keep(text, { year: theirs, draft: read.draft, signs: read.signs });
-    const ours = !sameYear(data, theirs) || !sameContent({ draft }, { draft: read.draft });
+    const differs = (v: { year: CommonplaceYear; draft: Draft | null }) => !sameYear(data, v.year) || !sameContent({ draft }, { draft: v.draft });
+    // A save from here may have crossed this version on its way. Then the note holds that save, and nothing of this.
+    const crossed = Date.now() - this.savedAt < ON_ITS_WAY;
+    const ours = differs({ year: theirs, draft: read.draft }) || (crossed && differs(this.saved));
+    this.keep(text, { year: theirs, draft: read.draft, signs: read.signs, unsigned: knows(this.signs, read.signs[0]) });
     // Something done here is not saved yet, or only that device has missed something.
     const waiting = this.dirty && !this.answering;
     this.dirty = ours;
@@ -291,7 +294,7 @@ export class YearStore {
     // Undo stays: it is applied to what is there now (see `revert`).
     this.set({ data: ours ? data : theirs, draft, unsaved: ours && this.state.unsaved });
     if (ours && waiting) this.saveSoon();
-    else if (ours && (this.answers += 1) <= MOST_ANSWERS) this.saveSoon(QUIET + Math.random() * 10_000);
+    else if (ours && (this.answers += 1) <= MOST_ANSWERS) this.saveSoon(crossed ? TYPING_DELAY : QUIET + Math.random() * 10_000);
     else if (this.timer) clearTimeout(this.timer);
     if (was === base) this.tellClashes(clashes);
   }
@@ -300,9 +303,8 @@ export class YearStore {
   private isOlder(text: string, { data, signs }: Read): boolean {
     const print = printOf(text);
     if (this.versions.some((v) => v.print === print)) return true;
-    const last = signs[0];
-    const here = this.versions.some(({ signs: [s] }) => s?.by === last?.by && s?.at === last?.at);
-    return !here && knows(this.signs, last) && data.updatedAt < this.versions[0].year.updatedAt;
+    const here = this.versions.some((v) => sameSign(v.signs[0], signs[0]));
+    return !here && knows(this.signs, signs[0]) && data.updatedAt < this.versions[0].year.updatedAt;
   }
 
   /** An older version was brought back, from Standard Notes' own history of the note. */
