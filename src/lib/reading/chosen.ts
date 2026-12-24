@@ -64,14 +64,13 @@ function withoutTop(page: Page, lines: Line[]): { lines: Line[]; context: Above[
 function linesAlone(page: Page, lines: Line[]): Line[][] {
   const parts: Line[][] = [];
   let open = false;
-  // One line for each bullet: the bullets are no part of the texts.
-  const listed = lines.filter((l) => readMark(l.s)?.kind === 'bullet').length > 1;
   for (const raw of lines) {
     if (blank(raw) || isDivision(raw)) continue;
     const above = parts[parts.length - 1];
     const mark = isEscaped(raw.s) ? null : readMark(raw.s);
     const isItem = mark?.kind === 'bullet' && !readLabel(raw.s) && !(above && isBareName(page, mark.text, above[above.length - 1].s));
-    const line = isItem && listed ? { ...raw, s: mark.text } : raw;
+    // Where each line is a lesson, its bullet is no part of the text.
+    const line = isItem ? { ...raw, s: mark.text } : raw;
     const x = see(page, line);
     const number = numberOf(page, line);
     if (above && (open || (!isItem && !number && !x.text && !x.inline))) above.push(line);

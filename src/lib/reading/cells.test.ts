@@ -106,6 +106,14 @@ describe('a text with tabs', () => {
     expect(looks('الصبر مفتاح الفرج\tمثل شعبي')).toBe(true);
   });
 
+  it('a poem that a page draws as a table is a text; the same two columns out of a sheet are cells', () => {
+    const halves = [['الدهر يومان ذا أمن وذا خطر', 'والعيش عيشان ذا صفو وذا كدر'], ['أما ترى البحر تعلو فوقه جيف', 'وتستقر بأقصى قاعه الدرر']];
+    const table = (attributes = '') => `<table${attributes}>${halves.map((h) => `<tr>${h.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>`;
+    expect(rowsFromHtml(table())).toBeNull();
+    expect(rowsFromHtml(table(' data-sheets-root="1"'))).toEqual(halves);
+    expect(rowsFromHtml(table(' data-commonplace-columns="text,reflection"'))).toEqual(halves);
+  });
+
   it('two filled cells beside each other are one', () => {
     expect(looks('Festina lente.\tAugustus\nKnow thyself.\tPausanias')).toBe(true);
     expect(looks('26#04\tmorning\n26#10\treason, love')).toBe(true);

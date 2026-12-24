@@ -75,8 +75,11 @@ export function rowsFromHtml(html: string): string[][] | null {
   const rows = cellsOf(table);
   table.querySelectorAll('tr').forEach((tr) => tr.remove());
   if (/[^\s\u{a0}\u{200b}\u{feff}]/u.test(doc.body.textContent ?? '')) return null;
+  // Pages with poems draw the two halves of a line as cells; what comes out of a sheet, or was copied here, is cells.
+  if (!FROM_A_SHEET.test(html) && isPoem(rows.map((cells, i) => ({ cells, lines: [i, i] })))) return null;
   return rows.some((r) => r.length > 0) ? rows : null;
 }
+const FROM_A_SHEET = /data-commonplace-columns|google-sheets|data-sheets|office:excel|Excel\.Sheet/i;
 
 /** Rows of a table. A merged cell takes up the places it covers, and says for every row beside it what it says. */
 function cellsOf(table: HTMLTableElement): string[][] {
@@ -151,9 +154,10 @@ const filled = (r: Row) => r.cells.filter((c, i) => c.trim() && !(i === 0 && ONL
  */
 export function isPoem(rows: Row[]): boolean {
   const halves = rows.map((r) => r.cells.map((c) => c.trim()).filter(Boolean));
-  const even = ([a, b]: string[]) => Math.min(a.length, b.length) >= Math.max(a.length, b.length) / 2;
-  const isHalf = (s: string) => isArabic(s) && words(s).length > 2 && !SENTENCE_END.test(s);
-  return halves.length > 0 && halves.every((h) => h.length === 2 && h.every(isHalf) && even(h)) && halves.filter((h) => isArabicName(h[1]) || isArabicName(h[0])).length <= halves.length / 3;
+  const isHalf = (s: string) => isArabic(s) && words(s).length > 2 && words(s).length < 10 && !SENTENCE_END.test(s);
+  if (halves.length === 0 || !halves.every((h) => h.length === 2 && h.every(isHalf))) return false;
+  const lengths = halves.flat().map((s) => s.length);
+  return Math.min(...lengths) * 2.5 >= Math.max(...lengths) && halves.filter((h) => h.some(isArabicName)).length <= halves.length / 3;
 }
 
 /** Tabs that only indent, follow a bullet or a number, or divide the lines of a poem make no table. */
