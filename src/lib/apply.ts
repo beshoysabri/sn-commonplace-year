@@ -2,8 +2,8 @@
 import { plainNames, speaksOf, type Change } from './compare';
 import { createNewLesson } from './data';
 import { splitSynthesis } from './fragments';
-import { numberDispenser, numberKey } from './numbering';
-import { ensureNamed, entityName, insertByNumber, removeLessons, tidyNames, withBody, withField, withSlots, type Entity, type LinkKind } from './ops';
+import { insertByNumber, numberDispenser, numberKey } from './numbering';
+import { ensureNamed, entityName, removeLessons, tidyNames, withBody, withField, withSlots, type Entity, type LinkKind } from './ops';
 import { isTicked, nameKey, NO_CHOICES, outcome, type Choices, type Plan, type PlanItem } from './plan';
 import type { ReadLesson, Work } from './reading';
 import { probablySameName, textKey } from './similar';

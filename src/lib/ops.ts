@@ -8,7 +8,7 @@ import { colorFromString } from './colors';
 import { createNewReference, createNewSource, createNewTheme } from './data';
 import { splitSynthesis } from './fragments';
 import { mergeFields, sameContent } from './identity';
-import { compareNumbers, numberWriter } from './numbering';
+import { numberWriter } from './numbering';
 import { cleanName, fingerprint, isRespelled, likeness, textKey } from './similar';
 import type {
   CommonplaceYear,
@@ -472,15 +472,4 @@ function isBare(e: Entity): boolean {
     (!('kind' in e) || e.kind === 'person' || e.kind === 'book') &&
     (color === null || PLAIN_COLORS.has(color) || color === colorFromString(entityName(e)))
   );
-}
-
-/** New lessons take their place by number; the others stay where they are. */
-export function insertByNumber(data: CommonplaceYear, added: Lesson[]): CommonplaceYear {
-  const lessons = [...data.lessons];
-  for (const l of added) {
-    let at = lessons.length;
-    while (at > 0 && compareNumbers(lessons[at - 1].number, l.number) > 0) at -= 1;
-    lessons.splice(at, 0, l);
-  }
-  return { ...data, lessons };
 }

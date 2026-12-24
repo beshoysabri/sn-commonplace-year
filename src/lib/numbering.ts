@@ -119,3 +119,14 @@ export function typedNumber(data: Numbered, text: string): string | null {
   if (/^#?\d+$/.test(number)) return numberWriter(data)(Number(number.replace('#', '')));
   return readNumber(number) ? number : null;
 }
+
+/** New lessons take their place by number; the others stay where they are. */
+export function insertByNumber(data: CommonplaceYear, added: Lesson[]): CommonplaceYear {
+  const lessons = [...data.lessons];
+  for (const l of added) {
+    let at = lessons.length;
+    while (at > 0 && compareNumbers(lessons[at - 1].number, l.number) > 0) at -= 1;
+    lessons.splice(at, 0, l);
+  }
+  return { ...data, lessons };
+}

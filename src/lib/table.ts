@@ -4,10 +4,9 @@
  */
 import { sourcesOfTheWhole, splitSynthesis } from './fragments';
 import { joinItems, lostWords, writeAside, writeDate, writeLesson, writeWho } from './lesson-text';
-import { compareNumbers, numberKey, numberWriter, readNumber } from './numbering';
-import { ensureNamed, insertByNumber, tidyNames, updateLessons, withBody, withField, withSlots } from './ops';
+import { compareNumbers, insertByNumber, numberDispenser, numberKey, numberWriter, readNumber } from './numbering';
+import { ensureNamed, tidyNames, updateLessons, withBody, withField, withSlots } from './ops';
 import { createNewLesson } from './data';
-import { numberDispenser } from './numbering';
 import { knownIn, lessonOf, type ReadLesson } from './reading';
 import { findColumns, isLessonNumber, lessonsFromRows, rowsFromHtml, rowsFromText, looksLikeCells, type Column as Read, type Row } from './reading/cells';
 import { readWho } from './reading/names';

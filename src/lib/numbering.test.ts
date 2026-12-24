@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { compareNumbers, nextNumber, numberDispenser, numberKey, readNumber, typedNumber } from './numbering';
-import { createEmptyYear } from './data';
+import { compareNumbers, insertByNumber, nextNumber, numberDispenser, numberKey, readNumber, typedNumber } from './numbering';
+import { createEmptyYear, createNewLesson, createSampleYear } from './data';
 import { DEFAULT_SETTINGS } from '../types/commonplace';
 
 const year = (numbers: string[], numberFormat = 'YY#N') => ({
@@ -66,5 +66,13 @@ describe('a format with words in it', () => {
     const y = createEmptyYear(2026);
     const first = (numberFormat: string) => nextNumber({ ...y, settings: { ...y.settings, numberFormat } });
     expect(['No. N', 'Nr N', 'Lesson N', 'NNN', 'YYYY-NN', 'N/YY', 'YYN', 'NOTE'].map(first)).toEqual(['No. 1', 'Nr 1', 'Lesson 1', '001', '2026-01', '1/26', '261', '1OTE']);
+  });
+});
+
+describe('insertByNumber', () => {
+  it('puts new lessons where their number belongs and leaves the rest', () => {
+    const y = createSampleYear();
+    const next = insertByNumber({ ...y, lessons: y.lessons.filter((l) => l.number !== '23#3') }, [createNewLesson('23#6'), createNewLesson('23#3')]);
+    expect(next.lessons.map((l) => l.number)).toEqual(['23#1', '23#2', '23#3', '23#4', '23#5', '23#6']);
   });
 });

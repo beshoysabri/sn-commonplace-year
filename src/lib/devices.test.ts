@@ -124,6 +124,20 @@ describe('one note on two devices', () => {
     }
   });
 
+  it('lessons added on both at once stand in the order of their numbers', () => {
+    const { d } = share(createSampleYear(2023));
+    for (const [i, body] of ['One.', 'Two.', 'Three.'].entries()) d[0].change(add(`23#${6 + i}`, body));
+    wait(10);
+    d[1].change(add('23#6', 'From there.'));
+    d[0].sync();
+    d[1].sync(false);
+    settle(d);
+    for (const x of d) {
+      expect(numbers(x.year)).toEqual(['23#1', '23#2', '23#3', '23#4', '23#5', '23#6', '23#7', '23#8', '23#9']);
+      expect(lesson(x.year, '23#9').body).toBe('From there.');
+    }
+  });
+
   it('the same words changed on both: the later ones stand, and the others are one press away', () => {
     const { d } = share(createSampleYear(2023));
     const [here, there] = d;

@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { createNewLesson, createSampleYear } from './data';
+import { createSampleYear } from './data';
 import {
   ensureNamed,
-  insertByNumber,
   mergeEntities,
   nameTaken,
   putEntity,
@@ -223,14 +222,6 @@ describe('tidyNames', () => {
     delete merlin.role;
     merlin.color = '#4C6B8A';
     expect(rename(y, '23#5', 'T. H. White').sources.some((s) => s.name === 'Merlin')).toBe(false);
-  });
-});
-
-describe('insertByNumber', () => {
-  it('puts new lessons where their number belongs and leaves the rest', () => {
-    const y = createSampleYear();
-    const next = insertByNumber(removeLessons(y, [lesson(y, '23#3').id]), [createNewLesson('23#6'), createNewLesson('23#3')]);
-    expect(next.lessons.map((l) => l.number)).toEqual(['23#1', '23#2', '23#3', '23#4', '23#5', '23#6']);
   });
 });
 

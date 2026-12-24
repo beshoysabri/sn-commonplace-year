@@ -8,7 +8,7 @@
 import type { CommonplaceYear, Lesson, UUID } from '../types/commonplace';
 import { splitSynthesis } from './fragments';
 import { mergeText, type Later } from './merge-text';
-import { compareNumbers, numberDispenser, numberKey } from './numbering';
+import { compareNumbers, insertByNumber, numberDispenser, numberKey } from './numbering';
 import { fingerprint, likeness, probablySameName, words, type Fingerprint } from './similar';
 
 interface Entry {
@@ -456,7 +456,8 @@ function withCited(year: CommonplaceYear, known: CommonplaceYear[]): Commonplace
 /**
  * Two devices that add a lesson at the same time give it the same number, and
  * so does a lesson that comes back after its number was given to another. The
- * one that is not `there`, or had another number there, takes the next free one.
+ * one that is not `there`, or had another number there, takes the next free one
+ * and the place that goes with it.
  */
 export function settleNumbers(year: CommonplaceYear, there: CommonplaceYear): CommonplaceYear {
   const theirs = new Map(there.lessons.map((l) => [l.id, numberKey(l.number)]));
@@ -465,12 +466,12 @@ export function settleNumbers(year: CommonplaceYear, there: CommonplaceYear): Co
   const clash = (l: Lesson) => times.get(numberKey(l.number))! > 1 && theirs.get(l.id) !== numberKey(l.number);
   if (!year.lessons.some(clash)) return year;
   const numbers = numberDispenser(year);
-  return {
-    ...year,
-    lessons: year.lessons.map((l) => {
-      if (!clash(l)) return l;
-      times.set(numberKey(l.number), times.get(numberKey(l.number))! - 1);
-      return { ...l, number: numbers.next() };
-    }),
-  };
+  const moved: Lesson[] = [];
+  const stay = year.lessons.filter((l) => {
+    if (!clash(l)) return true;
+    times.set(numberKey(l.number), times.get(numberKey(l.number))! - 1);
+    moved.push({ ...l, number: numbers.next() });
+    return false;
+  });
+  return insertByNumber({ ...year, lessons: stay }, moved);
 }
