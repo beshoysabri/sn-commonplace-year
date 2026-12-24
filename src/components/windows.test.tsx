@@ -444,6 +444,33 @@ describe('the lesson window', () => {
     }
   });
 
+  it('the cursor stays where he is typing when the phone changes the text round it', async () => {
+    const { user, saved, sn } = openApp(yearOf(YEAR));
+    await user.click(screen.getByRole('article', { name: 'Lesson 26#3' }));
+    const area = text() as HTMLTextAreaElement;
+    const write = async (there: string, letters: string) => {
+      const y = latest(sn, yearOf(YEAR));
+      lesson(y, '26#3').body = there;
+      sn.openNote(serializeMarkdown(y));
+      expect(area).toHaveValue(there);
+      await user.keyboard(letters);
+      act(() => void vi.advanceTimersByTime(400));
+      return lesson(saved(), '26#3').body;
+    };
+    act(() => area.focus());
+    act(() => area.setSelectionRange('Leave ten'.length, 'Leave ten'.length));
+    expect(await write('Always leave ten minutes earlier.', ' good')).toBe('Always leave ten good minutes earlier.');
+    expect(await write('Always leave ten good minutes earlier. Or more.', ' long')).toBe('Always leave ten good long minutes earlier. Or more.');
+    expect(await write('Please leave ten good long minutes before.', '!')).toBe('Please leave ten good long! minutes before.');
+    // Away and back: what he types then is in its order.
+    act(() => void window.dispatchEvent(new Event('blur')));
+    act(() => void vi.advanceTimersByTime(1));
+    await user.keyboard('??');
+    act(() => void vi.advanceTimersByTime(400));
+    expect(lesson(saved(), '26#3').body).toBe('Please leave ten good long!?? minutes before.');
+    expect(area.selectionStart).toBe('Please leave ten good long!??'.length);
+  });
+
   it('a person who is renamed on the phone keeps the lesson, and has the new name in the window', async () => {
     const { user, saved, sn } = openApp(yearOf(YEAR));
     await user.click(screen.getByRole('article', { name: 'Lesson 26#2' }));
