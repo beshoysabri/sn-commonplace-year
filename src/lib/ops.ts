@@ -8,8 +8,8 @@ import { colorFromString } from './colors';
 import { createNewReference, createNewSource, createNewTheme } from './data';
 import { splitSynthesis } from './fragments';
 import { sameContent } from './identity';
-import { numberWriter } from './numbering';
-import { fingerprint, likeness, textKey } from './similar';
+import { compareNumbers, numberWriter } from './numbering';
+import { fingerprint, likeness, probablySameName, textKey } from './similar';
 import type {
   CommonplaceYear,
   Lesson,
@@ -286,13 +286,93 @@ export function mergeEntities(
         }
       : l,
   );
-  const filled = { ...gone, ...withoutEmpty(kept), updatedAt: now() } as Entity;
+  const filled = { ...gone, ...withoutEmpty(kept), ...joinedNotes(kept, gone), updatedAt: now() } as Entity;
   return {
     ...moved,
     [kind]: list.filter((e) => e.id !== from).map((e) => (e.id === into ? filled : e)),
   };
 }
 
+/** What he wrote about both stays, one below the other. */
+function joinedNotes(kept: Entity, gone: Entity): object {
+  const field = 'title' in kept || 'kind' in kept ? 'notes' : 'description';
+  const [a, b] = [kept, gone].map((e) => (e as unknown as Record<string, string | undefined>)[field]?.trim());
+  return a && b && a !== b ? { [field]: `${a}\n\n${b}` } : {};
+}
+
 function withoutEmpty<T extends object>(x: T): Partial<T> {
   return Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined && v !== '')) as Partial<T>;
+}
+
+/**
+ * After names were changed on lessons: a corrected spelling keeps the page of
+ * the person, theme or book it was; an entry that was nothing but a name goes
+ * with its last lesson.
+ */
+export function tidyNames(before: CommonplaceYear, after: CommonplaceYear): CommonplaceYear {
+  let year = after;
+  for (const kind of ['sources', 'themes', 'references'] as const) {
+    if (year[kind] === before[kind] && year.lessons === before.lessons) continue;
+    const had = citations(before, kind);
+    const has = citations(year, kind);
+    const known = new Set<UUID>((before[kind] as Entity[]).map((e) => e.id));
+    for (const old of before[kind] as Entity[]) {
+      const was = had.get(old.id);
+      if (!was || has.has(old.id) || !(year[kind] as Entity[]).some((e) => e.id === old.id)) continue;
+      const lessons = [...was].filter((id) => year.lessons.some((l) => l.id === id));
+      const corrected = (year[kind] as Entity[]).find(
+        (e) =>
+          !known.has(e.id) &&
+          lessons.length > 0 &&
+          lessons.every((id) => has.get(e.id)?.has(id)) &&
+          probablySameName(entityName(e), entityName(old)),
+      );
+      if (corrected) {
+        const name = entityName(corrected);
+        year = mergeEntities(year, kind, corrected.id, old.id);
+        year = {
+          ...year,
+          [kind]: (year[kind] as Entity[]).map((e) =>
+            e.id === old.id ? { ...e, ...('title' in e ? { title: name } : { name }) } : e,
+          ),
+        };
+      } else if (isBare(old)) year = { ...year, [kind]: (year[kind] as Entity[]).filter((e) => e.id !== old.id) };
+    }
+  }
+  return year;
+}
+
+function citations(data: CommonplaceYear, kind: LinkKind): Map<UUID, Set<UUID>> {
+  const out = new Map<UUID, Set<UUID>>();
+  for (const l of data.lessons) {
+    for (const id of linkedIds(l, kind)) {
+      if (!out.has(id)) out.set(id, new Set());
+      out.get(id)!.add(l.id);
+    }
+  }
+  return out;
+}
+
+const PLAIN_COLORS = new Set(['#4C6B8A', '#6B8E23']);
+const PLAIN_FIELDS = new Set(['id', 'name', 'title', 'kind', 'color', 'createdAt', 'updatedAt']);
+
+/** Nothing but a name: no notes, no years, no colour of its own. */
+function isBare(e: Entity): boolean {
+  const color = 'color' in e ? e.color : null;
+  return (
+    Object.entries(e).every(([k, v]) => PLAIN_FIELDS.has(k) || v === undefined || v === '') &&
+    (!('kind' in e) || e.kind === 'person' || e.kind === 'book') &&
+    (color === null || PLAIN_COLORS.has(color) || color === colorFromString(entityName(e)))
+  );
+}
+
+/** New lessons take their place by number; the others stay where they are. */
+export function insertByNumber(data: CommonplaceYear, added: Lesson[]): CommonplaceYear {
+  const lessons = [...data.lessons];
+  for (const l of added) {
+    let at = lessons.length;
+    while (at > 0 && compareNumbers(lessons[at - 1].number, l.number) > 0) at -= 1;
+    lessons.splice(at, 0, l);
+  }
+  return { ...data, lessons };
 }

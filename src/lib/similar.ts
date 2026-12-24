@@ -76,13 +76,16 @@ export function editDistance(a: string, b: string, max = 3): number {
   return Math.min(prev[b.length], max + 1);
 }
 
+const TITLES = new Set(['dr', 'mr', 'mrs', 'ms', 'prof', 'professor', 'sir', 'st', 'saint', 'abba', 'fr', 'father', 'lord', 'pope']);
+const withoutTitle = (list: string[]) => (list.length > 1 && TITLES.has(list[0]) ? list.slice(1) : list);
+
 /**
  * Whether two names are probably one: "Jung" and "Carl Jung", "C. G. Jung" and
  * "Carl Jung", "Epictitus" and "Epictetus". A guess to ask about, never to act on.
  */
 export function probablySameName(a: string, b: string): boolean {
-  const x = words(a);
-  const y = words(b);
+  const x = withoutTitle(words(a));
+  const y = withoutTitle(words(b));
   if (x.length === 0 || y.length === 0) return false;
   if (x.join(' ') === y.join(' ')) return true;
   const joinedX = x.join('');

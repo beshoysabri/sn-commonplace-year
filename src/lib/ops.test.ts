@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { createSampleYear } from './data';
+import { createNewLesson, createSampleYear } from './data';
 import {
   ensureNamed,
+  insertByNumber,
   mergeEntities,
   removeEntity,
   removeLessons,
@@ -9,6 +10,7 @@ import {
   setField,
   setImportant,
   setLink,
+  tidyNames,
   withBody,
 } from './ops';
 import type { CommonplaceYear, Lesson } from '../types/commonplace';
@@ -95,11 +97,13 @@ describe('names', () => {
     const l2 = lesson(data, '23#2');
     l2.sourceIds = [...l2.sourceIds, ids[0]];
     l2.bodyAttributions = [[ids[0]], ...l2.bodyAttributions!.slice(1)];
-    data.sources.find((s) => s.id === ids[0])!.reverence = 5;
+    Object.assign(data.sources.find((s) => s.id === ids[0])!, { reverence: 5, notes: 'The red book.' });
     const next = mergeEntities(data, 'sources', ids[0], id(data, 'Carl Jung'));
     expect(next.sources.some((s) => s.name === 'Jung')).toBe(false);
     expect(slots(next, lesson(next, '23#2'))![0]).toEqual(['Carl Jung']);
-    expect(next.sources.find((s) => s.name === 'Carl Jung')).toMatchObject({ role: 'analytical psychologist', reverence: 5 });
+    const jung = next.sources.find((s) => s.name === 'Carl Jung')!;
+    expect(jung).toMatchObject({ role: 'analytical psychologist', reverence: 5 });
+    expect(jung.notes).toMatch(/^Swiss psychiatrist[^]+\n\nThe red book\.$/);
     expect(mergeEntities(y, 'sources', 'nobody', id(y, 'Rumi'))).toBe(y);
   });
 
@@ -108,6 +112,44 @@ describe('names', () => {
     const rumi = id(y, 'Rumi');
     const next = removeEntity(y, 'sources', rumi);
     expect(JSON.stringify(next)).not.toContain(rumi);
+  });
+});
+
+describe('tidyNames', () => {
+  const rename = (y: CommonplaceYear, number: string, name: string) => {
+    const { data, ids } = ensureNamed(y, 'sources', [name]);
+    return tidyNames(y, { ...data, lessons: data.lessons.map((l) => (l.number === number ? { ...l, sourceIds: ids } : l)) });
+  };
+
+  it('a corrected spelling keeps the person’s page', () => {
+    const y = createSampleYear();
+    const watts = id(y, 'Alan Watts');
+    const next = rename(y, '23#4', 'Allan Watts');
+    expect(next.sources.find((s) => s.id === watts)).toMatchObject({ name: 'Allan Watts', lifeYears: '1915–1973' });
+    expect(next.sources).toHaveLength(y.sources.length);
+  });
+
+  it('another person is another person', () => {
+    const y = createSampleYear();
+    const next = rename(y, '23#4', 'D. T. Suzuki');
+    expect(next.sources.find((s) => s.name === 'D. T. Suzuki')!.lifeYears).toBeUndefined();
+    expect(next.sources.some((s) => s.name === 'Alan Watts')).toBe(true);
+  });
+
+  it('an entry that was only a name goes with its last lesson', () => {
+    const y = createSampleYear();
+    const merlin = y.sources.find((s) => s.name === 'Merlin')!;
+    delete merlin.role;
+    merlin.color = '#4C6B8A';
+    expect(rename(y, '23#5', 'T. H. White').sources.some((s) => s.name === 'Merlin')).toBe(false);
+  });
+});
+
+describe('insertByNumber', () => {
+  it('puts new lessons where their number belongs and leaves the rest', () => {
+    const y = createSampleYear();
+    const next = insertByNumber(removeLessons(y, [lesson(y, '23#3').id]), [createNewLesson('23#6'), createNewLesson('23#3')]);
+    expect(next.lessons.map((l) => l.number)).toEqual(['23#1', '23#2', '23#3', '23#4', '23#5', '23#6']);
   });
 });
 
