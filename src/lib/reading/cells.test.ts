@@ -100,6 +100,12 @@ describe('a text with tabs', () => {
     expect(looks(text)).toBe(false);
   });
 
+  it('a poem has a tab between the halves of its lines; a column of names beside its sayings is a table', () => {
+    expect(looks('على قدر أهل العزم تأتي العزائم\tوتأتي على قدر الكرام المكارم\nوتعظم في عين الصغير صغارها\tوتصغر في عين العظيم العظائم')).toBe(false);
+    expect(looks('الناس نيام فإذا ماتوا\tعلي بن أبي طالب\nعلى قدر أهل العزم\tأبو الطيب المتنبي')).toBe(true);
+    expect(looks('الصبر مفتاح الفرج\tمثل شعبي')).toBe(true);
+  });
+
   it('two filled cells beside each other are one', () => {
     expect(looks('Festina lente.\tAugustus\nKnow thyself.\tPausanias')).toBe(true);
     expect(looks('26#04\tmorning\n26#10\treason, love')).toBe(true);
@@ -154,6 +160,10 @@ describe('which column is which', () => {
       ['26#12', '', ['fate']],
     ]);
     expect(read([['Number', 'Who', 'Date'], ['26#17', 'my father', '6 May']])).toMatchObject([{ number: '26#17', body: '', who: ['my father'], date: '2026-05-06' }]);
+  });
+
+  it('names divided by a stroke are those of the quotes, also without the text', () => {
+    expect(read([['Number', 'Who'], ['26#05', 'Seneca / Rumi'], ['26#06', 'Seneca; Rumi']])).toMatchObject([{ whoByQuote: [['Seneca'], ['Rumi']] }, { who: ['Seneca', 'Rumi'] }]);
   });
 
   it('numbers written the way this year writes them', () => {

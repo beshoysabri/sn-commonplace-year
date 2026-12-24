@@ -43,7 +43,7 @@ describe('what is a guess says so', () => {
   it('where a stretch ends is in doubt', () => {
     expect(checks('#1\nOne.\n#2\nTwo.\n\nSay the hard thing early.')).toEqual([[], ['Its last lines may be a lesson of their own']]);
     expect(checks('- One.\n- Two.\n\nSay the hard thing early.')).toEqual([[], [], ['It stands outside the list']]);
-    expect(checks('26#40\nOne.\n— Kabir\n\n“Two.” — Rumi\n\n26#41\nThree.')).toEqual([[], ['It stood below 26#40 without a number'], []]);
+    expect(checks('26#40\nOne.\n— Kabir\n\n“Two.” — Rumi\n\n26#41\nThree.')).toEqual([[], ['It stands below 26#40 without a number'], []]);
     expect(checks('12 Mar\n- One.\n- Two.\n\n- Three.')).toEqual([[], [], ['Its heading stands further up: 12 Mar']]);
     expect(checks('12 Mar\n\nOne.\n\n13 Mar\n\nTwo.\n\nThree.')).toEqual([[], [], ['Its day stands further up: 13 Mar']]);
   });
@@ -195,6 +195,31 @@ describe('divided the way he chose', () => {
     expect(as('bullets', 'Some talk.\n* One\n* Two\n    * and more').map(([, body]) => body)).toEqual(['One', 'Two\nand more']);
     expect(as('list', '(1) One\n(2) Two').map(([, body]) => body)).toEqual(['One', 'Two']);
     expect(as('list', 'One.\n\nTwo.').map(([, body]) => body)).toEqual(['One.', 'Two.']);
+  });
+
+  it('labels on top hold for each lesson, whatever he chose', () => {
+    const page = 'Who: Kabir\nThemes: love\n\nOne.\nTwo.\n\nThree.';
+    for (const [split, count] of [['paragraphs', 2], ['lines', 3], ['rules', 1]] as Array<[Split, number]>) {
+      const r = read(page, { split });
+      expect(r.lessons.map((l) => [l.who, l.themes]), split).toEqual(Array.from({ length: count }, () => [['Kabir'], ['love']]));
+      expect(r.leftOut).toEqual([]);
+    }
+    expect(read('Themes: time\n\nOne.\n\nThemes: path\n\nTwo.', { split: 'paragraphs' }).lessons.map((l) => [l.body, l.themes])).toEqual([['One.', ['time']], ['Two.', ['path']]]);
+  });
+
+  it('a heading above bullets is still their heading', () => {
+    const r = read('Marcus Aurelius\n- One.\n- Two.\n\n12 March\n- Three.', { split: 'bullets' });
+    expect(r.lessons.map((l) => [l.body, l.who ?? null, l.date ?? null])).toEqual([['One.', ['Marcus Aurelius'], null], ['Two.', ['Marcus Aurelius'], null], ['Three.', null, '2026-03-12']]);
+  });
+
+  it('a line of dashes ends a paragraph, stands in one lesson as text, and is nobody', () => {
+    const page = 'One.\n---\nTwo.';
+    expect(as('paragraphs', page)).toEqual([[null, 'One.', null], [null, 'Two.', null]]);
+    expect(as('one', page)).toEqual([[null, 'One.\n---\nTwo.', null]]);
+  });
+
+  it('one for each line: the bullets go, and single words are no names', () => {
+    expect(as('lines', '- Patience\n- Courage\n- “One.”\n- Rumi').map(([, body, who]) => [body, who])).toEqual([['Patience', null], ['Courage', null], ['“One.”', ['Rumi']]]);
   });
 
   it('says how a mixed page was divided', () => {

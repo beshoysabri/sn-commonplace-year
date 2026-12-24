@@ -1,11 +1,10 @@
 /** Several lessons right below each other, without a blank line between them. */
-import { isEscaped } from './around';
 import { readDate } from './dates';
 import { brokenByPage } from './lesson';
 import { readMark } from './marks';
 import { inlineName, isOnlyName, nameInFront, nameLine, readCredit } from './names';
 import { type Page } from './page';
-import { isQuotation, isTagLine, opensQuote, readLabel, SENTENCE_END, tagsBehind, unmark, type Label } from './text';
+import { isEscaped, isQuotation, isTagLine, opensQuote, readLabel, SENTENCE_END, tagsBehind, unmark, type Label } from './text';
 import type { Line } from './types';
 
 interface Seen {

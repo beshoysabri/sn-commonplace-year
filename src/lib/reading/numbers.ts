@@ -23,15 +23,15 @@ export type OwnNumber = (line: string) => NumberLine | null;
 
 /** In front of a number: a bullet or its place in a list, the sign of a heading, bold print. */
 const FRONT = `^\\s*((?:[-*•●]\\s+|${DIGIT}{1,3}[.)]\\s+)?)(?:#{1,6}\\s+|\\*{1,3})?`;
-/** Behind it: nothing, a star, a title. */
-const BEHIND = '(?=$|[\\s.:·)*★⭐☆])\\*{0,3}[.:)]?\\s*(?:·\\s*)?(.*?)\\*{0,3}\\s*$';
+/** Behind it: nothing, a star, a title. The hyphen of "24#7 - Leave early." is only a sign between them. */
+const BEHIND = '(?=$|[\\s.:·)*★⭐☆])\\*{0,3}[.:)]?\\s*(?:·\\s*|[–-]\\s+)?(.*?)\\*{0,3}\\s*$';
 /** "07", "07-2", "7a" */
 const INDEX = `${DIGIT}{1,4}(?:[a-z](?![a-z])|-${DIGIT}+)?`;
 
 /** "24#07", "- 24#07", "## 24#7 · Title", "**24#12 ⭐ Title**", "1. 24#7", "2024.1", "٢٤#٧" */
 const FULL_NUMBER = new RegExp(`${FRONT}(?:(${DIGIT}{4}|${DIGIT}{2})\\s*#\\s*(${INDEX})|((?:20|٢٠)${DIGIT}{2})\\.(${DIGIT}{1,3}))${BEHIND}`, 'iu');
 /** "#7", "Lesson 7:", "الدرس ٧:" */
-const HASH_NUMBER = new RegExp(`^\\s*(?:\\*\\*)?(?:#\\s?(${DIGIT}{1,3})|(?:lesson|(?:ال)?درس)\\s+#?(${DIGIT}{1,3}))(?=$|[\\s.:)–—*-])[.:)–—*-]*\\s*(.*)$`, 'iu');
+const HASH_NUMBER = new RegExp(`^\\s*(?:\\*\\*)?(?:#\\s?(${DIGIT}{1,3})|(?:lesson|(?:ال)?درس)\\s+#?(${DIGIT}{1,3}))(?=$|[\\s.:)–—*-])[.:)–—*-]*\\s*(?:[–-]\\s+)?(.*)$`, 'iu');
 /** "Number: 24#7" */
 const NUMBER_LABEL = /^\s*[*_]*(?:number|الرقم)[*_]*\s*:[*_]*\s*(?=\S*[\d٠-٩])/i;
 const ONLY_DIGITS = new RegExp(`^${DIGIT}{1,3}\\s*$`);

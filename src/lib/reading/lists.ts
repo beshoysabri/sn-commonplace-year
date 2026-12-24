@@ -1,11 +1,11 @@
 /** Finding a list with bullets or numbers in front, with all that belongs to its items. */
-import { isEscaped, isTalk } from './around';
+import { isTalk } from './around';
 import { readDate } from './dates';
 import { see } from './lines';
 import { readMark, withoutMark, type Mark } from './marks';
 import { inlineName, nameLine } from './names';
 import { headingOf, isBareName, kindOf, look, standsAbove, type Group, type Page, type Said } from './page';
-import { opensQuote, readLabel, unmark } from './text';
+import { isEscaped, opensQuote, readLabel, unmark } from './text';
 import type { Line } from './types';
 
 export interface List {

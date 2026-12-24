@@ -2,12 +2,13 @@
 import { isMonth, readDate } from './dates';
 import { readWorks, type Above } from './lesson';
 import { isOnlyName, nameLine, readCredit } from './names';
-import { isArabic, isBookSource, opensQuote, readLabel, SENTENCE_END, splitItems, splitThemes, unmark, words, type Label } from './text';
+import { isArabic, isBookSource, isEscaped, opensQuote, readLabel, SENTENCE_END, splitItems, splitThemes, unmark, words, type Label } from './text';
 import type { Line, ReadOptions } from './types';
 
-export const isEscaped = (s: string) => s.trimStart().startsWith('\\');
-
 const isListYear = (y: number) => y >= 2000 && y <= new Date().getFullYear() + 1;
+
+/** "#2024lessons" says which year a list is of. */
+export const YEAR_TAG = /(?:^|\s)#(20\d\d)\s?_?lessons?\b/i;
 
 const OUR_HEAD = /^#+\s*the commonplace book of (\d{4})(?:\s+—\s+(.+))?$/i;
 /** The first line of the plugin's readable file. */
@@ -37,6 +38,10 @@ export interface Heading {
   left?: boolean;
 }
 
+/** Words for the list itself: "Highlights", "My quotes", "اقتباسات". What stands behind the Arabic ones may be whose they are. */
+const LIST_ITSELF = /^(?:my\s+)?(?:favou?rites?|highlights|quotes|quotations|lessons|notes|sayings|thoughts|others?|misc(?:ellaneous)?)$/i;
+const LIST_ITSELF_AR = /^(?:من\s+)?(?:أشياء|اقتباسات|أقوال|حكم|دروس|ملاحظات|خواطر|أمثال|أفكار|كلمات)(?:\s+(.+))?$/;
+
 /**
  * A line above several lessons that says something for each of them: a day, a
  * name, a theme. One unknown word is a theme, unless the other headings of
@@ -51,6 +56,8 @@ export function readHeading(line: Line, options: ReadOptions, names = false): He
   if (isMonth(t) || readHead(t, options.year)) return { above: [], left: true };
   if (options.isTheme?.(t)) return give({ themes: [t] });
   if (options.isWork?.(t)) return give({ from: [{ title: t }] });
+  const itself = LIST_ITSELF_AR.exec(t);
+  if (LIST_ITSELF.test(t) || itself) return itself?.[1] && options.isKnown?.(itself[1]) ? give({ who: [itself[1]] }) : { above: [], left: true };
   const { who, from } = readCredit(t, options.isKnown, options.isWork);
   const name = who[0] ?? '';
   const gives = { who, ...(from.length > 0 ? { from } : {}) };

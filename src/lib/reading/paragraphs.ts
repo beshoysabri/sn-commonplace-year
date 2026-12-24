@@ -1,12 +1,12 @@
 /** Paragraphs with what belongs to them: a name below, labels above, the rest of an open quotation. */
-import { headingText, isChatter, isEscaped, isTalk } from './around';
+import { headingText, isChatter, isTalk, readTopLabel } from './around';
 import { readDate } from './dates';
 import { readsAsTitle } from './lesson';
 import { partsOf } from './lines';
 import { readMark } from './marks';
 import { isOnlyName, nameLine, readCredit } from './names';
-import { add, headingOf, kindOf, leave, look, standsAbove, text, type Around, type Group, type GroupKind, type Page, type Said } from './page';
-import { isArabic, isOpenQuotation, opensQuote, readLabel, SENTENCE_END, tagsBehind, unmark, words } from './text';
+import { add, headingOf, kindOf, leave, look, standsAbove, text, withoutNumber, type Around, type Group, type GroupKind, type Page, type Said } from './page';
+import { isArabic, isEscaped, isOpenQuotation, opensQuote, readLabel, SENTENCE_END, tagsBehind, unmark, words } from './text';
 import type { Line, Split } from './types';
 
 /**
@@ -56,9 +56,12 @@ export function paragraphs(page: Page, groups: Group[], around: Around, alone: b
     const numbered = !isEscaped(unit.lines[0].s) && readMark(unit.lines[0].s)?.weak ? 'It may begin with the number of a list' : null;
     const listed = parts.length === 1 && holdsList(page, unit.lines) ? 'Its list may be lessons of their own' : null;
     const check = top.check ?? unit.check ?? around.check ?? numbered ?? listed ?? doubt;
+    // Labels above a paragraph hold for each lesson it turns out to be.
+    const shared = parts.length > 1 ? unit.above.flatMap((l) => readTopLabel(l, page.options, unit.above) ?? []) : [];
     parts.forEach(({ lines, check: own }, k) => {
       const above = k === 0 && unit.above.length > 0 ? [...unit.above, { s: '', n: unit.above[unit.above.length - 1].n }] : [];
-      add(page, split, { lines: [...above, ...lines], context: around.context, ...((own ?? check) ? { check: (own ?? check)! } : {}) });
+      const context = k > 0 ? [...shared, ...(around.context ?? [])] : around.context;
+      add(page, split, { lines: [...above, ...lines], context, ...((own ?? check) ? { check: (own ?? check)! } : {}) });
     });
   });
 }
@@ -87,14 +90,14 @@ function doubtAbout(units: Unit[], i: number, around: Around, aboveLesson: boole
   if (units.length === 1) {
     if (!around.above && !around.below) return null;
     const heading = around.below && !around.above && !around.own && (open || around.attached);
-    return heading ? 'no lesson' : 'It stands outside the list';
+    return heading ? 'no lesson' : around.under ? withoutNumber(around.under) : 'It stands outside the list';
   }
   const short = open && words(line).length <= (isArabic(line) ? 2 : 6);
   return short && aboveLesson ? 'It may be a heading' : null;
 }
 
 /** Groups of lines with what belongs to them: a name below, labels above, the rest of an open quotation. */
-function unitsOf(page: Page, groups: Group[]): Unit[] {
+export function unitsOf(page: Page, groups: Group[]): Unit[] {
   const kinds = groups.map((g) => kindOf(page, g));
   const labels = whereLabelsStand(page, groups, kinds);
   const namesAbove = kinds.find((k) => k === 'name' || k === 'text') === 'name' && standsAbove(kinds, 'name') && kinds[kinds.length - 1] === 'text';

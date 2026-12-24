@@ -33,6 +33,7 @@ export function knownIn(data: CommonplaceYear, year = data.year): ReadOptions {
     };
   };
   const lessons = new Map(data.lessons.map((l) => [numberKey(l.number), l]));
+  const names = new Map([...data.sources.map((s) => [s.id, s.name] as const), ...data.themes.map((t) => [t.id, t.name] as const), ...data.references.map((r) => [r.id, r.title] as const)]);
   return {
     year,
     isKnown: knows(data.sources.map((s) => s.name)),
@@ -41,7 +42,13 @@ export function knownIn(data: CommonplaceYear, year = data.year): ReadOptions {
     ownNumber: ownNumbers(year === data.year ? data : { ...data, year }),
     inBook: (number) => {
       const l = lessons.get(numberKey(number));
-      return l && { body: l.body, ...(l.reflection ? { reflection: l.reflection } : {}), ...(l.originalText ? { original: l.originalText } : {}) };
+      return l && {
+        body: l.body,
+        names: [...l.sourceIds, ...l.themeIds, ...l.referenceIds].flatMap((id) => names.get(id) ?? []),
+        ...(l.reflection ? { reflection: l.reflection } : {}),
+        ...(l.originalText ? { original: l.originalText } : {}),
+        ...(l.date ? { date: l.date } : {}),
+      };
     },
   };
 }

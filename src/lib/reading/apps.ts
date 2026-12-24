@@ -110,7 +110,7 @@ const personName = (s: string) => s.trim().replace(/^([^,]+),\s*([^,]+)$/, '$2 $
 const CITATION = /^([^,.]+),\s*([^.]+)\.\s+(.+?)\s*\(pp?\.\s*[\d–-]+\)\..*Kindle Edition\.?\s*$/;
 
 /** "Thoreau, Henry David. Walden (p. 62). Kindle Edition." is a line with a name and a book. */
-export const withoutCitation = (s: string) => s.replace(CITATION, '— $2 $1, *$3*');
+export const withoutCitation = (s: string) => (/^\s*(?:\\|\p{L}+\s*:)/u.test(s) ? s : s.replace(CITATION, '— $2 $1, *$3*'));
 
 // ---------------------------------------------------------------
 // Apple Books
@@ -119,6 +119,9 @@ export const withoutCitation = (s: string) => s.replace(CITATION, '— $2 $1, *$
 const EXCERPT = /^\s*(?:excerpt from|مقتطف من)\s*:?\s*(.*)$/i;
 /** "Kahlil Gibran. “The Prophet.” Apple Books. https://…", as older versions write it. */
 const EXCERPT_LINE = /^(.+?)\.\s*[“"]([^”"]+?)\.?[”"](?:\.?\s*(?:apple books|ibooks)\.?)?\s*(?:https?:\S+)?$/i;
+/** Lines that say something about the line above them, or are taken apart: in a text of his they need a mark. */
+export const isAppsOwn = (s: string) => EXCERPT.test(s) || withoutCitation(s) !== s;
+
 const PUBLISHERS_WORD = /^\s*(?:https?:\S+|this material may be protected by copyright\.?|قد تكون هذه المواد محمية.*)\s*$/i;
 
 /**

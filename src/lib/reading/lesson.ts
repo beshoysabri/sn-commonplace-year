@@ -7,9 +7,9 @@
  */
 import type { ISODate } from '../../types/commonplace';
 import { splitSynthesis } from '../fragments';
-import { readDate } from './dates';
+import { isMonth, readDate } from './dates';
 import { readMark } from './marks';
-import { inlineName, isHomely, isOfTheCalendar, isOnlyName, nameInFront, nameLine, readCredit, readWho, type Inline } from './names';
+import { inlineName, isHomely, isOfTheCalendar, isOnlyName, isSomebody, nameInFront, nameLine, readCredit, readWho, type Inline } from './names';
 import {
   isArabic,
   isBookSource,
@@ -275,10 +275,12 @@ function readStrict(out: ReadLesson, block: Block, head: string, options: ReadOp
   if (names !== null) setNames(out, names, { ...options, isKnown: () => true }, true);
 }
 
+/** How many quotes the names are for. Without a text, "Seneca / Rumi" are those of a lesson with two. */
+export const quotesOf = (body: string, names: string): number => splitSynthesis(body).length || names.split(/\s\/\s/).length;
+
 /** Puts the names of a name line where they belong. */
 function setNames(out: ReadLesson, names: string, options: ReadOptions, strict = false) {
-  const quotes = splitSynthesis(out.body).length;
-  const read = readWho(names, quotes, options.isKnown, strict, options.isWork);
+  const read = readWho(names, quotesOf(out.body, names), options.isKnown, strict, options.isWork);
   if (read.whoByQuote) out.whoByQuote = read.whoByQuote;
   else out.who = read.who ?? [];
   takeCredit(out, read);
@@ -311,6 +313,8 @@ interface Piece {
   /** What stands behind the dash, on a line that is only a name. */
   name: string | null;
   tags: string[];
+  /** The line as he wrote it, for when its name turns out to be text. */
+  written: string;
 }
 
 /** Whether a line behind a number is the lesson's title, and not already its text. */
@@ -392,6 +396,7 @@ function lookAt(block: Block, below: boolean, options: ReadOptions): { pieces: P
   const pieces: Piece[] = [];
   const inQuotation = (s: string) => /^\s*>/.test(s);
   const some = block.lines.some((l) => inQuotation(l.s)) && block.lines.some((l) => l.s.trim() && !inQuotation(l.s));
+  const listed = listedItems(block, options);
   for (const line of block.lines) {
     const quoted = line.s.replace(/^\s*(?:>\s?)+/, '');
     const callout = /^\s*\[!\w+\][+-]?\s*(.*)$/.exec(quoted);
@@ -401,10 +406,59 @@ function lookAt(block: Block, below: boolean, options: ReadOptions): { pieces: P
     }
     const mark = quoted.trimStart().startsWith('\\') ? null : readMark(quoted);
     const above = below || pieces.some((p) => p.s);
-    const s = mark?.kind === 'bullet' ? unbulleted(quoted, mark.text, above, pieces, block, options) : quoted;
-    pieces.push({ ...look({ s, n: line.n }, block, options), item: !!mark && s !== quoted, indented: /^\s/.test(line.s), quoted: some && inQuotation(line.s) });
+    const written = block.bulleted && mark?.kind === 'bullet' ? mark.text : quoted.trim();
+    const bare = listed.has(line) ? written : mark?.kind === 'bullet' ? unbulleted(quoted, mark.text, above, pieces, block, options) : quoted;
+    // What was tried as a name and is none stays as he wrote it.
+    const s = /^—/.test(bare) && !/^\s*—/.test(quoted) && !look({ s: bare, n: line.n }, block, options).name ? written : bare;
+    const piece = look({ s, n: line.n }, block, options);
+    pieces.push({
+      ...piece,
+      ...(listed.has(line) ? { name: null, tags: [] } : {}),
+      ...(piece.name ? { written } : {}),
+      item: !!mark && s !== quoted,
+      indented: /^\s/.test(line.s),
+      quoted: some && inQuotation(line.s),
+    });
   }
   return { pieces, titles };
+}
+
+/**
+ * "Places I love: / - Cairo / - Aswan": what stands behind bullets below each
+ * other looks like names, and is a list of his. Only the first of them, right
+ * under a finished text, may say who said it.
+ */
+function listedItems(block: Block, options: ReadOptions): Set<Line> {
+  const listed = new Set<Line>();
+  let above = block.head?.s.trim() ?? '';
+  let run: Line[] = [];
+  const close = () => {
+    const [first, ...others] = run;
+    run = [];
+    if (!first) return;
+    const name = nameBehind(first)!;
+    const announced = /[:：]$/.test(above);
+    const finished = isQuotation(unmark(above)) || (SENTENCE_END.test(above) && (words(name).length > 1 || !!options.isKnown?.(name)));
+    if (announced || (others.length > 0 && !finished)) listed.add(first);
+    for (const line of others) listed.add(line);
+  };
+  /** What stands behind the bullet, when it could be somebody and nothing else shows that it is not. */
+  const nameBehind = (line: Line) => {
+    const mark = readMark(line.s.replace(/^\s*(?:>\s?)+/, ''));
+    if (mark?.kind !== 'bullet' || /^[—―–~]/.test(mark.text) || readLabel(mark.text)) return null;
+    const name = tagsBehind(unmark(mark.text)).text;
+    return isOnlyName(readCredit(name, options.isKnown).who[0] ?? '') || nameLine(`- ${name}`, options.isKnown) ? name : null;
+  };
+  for (const line of block.lines) {
+    if (!line.s.trim()) continue;
+    if (nameBehind(line)) run.push(line);
+    else {
+      close();
+      above = line.s.trim();
+    }
+  }
+  close();
+  return listed;
 }
 
 /** A line without its bullet; "- Name" under a text stays a line with a name. */
@@ -416,7 +470,7 @@ function unbulleted(line: string, text: string, above: boolean, pieces: Piece[],
     const last = [...pieces].reverse().find((p) => p.s);
     const quote = !!last && isQuotation(last.s);
     const finished = quote || (!!last && !block.bulleted && SENTENCE_END.test(last.s));
-    const somebody = isOnlyName(name) ? !SENTENCE_END.test(credit) : isArabic(name) ? quote && words(name).length <= 5 && !SENTENCE_END.test(name) : finished && isHomely(credit);
+    const somebody = isOnlyName(name) ? !SENTENCE_END.test(credit) : isArabic(name) ? quote && words(name).length <= 5 && !SENTENCE_END.test(name) : finished && isSomebody(credit);
     if (options.isKnown?.(name) || somebody) return `— ${text}`;
   }
   return block.bulleted || readLabel(line) ? text : line;
@@ -437,6 +491,7 @@ function look({ s, n }: Line, block: Block, options: ReadOptions): Piece {
     label: escaped ? null : readLabel(t),
     name,
     tags: name ? tags : [],
+    written: escaped ? t.slice(1) : t,
   };
 }
 
@@ -487,8 +542,15 @@ function takeLabels(out: ReadLesson, pieces: Piece[], isText: (p: Piece) => bool
   let field: LongField | null = null;
   /** The label stands above the text: it ends with its own line or paragraph. */
   let short = false;
-  const named = pieces.some((p) => p.name || (p.label?.key === 'who' && !p.label.source));
+  const { isKnown } = options;
+  // The name may also stand on the line of the quote.
+  const inLine = (p: Piece) => !p.label && !p.escaped && (inlineName(unmark(p.s), { isKnown, ...block.habits }) || nameInFront(p.s, isKnown));
+  const named = pieces.some((p) => p.name || (p.label?.key === 'who' && !p.label.source)) || (pieces.some((p) => p.label?.source) && pieces.some(inLine));
+  /** Words of his stand above, without a label. */
+  let begun = false;
   pieces.forEach((p, i) => {
+    if (p.label && isSentence(p.label, begun, isKnown)) p.label = null;
+    begun ||= !p.label && !!p.s;
     if (p.label) {
       const book = isBookSource(p.label, named, options.isKnown, options.isWork);
       if (book && !options.isWork?.(p.label.value)) out.checks.push(`Taken as the book: ${p.label.value}`);
@@ -501,7 +563,7 @@ function takeLabels(out: ReadLesson, pieces: Piece[], isText: (p: Piece) => bool
       }
       if (took.who) labelled.push(...tagged(out, took.who));
       if (took.text) text.push({ ...look({ s: took.text, n: p.n }, { lines: [] }, options), item: p.item });
-    } else if (field && !(short && !p.s)) long[field]!.push(p.s);
+    } else if (field && !(short && !p.s)) long[field]!.push(p.name ? p.written : p.s);
     else {
       field = null;
       text.push(p);
@@ -511,6 +573,10 @@ function takeLabels(out: ReadLesson, pieces: Piece[], isText: (p: Piece) => bool
   while (text.length > 0 && !text[text.length - 1].s) text.pop();
   return { text, long, labelled };
 }
+
+/** "Also: remember to walk." below a text goes on with it, and so does "Text: come." */
+const isSentence = ({ key, value }: Label, begun: boolean, isKnown: ReadOptions['isKnown']) =>
+  begun && ((key === 'also' && !!value && nameLine(`— ${value}`, isKnown) === null) || key === 'text');
 
 const tagged = (out: ReadLesson, value: string): string[] => {
   const { text, tags } = tagsBehind(value);
@@ -558,7 +624,7 @@ function takeTags(out: ReadLesson, text: Piece[], options: ReadOptions, block: B
 /** A line that is only a date is the date. */
 function takeDate(out: ReadLesson, text: Piece[], options: ReadOptions) {
   if (text.length < 2 || out.date) return;
-  const read = (p: Piece) => (p.escaped ? null : readDate(p.s, options.year));
+  const read = (p: Piece) => (p.escaped ? null : readDate(p.s.replace(/^[—–-]\s*/, ''), options.year));
   const first = read(text[0]);
   const last = read(text[text.length - 1]);
   if (first) text.shift();
@@ -628,9 +694,9 @@ function readQuotes(out: ReadLesson, pieces: Piece[], block: Block, options: Rea
     const inline = inlineOf(p);
     if (quote.credit) {
       // Behind a name, a quotation or a text with its own name is the next quote; anything else is his.
-      if (opensQuote(line) || inline || p.quoted || nameAhead(pieces, i, inlineOf)) next();
+      if (opensQuote(line) || inline || p.quoted || (!p.name && nameAhead(pieces, i, inlineOf))) next();
       else {
-        thought.push(line);
+        thought.push(p.name ? p.written : line);
         return;
       }
     }
@@ -645,7 +711,7 @@ function readQuotes(out: ReadLesson, pieces: Piece[], block: Block, options: Rea
       if (!isKnown?.(line)) guess(`Taken as the name: ${line}`, 'who', 'body');
     } else {
       if (alone === 'perhaps') out.checks.push(`May be the name: ${line}`);
-      quote.text.push(line);
+      quote.text.push(p.name ? p.written : line);
     }
   });
   next();
@@ -654,7 +720,8 @@ function readQuotes(out: ReadLesson, pieces: Piece[], block: Block, options: Rea
     guess('Its paragraphs may be quotes of their own', 'who');
   }
   if (thought.some(Boolean) && standsApart(pieces, thought)) {
-    guess('The words below the name are taken as the reflection', 'reflection');
+    // Where the lesson has none in the book yet, nothing is lost by it.
+    guess('The words below the name are taken as the reflection', ...(block.there && !block.there.reflection ? [] : ['reflection' as const]));
   }
   writeQuotes(out, quotes, options);
   return thought;
@@ -683,10 +750,13 @@ function nameAhead(pieces: Piece[], from: number, inlineOf: (p: Piece) => Inline
   return false;
 }
 
+/** The same sign in front of both lines; "- a bullet" above "— Kabir" is no talk. */
+const sameDash = (a: Piece, b: Piece) => [/^[—–―]/, /^-/].some((sign) => sign.test(a.written) && sign.test(b.written));
+
 /** "— Are you lost? / — No, I am early.": the dash of a talk, not of a name. */
 function isDialogue(pieces: Piece[], at: number): boolean {
   const last = pieces.slice(0, at).reverse().find((p) => p.s);
-  if (!last || last.escaped || !/^[—–―-]/.test(last.s)) return false;
+  if (!last || last.escaped || !sameDash(last, pieces[at])) return false;
   return SENTENCE_END.test(pieces[at].name ?? '') || pieces.slice(at + 1).some((p) => p.s);
 }
 
@@ -697,6 +767,7 @@ function isDialogue(pieces: Piece[], at: number): boolean {
 function nameAlone(quote: Quote, pieces: Piece[], at: number, block: Block, { isKnown }: ReadOptions): 'above' | 'below' | 'perhaps' | null {
   const line = unmark(pieces[at].s);
   const after = pieces[at + 1];
+  if (isMonth(line)) return null;
   if (!quote.text.some(Boolean)) {
     const colon = /[:：]$/.test(line);
     const name = readCredit(line.replace(/\s*[:：]$/, ''), isKnown).who[0] ?? '';
