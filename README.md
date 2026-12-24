@@ -86,9 +86,9 @@ All three are made as you type them, wherever a name can go. Two spellings of on
 - a number with only a theme, a name or a date changes just that in its lesson, for as many lessons as you like;
 - a name that looks like one you have, or like another one in the list, is asked about, not guessed;
 - what could not be used is said, on the card or below the lessons;
-- "Edit as text" brings lessons from the book back onto the page. Where the book was changed meanwhile, its words are shown and nothing is ticked.
+- "Edit as text" brings lessons from the book back onto the page. Where the book was changed meanwhile, its words are shown and nothing is ticked; a lesson that was deleted there does not come back by itself.
 
-On a phone "Check" leads from the page to all this; nothing goes in before it was seen. Clearing the page, "Tidy the page", pasted cells and "Edit as text" can be undone like every other change. A line that begins with `//` is a note to yourself and never goes into the book.
+On a phone "Check" leads from the page to all this; nothing goes in before it was seen. Clearing the page, "Tidy the page", pasted cells and "Edit as text" can be undone like every other change; as long as something stands on the page, `Ctrl+Z` speaks of the page alone. A line that begins with `//` is a note to yourself and never goes into the book.
 
 An unfinished page is kept in the note until you add it or clear it, and so is what you left out, unticked or answered (one line, `@choices:`). After adding, only the lessons you left out stay on it. The text the Desk writes itself, and reads best:
 
