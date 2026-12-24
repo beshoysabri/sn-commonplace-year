@@ -121,6 +121,8 @@ Each takes all lessons, the important ones, or the shareable ones. The text form
 
 ### Keyboard Shortcuts
 
+They work with the Arabic keyboard layout too, by the place of the key, and keep still while a list, a menu or a marked cell waits for letters.
+
 | Key | Action |
 |-----|--------|
 | `1`–`8` | Jump to view (Book, Desk, Quotes, Calendar, People, Themes, References, Insights) |
@@ -137,8 +139,6 @@ Each takes all lessons, the important ones, or the shareable ones. The text form
 | `Enter` | Open it |
 | `Esc` | Close a list, a window, clear the search |
 | `?` | Shortcut overlay |
-
-They work with the Arabic keyboard layout too, by the place of the key, and keep still while a list, a menu or a marked cell waits for letters.
 
 In the Table: arrows move, `Enter` or typing edits, `Tab` goes right, `Shift` extends, `Ctrl+C` / `Ctrl+V` copy and paste, `Ctrl+D` fills down, `Ctrl+Enter` fills the whole selection, `Delete` clears, `Space` opens the lesson.
 
