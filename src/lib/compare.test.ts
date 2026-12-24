@@ -323,6 +323,17 @@ describe('small things that were changed without a word, or not at all', () => {
     expect(button(makePlan(list, book))).toBe('Nothing to add');
   });
 
+  it('a book by somebody else doesn’t give its author to the one that has the same title', () => {
+    // 26#21 is Augustine's, and nothing says who wrote its Confessions.
+    const book = after(y, '“Man is born free.” — Jean-Jacques Rousseau, Confessions\n\n“I went to the woods.” — Henry David Thoreau, Walden');
+    const titles = (r: ReturnType<typeof says>) => r.from?.map((w) => [w.title, w.author]);
+    expect(titles(says(book, '26#21'))).toEqual([['Confessions', undefined]]);
+    expect(titles(says(book, '26#29'))).toEqual([['Confessions (Jean-Jacques Rousseau)', 'Jean-Jacques Rousseau']]);
+    // Where it is the same author, the book learns who wrote it.
+    expect(titles(says(book, '26#06'))).toEqual([['Walden', 'Henry David Thoreau']]);
+    expect(book.references).toHaveLength(y.references.length + 1);
+  });
+
   it('a link at the end of his own words is there once when the lesson is pasted back', () => {
     const book = update(y, '26#17', { reflection: 'A talk about it:\n\nhttps://example.com/talk?id=12' });
     const p = makePlan(`${textOf(book, '26#17')}\nShareable: yes`, book);

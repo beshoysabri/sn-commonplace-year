@@ -619,11 +619,20 @@ function renumbered(lesson: Lesson, number: string, data: CommonplaceYear, choic
 // Names
 // ---------------------------------------------------------------
 
+const worksHere = new WeakMap<CommonplaceYear, Map<string, string>>();
+
 /** Puts his answers in the place of the names he was asked about, and says a book as this year knows it. */
 function answers(data: CommonplaceYear, choices: Choices): (r: ReadLesson) => ReadLesson {
   const titles = keysOfNames(data.references);
+  const found = worksHere.get(data) ?? new Map<string, string>();
+  worksHere.set(data, found);
   /** There may be two "Confessions": the second one has its author behind the title. */
-  const here = (w: Work): Work => (w.author && titles.has(textKey(w.title)) ? { ...w, title: titleHere(data, w) } : w);
+  const here = (w: Work): Work => {
+    if (!w.author || !titles.has(textKey(w.title))) return w;
+    const id = `${w.title}\n${w.author}`;
+    if (!found.has(id)) found.set(id, titleHere(data, w));
+    return { ...w, title: found.get(id)! };
+  };
   if (!Object.values(choices.names).some(Boolean)) return (r) => (r.from?.some((w) => w.author) ? { ...r, from: r.from.map(here) } : r);
   const say = (kind: LinkKind) => (name: string) => {
     const answer = choices.names[nameKey(kind, name)];
