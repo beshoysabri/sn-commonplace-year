@@ -1,6 +1,6 @@
 import jsPDF from 'jspdf';
 import type { CommonplaceYear, Lesson } from '../types/commonplace';
-import { dirOf, hasArabic } from './arabic';
+import { dirOf, hasArabic, runsOtherwise } from './arabic';
 import { sourcesOfTheWhole, splitSynthesis } from './fragments';
 import { scopeSuffix, yearFor, type Scope } from './scope';
 
@@ -228,11 +228,18 @@ function put(ctx: RenderContext, p: Passage, { text: line, rtl }: Line, x: numbe
   ctx.doc.addImage(canvas.toDataURL('image/png'), 'PNG', left, y - (em * 1.2) / DOTS, w, canvas.height / DOTS, undefined, 'FAST');
 }
 
+const VOWELS = /[\u{64B}-\u{652}\u{670}]/u;
+
+/** From line to line. Arabic letters reach higher and lower, and vowel marks above and below them. */
+const stepOf = (ctx: RenderContext, text: string, step: number): number =>
+  hasArabic(text) ? Math.max(step, ctx.type.size * MM * (VOWELS.test(text) ? 1.75 : 1.5)) : step;
+
 /** Lines one under the other from the side the text starts, over as many pages as it takes. */
-function write(ctx: RenderContext, text: string, step: number, room = step) {
+function write(ctx: RenderContext, text: string, least: number, room = least) {
   const p = passage(ctx, text, ctx.bodyWidth);
+  const step = stepOf(ctx, text, least);
   for (const line of p.lines) {
-    ensureRoom(ctx, room);
+    ensureRoom(ctx, Math.max(room, step - 1));
     if (line.rtl) put(ctx, p, line, ctx.pageWidth - MARGIN.right, 'right');
     else put(ctx, p, line, MARGIN.left);
     ctx.y += step;
@@ -240,7 +247,7 @@ function write(ctx: RenderContext, text: string, step: number, room = step) {
 }
 
 /** A name inside a line of another script keeps to itself, so that what follows does not move into it. */
-const apart = (name: string) => (hasArabic(name) ? `\u{2068}${name}\u{2069}` : name);
+const apart = (name: string, line: 'rtl' | 'ltr' = 'ltr') => (runsOtherwise(name, line) ? `\u{2068}${name}\u{2069}` : name);
 
 function renderTitlePage(
   ctx: RenderContext,
@@ -286,19 +293,19 @@ function renderSummary(ctx: RenderContext, data: CommonplaceYear) {
 
 /** About how much of the page a lesson takes. */
 function heightOf(ctx: RenderContext, lesson: Lesson, data: CommonplaceYear, options: PdfExportOptions): number {
-  const lines = (style: Type['style'], size: number, text: string, width = ctx.bodyWidth) => {
+  const lines = (style: Type['style'], size: number, text: string, step: number, width = ctx.bodyWidth) => {
     setType(ctx, 'times', style, size, 0);
-    return passage(ctx, text, width).lines.length;
+    return passage(ctx, text, width).lines.length * stepOf(ctx, text, step);
   };
   let height = 6;
-  if (lesson.title) height += lines('bold', FONT.body + 4, lesson.title) * 6 + 1;
-  if (lesson.originalText) height += lines('italic', FONT.body + 2, lesson.originalText, ctx.bodyWidth * 0.85) * 5.5 + 6;
+  if (lesson.title) height += lines('bold', FONT.body + 4, lesson.title, 6) + 1;
+  if (lesson.originalText) height += lines('italic', FONT.body + 2, lesson.originalText, 5.5, ctx.bodyWidth * 0.85) + 6;
   splitSynthesis(lesson.body).forEach((frag, i) => {
     const names = (lesson.bodyAttributions?.[i] ?? []).map((id) => data.sources.find((s) => s.id === id)?.name ?? '');
-    height += lines('normal', FONT.body + 1, `${frag}  — ${names.join(', ')}`) * (LINE.body + 0.5) + (i ? 6.5 : 0);
+    height += lines('normal', FONT.body + 1, `${frag}  — ${names.join(', ')}`, LINE.body + 0.5) + (i ? 6.5 : 0);
   });
   if (lesson.sourceIds.length > 0) height += 5;
-  if (options.includeReflections && lesson.reflection) height += lines('normal', FONT.body, lesson.reflection, ctx.bodyWidth - 8) * (LINE.body - 0.5) + 14;
+  if (options.includeReflections && lesson.reflection) height += lines('normal', FONT.body, lesson.reflection, LINE.body - 0.5, ctx.bodyWidth - 8) + 14;
   return height;
 }
 
@@ -332,10 +339,11 @@ function renderLesson(
     ensureRoom(ctx, 10);
     setType(ctx, 'times', 'italic', FONT.body + 2, 50);
     const p = passage(ctx, lesson.originalText, ctx.bodyWidth * 0.85);
+    const step = stepOf(ctx, lesson.originalText, 5.5);
     for (const line of p.lines) {
       ensureRoom(ctx, 6);
       put(ctx, p, line, middle, 'center');
-      ctx.y += 5.5;
+      ctx.y += step;
     }
     if (lesson.originalLanguage) {
       setType(ctx, 'helvetica', 'normal', FONT.meta - 1, 140);
@@ -349,11 +357,13 @@ function renderLesson(
   // Body fragments
   const fragments = splitSynthesis(lesson.body);
   const sourceById = new Map(data.sources.map((s) => [s.id, s]));
-  const namesOf = (ids: readonly string[]) =>
-    ids.map((id) => sourceById.get(id)?.name).filter((n): n is string => !!n).map(apart);
+  const namesOf = (ids: readonly string[], line?: string) => {
+    const names = ids.map((id) => sourceById.get(id)?.name).filter((n): n is string => !!n);
+    return names.map((n) => apart(n, dirOf(line ?? names[0])));
+  };
   setType(ctx, 'times', 'normal', FONT.body + 1, 30);
   fragments.forEach((frag, i) => {
-    const names = namesOf(lesson.bodyAttributions?.[i] ?? []);
+    const names = namesOf(lesson.bodyAttributions?.[i] ?? [], frag);
     write(ctx, names.length ? `${frag}  — ${names.join(', ')}` : frag, LINE.body + 0.5, LINE.body);
     if (i < fragments.length - 1) {
       ctx.y += 1;
@@ -387,9 +397,9 @@ function renderReflection(ctx: RenderContext, text: string) {
   const { doc } = ctx;
   const left = MARGIN.left;
   const right = ctx.pageWidth - MARGIN.right;
-  const step = LINE.body - 0.5;
   const set = () => setType(ctx, 'times', 'normal', FONT.body, 40);
   set();
+  const step = stepOf(ctx, text, LINE.body - 0.5);
   const p = passage(ctx, text, ctx.bodyWidth - 8);
   ctx.y += 3;
   let at = 0;

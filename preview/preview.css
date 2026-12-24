@@ -83,7 +83,8 @@ body { overflow: hidden; }
 }
 .pv-sheet h2 { font: 600 21px/1.25 var(--font-serif); margin: 0 0 10px; }
 .pv-sheet dl + p, .pv-sheet h2:not(:first-child) { margin-top: 26px; }
-.pv-sheet ol { margin: 0; padding-left: 20px; }
+.pv-sheet ol, .pv-sheet ul { margin: 0; padding-left: 20px; }
+.pv-sheet ul li { margin-bottom: 8px; }
 .pv-sheet li { margin-bottom: 16px; }
 .pv-sheet li button, .pv-again {
   display: block;

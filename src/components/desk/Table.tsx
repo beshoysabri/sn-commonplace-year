@@ -3,11 +3,11 @@ import { createNewLesson } from '../../lib/data';
 import { splitSynthesis } from '../../lib/fragments';
 import { insertText, useEvent, useInSight, useLongPress, useMedia } from '../../lib/hooks';
 import { StarFilledIcon, StarOutlineIcon } from '../../lib/icons';
-import { writeDate } from '../../lib/lesson-text';
+import { wholeLesson, writeDate } from '../../lib/lesson-text';
 import { nextNumber } from '../../lib/numbering';
 import { setImportant, type LinkKind } from '../../lib/ops';
 import { applyPlan, makePlan } from '../../lib/plan';
-import { readLessons } from '../../lib/reading';
+import { knownIn, readLessons } from '../../lib/reading';
 import type { YearStore } from '../../lib/store';
 import {
   bareCell,
@@ -406,15 +406,13 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
       else add(result.data);
       return;
     }
-    const people = new Set(data.sources.map((s) => s.name));
-    const { lessons: read } = readLessons(text, { year: data.year, isKnown: (n) => people.has(n) });
-    if (read.length > 1) return onPage(text, `This looks like ${read.length} lessons. Look before they go in.`);
-    const [one] = read;
+    const read = readLessons(text, knownIn(data));
+    if (read.lessons.length > 1) return onPage(text, `This looks like ${read.lessons.length} lessons. Look before they go in.`);
+    const [one] = read.lessons;
     if (one?.number) return onPage(text, 'This lesson has a number, so it is matched by it. Look before it goes in.');
-    // “Quote” — Name: the name goes where names go, if it is sure to be one.
-    const sure = one && one.guessed.length === 0 && (one.who || one.whoByQuote || one.reflection || one.themes);
+    // “Quote” — Name: the name goes where names go, if it is sure to be one and nothing is left over.
     const alone = { ...data, lessons: [] };
-    const applied = sure ? applyPlan(alone, makePlan(text, alone)) : null;
+    const applied = wholeLesson(read) ? applyPlan(alone, makePlan(text, alone)) : null;
     const made = applied?.data.lessons.find((l) => l.id === applied.added[0]);
     if (applied && made) add(begin({ ...applied.data, lessons: data.lessons }, made));
     else add(setCell(begin(data), blank.id, 'text', text).data);

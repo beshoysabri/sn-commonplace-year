@@ -1,5 +1,6 @@
 import { utils, writeFile, type WorkBook } from 'xlsx';
 import type { CommonplaceYear } from '../types/commonplace';
+import { joinItems } from './lesson-text';
 import { scopeSuffix, yearFor, type Scope } from './scope';
 
 export interface XlsxExportOptions {
@@ -60,10 +61,7 @@ export function makeWorkbook(whole: CommonplaceYear, options: XlsxExportOptions)
       .map((id) => sourceById.get(id)?.name)
       .filter((n): n is string => !!n)
       .join(' / '),
-    Themes: l.themeIds
-      .map((id) => themeById.get(id)?.name)
-      .filter((n): n is string => !!n)
-      .join(', '),
+    Themes: joinItems(l.themeIds.map((id) => themeById.get(id)?.name).filter((n): n is string => !!n), ','),
     Reference: l.referenceIds
       .map((id) => refById.get(id)?.title)
       .filter((t): t is string => !!t)

@@ -105,6 +105,15 @@ function Page({ store, onAgain }: { store: YearStore; onAgain: () => void }) {
           </ol>
           <p>Your own old lists work too: paste one on the Write page. It stays in this window.</p>
 
+          <h2>New since you last looked</h2>
+          <ul>
+            <li><b>Every window saves by itself</b>, also for people, themes, books and the year. Undo takes it back.</li>
+            <li><b>On the phone</b> the Write page leads to Check first; nothing goes in before you have seen it.</li>
+            <li><b>Lists from WhatsApp, Kindle, spreadsheets and chats</b> are read with more care, in Arabic too. What is not understood is shown, never dropped.</li>
+            <li><b>The same note open on two devices:</b> both changes stay. This can’t be tried here, only in Standard Notes.</li>
+            <li><b>A note with a damaged line</b> opens whole. In the live version it can open empty.</li>
+          </ul>
+
           <h2>Four choices that are yours</h2>
           <p>This copy shows the first option of each. You can answer “1a 2b 3a 4a”.</p>
           <dl>

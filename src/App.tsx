@@ -331,7 +331,7 @@ function App({ store: given }: { store?: YearStore }) {
           />
         )}
         {dialog?.kind === 'year' && <YearWindow store={store} data={data} locked={locked} onClose={() => setDialog(null)} />}
-        {dialog?.kind === 'export' && <ExportDialog data={data} canSave={store.canDownload} onClose={() => setDialog(null)} />}
+        {dialog?.kind === 'export' && <ExportDialog data={draft ? { ...data, draft } : data} canSave={store.canDownload} onClose={() => setDialog(null)} />}
         {dialog?.kind === 'shortcuts' && <ShortcutsHelp onClose={() => setDialog(null)} />}
       </ErrorBoundary>
     </>,

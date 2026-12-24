@@ -8,6 +8,9 @@ export const langOf = (text: string | undefined): 'ar' | undefined => (hasArabic
 /** The way a text runs, by its first letter: what `dir="auto"` decides, for a line that must follow another text. */
 export const dirOf = (text: string): 'rtl' | 'ltr' => (/^\P{L}*[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(text) ? 'rtl' : 'ltr');
 
+/** Whether a name has to be kept to itself in a line, so that the line does not take it apart. */
+export const runsOtherwise = (name: string, line: 'rtl' | 'ltr' = 'ltr'): boolean => dirOf(name) !== line || (line === 'ltr' && hasArabic(name));
+
 /** Two letters that stand for a person. */
 export function initials(name: string): string {
   const parts = name.trim().split(/\s+/);

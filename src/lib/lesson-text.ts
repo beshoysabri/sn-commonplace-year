@@ -21,7 +21,7 @@ import { readBlock, readsAsTitle } from './reading/lesson';
 import { ownNumbers, readNumberLine, type OwnNumber } from './reading/numbers';
 import { inOnePiece, isPlainItem, isPlainName, markLines } from './reading/own';
 import { cleanLines } from './reading/text';
-import type { ReadLesson } from './reading/types';
+import type { Reading, ReadLesson } from './reading/types';
 import type { CommonplaceYear, ISODate, Lesson, UUID } from '../types/commonplace';
 
 /** "12 Mar" inside the note's year, the full date outside it. */
@@ -68,6 +68,17 @@ export const writeAside = (text: string) => `// ${text.trim()}`;
 
 /** What the reader could not use, in its own sentences: “31 Apr” is not a date. */
 export const lostWords = (l: ReadLesson): string[] => l.checks.filter((c) => /^Not kept\b|“[^”]+”/.test(c));
+
+/**
+ * The one lesson that a pasted text holds, when all of it has found its place:
+ * a name, themes, a date. Null when it is just a text, when something in it is
+ * a guess, or when a word would be left over: then it goes in as it stands.
+ */
+export function wholeLesson({ lessons, leftOut }: Reading): ReadLesson | null {
+  const [one] = lessons;
+  if (lessons.length !== 1 || leftOut.length > 0 || one.guessed.length > 0 || lostWords(one).length > 0) return null;
+  return one.who || one.whoByQuote || one.reflection || one.themes ? one : null;
+}
 
 /** Lines that would be read as something else than text get a backslash in front. */
 function writeText(text: string, own?: OwnNumber): string[] {

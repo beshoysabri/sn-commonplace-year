@@ -12,7 +12,9 @@ export interface MarkdownExportOptions {
 
 export function markdownText(data: CommonplaceYear, options: MarkdownExportOptions): string {
   const scoped = yearFor(data, options.scope);
-  return options.variant === 'canonical' ? serializeMarkdown(scoped) : toReadableMarkdown(scoped);
+  if (options.variant === 'readable') return toReadableMarkdown(scoped);
+  // Whoever keeps the note itself keeps all of it, the unfinished page too.
+  return serializeMarkdown(options.scope === 'all' && data.draft ? { ...scoped, draft: data.draft } : scoped);
 }
 
 export function exportMarkdown(

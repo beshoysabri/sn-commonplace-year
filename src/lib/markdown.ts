@@ -1,5 +1,6 @@
 import { v4 as uuid } from 'uuid';
 import { CHOICES, readChoices, writeChoices } from './choices';
+import { readDate } from './reading/dates';
 import { normalizeBreaks } from './reading/text';
 import type {
   CommonplaceYear,
@@ -248,6 +249,8 @@ interface Note {
   ours: boolean;
   /** Places of the lines that belong to nothing. */
   left: Set<number>;
+  /** The year that dates without one belong to. */
+  year: number;
 }
 
 type EntryKind = 'theme' | 'source' | 'reference' | 'lesson';
@@ -663,9 +666,13 @@ function parseLesson(note: Note, { at, end }: Entry, declared: Declared): Lesson
       case 'originalLanguage':
         acc.originalLanguage = rest || undefined;
         break;
-      case 'date':
-        acc.date = rest || undefined;
+      case 'date': {
+        // By hand it may be "3 January". What is no date at all is not one of the lesson's.
+        const date = /^\d{4}-\d\d-\d\d$/.test(rest) ? rest : readDate(rest, note.year, true);
+        if (date) acc.date = date;
+        else if (rest) loose.push(i);
         break;
+      }
       case 'linkedLessons':
         acc.linkedLessonNumbers.push(...parseList(rest));
         break;
@@ -830,10 +837,12 @@ export function parseMarkdown(raw: string): CommonplaceYear {
     lines: text.split(/\r?\n/).map((l) => l.replace(/^\t+/, (tabs) => FIELD_INDENT.repeat(tabs.length))),
     ours: !isFromOldCopy(text),
     left: new Set(),
+    year: new Date().getFullYear(),
   };
   const { head: at, entries } = divide(note);
   const all = <T>(kind: EntryKind, read: (note: Note, entry: Entry) => T[]) => entries.filter((e) => e.kind === kind).flatMap((e) => read(note, e));
   const head = parseHead(note, at);
+  note.year = head.year;
   const themes = all('theme', parseTheme);
   const sources = all('source', parseSource);
   const references = all('reference', parseReference);

@@ -357,12 +357,14 @@ function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: 
       claimed.add(lesson.id);
       return { ...base, ...judge(r, lesson), lesson, like: null, number: lesson.number };
     }
-    const nothing = !keyText(r);
+    const nothing = !keyText(r) && !r.reflection;
+    // A thought about a lesson that isn't there: a lesson of its own, unless its number is a slip.
+    const alone = !keyText(r) && !!r.reflection && !!r.number && data.lessons.length > 0;
     const then = r.number ? had.get(numberKey(r.number)) : undefined;
     // Where only its number is remembered, one much like it may be it, under another number.
     const isGone = !!then && !then.id && !nothing && (then.text !== then.number || !like);
     const deleted = isGone && page.block(r).trim() === then.text.trim();
-    return { ...base, kind: nothing ? 'none' : 'new', deleted, lesson: null, like: like && !claimed.has(like.id) ? like : null, notes: [...(isGone && !deleted ? ['It was deleted from the book since'] : []), ...r.checks] };
+    return { ...base, kind: nothing ? 'none' : 'new', deleted, lesson: null, like: like && !claimed.has(like.id) ? like : null, notes: [...(isGone && !deleted ? ['It was deleted from the book since'] : []), ...(alone ? [`The book has no ${numbers[i] ?? r.number}, and here is only a reflection for it`] : []), ...r.checks] };
   });
 
   /** A known lesson against its text: changed or not, and what of the text wasn't used. */

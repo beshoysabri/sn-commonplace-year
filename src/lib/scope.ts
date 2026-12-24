@@ -21,9 +21,14 @@ export function yearFor(data: CommonplaceYear, scope: Scope, summary = scope !==
   if (!summary) delete year.summary;
   if (scope === 'all') return year;
   const lessons = data.lessons.filter(TAKEN[scope]);
-  if (scope === 'important') return { ...year, lessons };
-  const named = new Set(lessons.flatMap((l) => [...l.sourceIds, ...l.themeIds, ...l.referenceIds, ...(l.bodyAttributions?.flat() ?? [])]));
   const inside = new Set(lessons.map((l) => l.id));
+  if (scope === 'important') {
+    // A link to a lesson that stays out is one to a lesson elsewhere.
+    const numbers = new Map(data.lessons.map((l) => [l.id, l.number]));
+    const away = (l: Lesson) => l.linkedLessonIds.filter((id) => !inside.has(id)).flatMap((id) => numbers.get(id) ?? []);
+    return { ...year, lessons: lessons.map((l) => (away(l).length === 0 ? l : { ...l, linkedLessonIds: l.linkedLessonIds.filter((id) => inside.has(id)), linkedElsewhere: [...away(l), ...(l.linkedElsewhere ?? [])] })) };
+  }
+  const named = new Set(lessons.flatMap((l) => [...l.sourceIds, ...l.themeIds, ...l.referenceIds, ...(l.bodyAttributions?.flat() ?? [])]));
   return {
     ...year,
     lessons: lessons.map(({ linkedElsewhere, ...l }) => {

@@ -1,5 +1,6 @@
 import type { CommonplaceYear } from '../types/commonplace';
 import { saveText } from './download';
+import { joinItems } from './lesson-text';
 import { scopeSuffix, yearFor, type Scope } from './scope';
 
 function escapeCell(v: string | number | boolean | undefined | null): string {
@@ -52,10 +53,8 @@ export function csvText(whole: CommonplaceYear, options: CsvExportOptions): stri
       .map((id) => sourceById.get(id)?.name)
       .filter((n): n is string => !!n)
       .join(' / ');
-    const themes = l.themeIds
-      .map((id) => themeById.get(id)?.name)
-      .filter((n): n is string => !!n)
-      .join(', ');
+    // A theme with a comma in it stands in quotation marks, so that it comes back as one.
+    const themes = joinItems(l.themeIds.map((id) => themeById.get(id)?.name).filter((n): n is string => !!n), ',');
     const refTitle = l.referenceIds
       .map((id) => refById.get(id)?.title)
       .filter((t): t is string => !!t)

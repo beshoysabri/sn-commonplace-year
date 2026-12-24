@@ -4,12 +4,12 @@ import { splitSynthesis } from '../lib/fragments';
 import { useEvent, useGrow, useMedia } from '../lib/hooks';
 import { ChevronLeftIcon, ChevronRightIcon, StarFilledIcon, StarOutlineIcon, TrashIcon } from '../lib/icons';
 import { mergeFields, sameContent } from '../lib/identity';
-import { writeDate } from '../lib/lesson-text';
+import { wholeLesson, writeDate } from '../lib/lesson-text';
 import { nextNumber, numberDispenser, numberKey, typedNumber } from '../lib/numbering';
 import { ensureNamed, entityName, insertByNumber, linkedIds, removeLessons, tidyNames, withBody, withSlots, type Entity, type LinkKind } from '../lib/ops';
 import { changePage } from '../lib/page';
 import { applyPlan, makePlan } from '../lib/plan';
-import { readLessons } from '../lib/reading';
+import { knownIn, readLessons } from '../lib/reading';
 import { readDate } from '../lib/reading/text';
 import type { YearStore } from '../lib/store';
 import type { CommonplaceYear, Lesson, UUID } from '../types/commonplace';
@@ -188,14 +188,13 @@ export function LessonWindow({ store, data, locked, id, seed, among, paged, onGo
    * they belong. False for a text that is just a text.
    */
   const take = (text: string): boolean => {
-    const people = new Set(data.sources.map((s) => s.name));
-    const read = readLessons(text, { year: data.year, isKnown: (n) => people.has(n) });
+    const read = readLessons(text, knownIn(data));
     if (read.lessons.length > 1) {
       setMany({ text, count: read.lessons.length });
       return true;
     }
-    const one = read.lessons[0];
-    if (!one || one.guessed.length > 0 || !(one.who || one.whoByQuote || one.reflection || one.themes)) return false;
+    const one = wholeLesson(read);
+    if (!one) return false;
     const { data: year, added } = applyPlan({ ...data, lessons: [] }, makePlan(text, { ...data, lessons: [] }));
     const lesson = year.lessons.find((l) => l.id === added[0]);
     if (!lesson) return false;

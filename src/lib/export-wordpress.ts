@@ -1,5 +1,5 @@
 import type { CommonplaceYear, Lesson, Reference, Theme } from '../types/commonplace';
-import { dirOf } from './arabic';
+import { dirOf, runsOtherwise } from './arabic';
 import { MONTHS_LONG, dateParts } from './dates';
 import { sourcesOfTheWhole, splitSynthesis } from './fragments';
 import { yearFor, type Scope } from './scope';
@@ -34,7 +34,7 @@ export const bookTitle = (data: CommonplaceYear): string =>
 
 export function toWordPress(whole: CommonplaceYear, options: WordPressOptions = DEFAULT_WORDPRESS_OPTIONS): string {
   const data = yearFor(whole, options.scope, options.includeSummary);
-  const lessons = data.lessons.filter((l) => l.body.trim() || l.title || l.originalText);
+  const lessons = data.lessons.filter((l) => l.body.trim() || l.title || l.originalText || (options.includeReflections && l.reflection));
   const out: string[] = [];
   if (data.summary?.trim()) out.push(...paragraphs(data.summary));
   const run = (list: Lesson[]) =>
@@ -74,7 +74,7 @@ function lessonGroup(l: Lesson, data: CommonplaceYear, options: WordPressOptions
   if (options.includeDetails) {
     const themes = l.themeIds.map((id) => data.themes.find((t) => t.id === id)?.name).filter((n) => !!n);
     const details = [l.number, l.date ? dateText(l.date, data.year) : '', themes.map((n) => apart(escape(n!))).join(', ')].filter(Boolean);
-    const rtl = dirOf(l.body || l.originalText || l.title || '') === 'rtl';
+    const rtl = dirOf(l.body || l.originalText || l.title || l.reflection || '') === 'rtl';
     inner.push(
       block('paragraph', { ...(rtl ? { align: 'right' } : {}), fontSize: 'small' }, `<p class="${rtl ? 'has-text-align-right ' : ''}has-small-font-size">${details.join(' · ')}</p>`),
     );
@@ -121,7 +121,7 @@ function quote(inner: string[], names: string[], works: string[], rtl: boolean):
   // The credit runs with the quote, unless every word of it is Arabic.
   const arabic = rtl || [...names, ...works].every((w) => dirOf(w) === 'rtl');
   const comma = arabic ? '، ' : ', ';
-  const word = (w: string) => (arabic ? escape(w) : apart(escape(w)));
+  const word = (w: string) => apart(escape(w), arabic ? 'rtl' : 'ltr');
   const credit = [names.map(word).join(' / '), works.map((w) => `<em>${word(w)}</em>`).join(comma)].filter(Boolean).join(comma);
   // No dash in front: many themes put one there themselves.
   const cite = credit ? `<cite>${arabic ? `<span dir="rtl">${credit}</span>` : credit}</cite>` : '';
@@ -177,8 +177,8 @@ const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;
 const inline = (text: string) => escape(text).replace(/\s*\n\s*/g, '<br>');
 /** Blocks with no direction of their own (headings, credits) carry it on the words. */
 const sided = (html: string, text: string) => (dirOf(text) === 'rtl' ? `<span dir="rtl">${html}</span>` : html);
-/** A name in the other direction, inside a line of small print. */
-const apart = (html: string) => (dirOf(html) === 'rtl' ? `<span dir="rtl">${html}</span>` : html);
+/** A name in the other direction, inside a line: it keeps to itself, down to the dot at its end. */
+const apart = (html: string, line: 'rtl' | 'ltr' = 'ltr') => (runsOtherwise(html, line) ? `<span dir="${dirOf(html)}">${html}</span>` : html);
 
 function dateText(iso: string, year: number): string {
   const d = dateParts(iso);

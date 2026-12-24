@@ -4,6 +4,7 @@ import type {
   Lesson,
   Source,
 } from '../types/commonplace';
+import { isMarking } from './shared/pressable';
 import { PriorityToggle } from './shared/PriorityToggle';
 import { DatePill } from './shared/DatePill';
 import { ThemeChip } from './shared/ThemeChip';
@@ -59,7 +60,7 @@ export const LessonBookEntry = forwardRef<HTMLElement, LessonBookEntryProps>(
         tabIndex={compact ? undefined : 0}
         role="article"
         aria-label={`Lesson ${lesson.number}`}
-        onClick={onOpen}
+        onClick={onOpen && (() => isMarking() || onOpen())}
         onFocus={onFocus}
         onKeyDown={(e) => {
           // Pressed on the star, they are the star's.

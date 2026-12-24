@@ -181,7 +181,7 @@ export function ExportDialog({ data, canSave = true, onClose }: ExportDialogProp
               Grouped by theme, with headings
             </Tick>
             <p className="cp-form-note">
-              Press Copy. In WordPress, open a page or a post, tap where the text begins, and paste: the blocks build themselves. The title goes in by itself:{' '}
+              Press Copy. In WordPress, open a page or a post, tap where the text begins, and paste: the blocks build themselves. The title has a field of its own there:{' '}
               <strong dir="auto">{bookTitle(data)}</strong>{' '}
               <button type="button" className="cp-link" onClick={() => copy('title', bookTitle(data))}>
                 {said?.about === 'title' && said.done ? 'Title copied' : 'Copy title'}
