@@ -57,6 +57,7 @@ function twin(year: CommonplaceYear, kind: LinkKind, id: UUID, name: string): En
   return others.find((e) => entityName(e) === name) ?? (textKey(name) ? others.find((e) => textKey(entityName(e)) === textKey(name)) : undefined);
 }
 
+const WHAT = { sources: 'the name', themes: 'the theme', references: 'the book' };
 const lessonsWord = (n: number) => `${n} lesson${n === 1 ? '' : 's'}`;
 
 export function findHits(data: CommonplaceYear, lessons: Lesson[], { find, put, matchCase = false, wholeWord = false }: ReplaceOptions): Hit[] {
@@ -89,7 +90,7 @@ export function findHits(data: CommonplaceYear, lessons: Lesson[], { find, put, 
         hits.push({
           key: `${kind}:${e.id}`,
           where: { kind, id: e.id },
-          label: `the name on ${lessonsWord(n)}${shown < n ? ` of the year, ${shown} of them shown` : ''}`,
+          label: `${WHAT[kind]} on ${lessonsWord(n)}${shown < n ? ` of the year, ${shown} of them shown` : ''}`,
           ...part,
           ...(other ? { note: `Becomes one with ${entityName(other)}, ${kind === 'sources' ? 'who' : 'which'} is here already.` } : {}),
           ...(name ? {} : { blocked: 'A name can’t be empty.' }),

@@ -12,6 +12,14 @@ describe('textKey', () => {
   });
 });
 
+describe('words', () => {
+  it('C, C++ and C# are three names, and a number stays two words', () => {
+    expect(new Set(['C', 'C++', 'c#', 'A+', 'A'].map(textKey)).size).toBe(5);
+    expect(textKey('C++')).toBe(textKey('“c++”'));
+    expect(textKey('26#1, a+b and #path')).toBe('26 1 a b and path');
+  });
+});
+
 describe('fold', () => {
   it('finds a text however it was typed', () => {
     expect(fold('Don’t')).toBe(fold("don't"));

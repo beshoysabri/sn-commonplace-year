@@ -4,8 +4,9 @@
  * Chinese and Japanese, which have no spaces, are compared by character.
  */
 
+/** The signs of C++, C# and A+ are part of the word: they are other names than C and A. */
 const WORD =
-  /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}|(?:(?!\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana})[\p{L}\p{N}])+/gu;
+  /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}|(?:(?!\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana})[\p{L}\p{N}])+(?:[+#]+(?![\p{L}\p{N}]))?/gu;
 
 const LETTERS: Record<string, string> = { ø: 'o', æ: 'ae', œ: 'oe', ß: 'ss', đ: 'd', ł: 'l', ı: 'i' };
 
