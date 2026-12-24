@@ -57,6 +57,11 @@ describe('what is a guess says so', () => {
     expect(checks('Omnia vincit Amor.\n— Virgil\nHe who knows other men is discerning;\nhe who knows himself is intelligent.\n— Lao Tzu')).toEqual([[], []]);
   });
 
+  it('a paragraph without a name among quotes that have theirs', () => {
+    expect(checks('## 26#3\n\n> One. — *Marcus Aurelius*\n>\n> Two.\n>\n> Three. — *Friedrich Nietzsche*\n\nThemes: _path_')).toEqual([['Its paragraphs may be quotes of their own']]);
+    expect(checks('## 26#3\n\n> One. — *Marcus Aurelius*\n>\n> Three. — *Friedrich Nietzsche*\n\nThemes: _path_')).toEqual([[]]);
+  });
+
   it('labels between two texts may belong to either', () => {
     const text = 'One thought.\n\nThemes: time\n\nAnother thought.\n\nThemes: path\n\nA third.';
     expect(read(text).lessons.map((l) => [l.themes, l.checks])).toEqual([

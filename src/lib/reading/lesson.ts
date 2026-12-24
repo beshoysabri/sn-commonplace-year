@@ -649,6 +649,10 @@ function readQuotes(out: ReadLesson, pieces: Piece[], block: Block, options: Rea
     }
   });
   next();
+  // Among quotes with their names, a paragraph without one may be a quote of nobody.
+  if (quotes.length > 1 && pieces.some((p) => p.quoted) && quotes.some((q) => q.credit && /\S\n\n+\S/.test(q.text.join('\n')))) {
+    guess('Its paragraphs may be quotes of their own', 'who');
+  }
   if (thought.some(Boolean) && standsApart(pieces, thought)) {
     guess('The words below the name are taken as the reflection', 'reflection');
   }
