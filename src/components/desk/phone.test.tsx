@@ -213,6 +213,17 @@ describe('filling in what is missing', () => {
     expect(sn.saves()).toHaveLength(0);
   });
 
+  it('that makes a card grow does not swallow the tap on the next lesson', async () => {
+    const { user, saved } = await fill('name');
+    await user.type(within(card(5)).getByRole('textbox'), 'Somebody with a very long name');
+    // The browser finds only the list under the finger, for the cards below have moved.
+    fireEvent.pointerDown(screen.getByText('Thought number 7.'), { pointerType: 'touch' });
+    fireEvent.blur(within(card(5)).getByRole('textbox'), { relatedTarget: card(7).querySelector('.cp-card-tap') });
+    fireEvent.click(document.querySelector('.cp-cards')!);
+    expect(screen.getByRole('dialog', { name: 'Lesson 26#7' })).toBeInTheDocument();
+    expect(names(saved(), 4)).toEqual(['Somebody with a very long name']);
+  });
+
   it('offers the new name also where many sound like it', async () => {
     const people = ['Annie Dillard', 'Hannah Arendt', 'Joanna Macy', 'Susannah York', 'Thomas Mann', 'Johannes Kepler', 'Yann Martel'];
     const { user, desk, saved } = openApp(yearOf(`${LESSONS}\n— ${people.join('; ')}`));

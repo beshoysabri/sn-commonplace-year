@@ -30,6 +30,8 @@ interface CardsProps {
 export function Cards({ store, data, rows, fill, locked, selecting, selected, onSelect, onOpen }: CardsProps) {
   const names = namesIn(data);
   const last = useRef<UUID | null>(null);
+  /** The card a finger went down on. */
+  const downOn = useRef<number | null>(null);
   useInSight('.cp-fill');
 
   const toggle = (r: number, range: boolean) => {
@@ -42,9 +44,21 @@ export function Cards({ store, data, rows, fill, locked, selecting, selected, on
     last.current = id;
     onSelect(next);
   };
+  const tap = (r: number) => (selecting ? toggle(r, false) : onOpen(rows[r].id));
 
   return (
-    <ul className={`cp-cards ${selecting ? 'cp-cards-selecting' : ''}`}>
+    <ul
+      className={`cp-cards ${selecting ? 'cp-cards-selecting' : ''}`}
+      onPointerDown={(e) => {
+        const card = (e.target as Element).closest('.cp-card-tap')?.parentElement;
+        downOn.current = card ? [...e.currentTarget.children].indexOf(card) : null;
+      }}
+      // The name written above has its place by now, and the card has moved away from under the finger:
+      // the click finds only the list, and is still meant for that lesson.
+      onClick={(e) => {
+        if (e.target === e.currentTarget && downOn.current !== null && rows[downOn.current]) tap(downOn.current);
+      }}
+    >
       {rows.map((lesson, r) => (
         <Card
           key={lesson.id}
@@ -57,9 +71,12 @@ export function Cards({ store, data, rows, fill, locked, selecting, selected, on
           locked={locked}
           selecting={selecting}
           selected={selected.has(lesson.id)}
-          onTap={() => (selecting ? toggle(r, false) : onOpen(lesson.id))}
+          onTap={() => tap(r)}
           // The first hold starts selecting; another takes everything between.
-          onHold={() => toggle(r, selecting)}
+          onHold={() => {
+            downOn.current = null;
+            toggle(r, selecting);
+          }}
         />
       ))}
     </ul>
