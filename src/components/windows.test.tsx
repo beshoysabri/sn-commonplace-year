@@ -71,7 +71,7 @@ describe('the windows for the year, a person, a theme and a book', () => {
     const year = { ...yearOf(YEAR), summary: 'Written in January.' };
     const { user, saved, sn } = openApp(year);
     await view(user, 'Edit year');
-    act(() => sn.openNote(serializeMarkdown({ ...year, summary: 'Rewritten on the phone.', settings: { ...year.settings, showNumbersInBookView: false } })));
+    sn.openNote(serializeMarkdown({ ...year, summary: 'Rewritten on the phone.', settings: { ...year.settings, showNumbersInBookView: false } }));
     const box = screen.getByRole('dialog', { name: 'Edit year' });
     expect(within(box).getByRole('textbox', { name: 'Letter to your future self' })).toHaveValue('Rewritten on the phone.');
     await user.type(within(box).getByRole('textbox', { name: 'Theme of the year' }), 'PATHS');
@@ -87,7 +87,7 @@ describe('the windows for the year, a person, a theme and a book', () => {
     const box = screen.getByRole('dialog', { name: 'Edit year' });
     // Still waiting to be saved when the other device's version comes in.
     await user.type(within(box).getByRole('textbox', { name: 'Theme of the year' }), 'P');
-    act(() => sn.openNote(serializeMarkdown({ ...year, summary: 'Rewritten on the phone.' })));
+    sn.openNote(serializeMarkdown({ ...year, summary: 'Rewritten on the phone.' }));
     act(() => void vi.advanceTimersByTime(400));
     expect(saved()).toMatchObject({ theme: 'P', summary: 'Rewritten on the phone.' });
   });
@@ -256,7 +256,7 @@ describe('every window', () => {
     const { user, sn } = openApp(yearOf(YEAR));
     await user.click(screen.getByRole('button', { name: 'New lesson' }));
     await user.type(screen.getByRole('textbox', { name: /^Text/ }), 'Typed a moment ago.');
-    act(() => sn.openNote(serializeMarkdown({ ...yearOf('25#1\nAnother year.'), year: 2025 }), { uuid: 'note-2' }));
+    await act(async () => sn.openNote(serializeMarkdown({ ...yearOf('25#1\nAnother year.'), year: 2025 }), { uuid: 'note-2' }));
     act(() => void vi.advanceTimersByTime(2000));
     expect(sn.saves().filter((s) => s.uuid === 'note-2')).toEqual([]);
     expect(screen.queryByText('Typed a moment ago.')).toBeNull();
