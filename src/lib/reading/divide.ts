@@ -48,15 +48,15 @@ export function divide(lines: Line[], options: ReadOptions, raw: string[] = text
   return page;
 }
 
-/** "26-06" is a number in the year 2026, and "2024-1, 2024-2" are some in any year. */
+/** "26-06" is a number in the year 2026, and "2024-1, 2024-2" are some in any year. "26.1" is a day, unless "26.2" is there too. */
 function dashedYears(lines: Line[], year: number): Set<string> {
   const found = new Map<string, Set<string>>();
   for (const { s } of lines) {
     const n = readDashed(s);
-    if (n) found.set(n.year, (found.get(n.year) ?? new Set()).add(n.number));
+    if (n) found.set(n.year + n.sign, (found.get(n.year + n.sign) ?? new Set()).add(n.number));
   }
   const own = [String(year), String(year % 100).padStart(2, '0')];
-  return new Set([...found].filter(([y, numbers]) => own.includes(y) || numbers.size > 1).map(([y]) => y));
+  return new Set([...found].filter(([y, numbers]) => (y.endsWith('.') ? own.includes(y.slice(0, -1)) && numbers.size > 1 : own.includes(y.slice(0, -1)) || numbers.size > 1)).map(([y]) => y));
 }
 
 /** A page that was copied as a quotation (">" in front of each line), or with Markdown's "\\" at the end of each. */

@@ -46,6 +46,12 @@ describe('numbers with a dash on a page', () => {
     expect(numbers('2024-1\nOne.\n\n2024-2\nTwo.')).toEqual(['24#1', '24#2']);
   });
 
+  it('24.1, 24.2 are the lessons of 2024; 26.1 alone is a day, and so are the days of a month', () => {
+    expect(numbers('- 24.1\n\t- One.\n\t  — Rumi\n- 24.2\n\t- Two.', 2024)).toEqual(['24#1', '24#2']);
+    expect(readLessons('26.1\nOne.', { year: 2026 }).lessons).toMatchObject([{ body: 'One.', date: '2026-01-26' }]);
+    expect(readLessons('12.3\nOne.\n\n13.3\nTwo.', { year: 2026 }).lessons.map((l) => l.date)).toEqual(['2026-03-12', '2026-03-13']);
+  });
+
   it('two digits and two more in a sentence are none', () => {
     expect(numbers('10-4\nOver and out.')).toEqual([null]);
   });

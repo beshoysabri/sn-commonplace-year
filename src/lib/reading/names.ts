@@ -25,7 +25,8 @@ const CLAUSES = new Set(
 );
 /** Three of them are first names as well. */
 const ALSO_NAMES = /^(?:Will|May|Can)$/;
-const NO_BODY = /^(?:(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day|Today|Tomorrow|Yesterday|Tonight)$/;
+const NO_BODY =
+  /^(?:(?:(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day|Today|Tomorrow|Yesterday|Tonight)[.!?…]*|(?:Really|Right|Sure|True|Ready|Enough|Stop|Wait|Listen|Look|Go|Come|Please|Thanks|Well|Exactly|Indeed|Wow|Oh|Ah|Hey|Hello)[.!?…]+)$/;
 /** Somebody nobody needs to know: "My mother", "A friend at work", "someone on the train". */
 const HOMELY = /^(?:my|our|his|her|their|your|a|an|the|some|someone|somebody|every|everyone|all|one|another|old|not|only|just)\b/i;
 /** Small words inside names: "Ludwig van Beethoven", "Augustine of Hippo". */
@@ -288,10 +289,8 @@ function couldBeSomebody(t: string, isKnown?: Knows, own = false): boolean {
   const first = list[0].replace(/[^\p{L}'’]/gu, '').replace('’', "'").toLowerCase();
   // The full stop of "(attrib.)" does not end a sentence.
   const end = said.replace(/(\S)\s*[([][^()[\]]*[)\]]$/, '$1');
-  // "Really?" asks.
-  if (/[!?؟]["”“»’']*$/.test(end)) return false;
   if (SENTENCE_END.test(end) && !/(?:\b(?:\p{Lu}|Jr|Sr|St|Anon)\.)["”)]*$/u.test(end)) {
-    const core = end.replace(/[.…]+["”“»’')]*$/, '');
+    const core = end.replace(/[.!?…؟]+["”“»’')]*$/, '');
     // "Viktor Frankl." is a name; "Nothing, Lucilius, is ours, except time." is not one with its book.
     return !CLAUSES.has(first) && isOnlyName(core.replace(/[,،].*$/, '')) && !/[,،]\s*\p{Ll}/u.test(core);
   }

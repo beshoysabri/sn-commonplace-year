@@ -26,7 +26,7 @@ export interface Page {
   headed?: boolean;
   /** Headings and labels on top. What no lesson took from them is part of none. */
   tops: Above[];
-  /** The years of numbers that stand with a dash behind them: "2024-1", "26-06". */
+  /** The years of numbers that stand with a dash or a dot behind them: "2024-1" as "2024-". */
   dashed: Set<string>;
   /** Lines of it were marked as a list for the picture in front of them. */
   pictures?: boolean;
@@ -180,7 +180,7 @@ export const isBareName = (page: Page, name: string, above: string): boolean => 
 export function numberOf(page: Page, line: Line): NumberLine | null {
   if (isEscaped(line.s)) return null;
   const dashed = readDashed(line.s);
-  return readNumberLine(line.s, page.options.ownNumber) ?? (dashed && page.dashed.has(dashed.year) ? dashed : null);
+  return readNumberLine(line.s, page.options.ownNumber) ?? (dashed && page.dashed.has(dashed.year + dashed.sign) ? dashed : null);
 }
 
 /** Whether marks of this kind stand above their texts or below them, seen from where the page begins and ends. */

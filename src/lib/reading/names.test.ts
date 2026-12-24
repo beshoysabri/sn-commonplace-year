@@ -60,7 +60,7 @@ describe('what stands behind a name', () => {
 });
 
 describe('who can stand behind a dash', () => {
-  it.each(['Will', 'May', 'Can', 'Mark Twain (attrib.)', 'My mother', 'The Buddha', 'Martin Luther King, Jr.'])('%s', (name) => {
+  it.each(['Will', 'May', 'Can', 'Yoda!', 'Rumi?', 'Mark Twain (attrib.)', 'My mother', 'The Buddha', 'Martin Luther King, Jr.'])('%s', (name) => {
     expect(nameLine(`— ${name}`)).toBe(name);
     expect(readLessons(`26#30\nFestina lente.\n— ${name}`, { year: 2026 }).lessons[0]).toMatchObject({ body: 'Festina lente.', who: [name] });
   });
