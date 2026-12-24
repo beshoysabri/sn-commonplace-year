@@ -273,7 +273,8 @@ describe('on a phone nothing goes in before it was seen', () => {
   it('he stays on Check when the phone is turned, and begins on the page when he comes back to it', async () => {
     const turn = onPhone();
     const { user } = await writing('One thing.\n\nAnother thing.');
-    await user.click(screen.getByRole('button', { name: 'Check 2 lessons' }));
+    // A list that is pasted leads to Check by itself.
+    await screen.findByRole('button', { name: 'Back to the page' });
     await user.click(within(card('Another thing.')).getByRole('button', { name: 'Leave out' }));
     turn();
     expect(field()).toBeInTheDocument();
