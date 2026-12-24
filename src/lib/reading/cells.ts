@@ -306,7 +306,7 @@ const OURS = /^(created ?at|updated ?at)$/i;
 const LANGUAGE =
   /^(arabic|latin|greek|hebrew|aramaic|coptic|persian|turkish|french|german|spanish|italian|portuguese|dutch|russian|chinese|japanese|english|عربي|العربية|الإنجليزية)(?: (?:text|original|version))?$/i;
 
-export function columnNamed(name: string): Column | null {
+function columnNamed(name: string): Column | null {
   return COLUMN_NAMES.find(([, pattern]) => pattern.test(name.trim()))?.[0] ?? null;
 }
 

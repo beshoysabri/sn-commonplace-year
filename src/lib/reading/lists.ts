@@ -48,7 +48,7 @@ function listFrom(page: Page, groups: Group[], g: number, at: number, first: Mar
 }
 
 const inARow = (items: List['items']) => items.length > 1 && items.every((x, i) => i === 0 || x.mark.value === items[i - 1].mark.value + 1);
-export const isRich = (page: Page, list: List) => list.items.filter((x) => holds(page, x.lines)).length >= list.items.length / 2;
+const isRich = (page: Page, list: List) => list.items.filter((x) => holds(page, x.lines)).length >= list.items.length / 2;
 
 /** A list item that holds a quotation or a name is a lesson, wherever its list stands. */
 const holds = (page: Page, lines: Line[]) =>

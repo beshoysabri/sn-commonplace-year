@@ -136,7 +136,7 @@ export function readExcerpts(lines: Line[], leave: (...lines: Line[]) => void): 
       continue;
     }
     const [title, author] = older ? [older[2], older[1]] : said;
-    out.push({ ...lines[i], s: author ? `— ${author}, *${title}*` : `From: ${title}` });
+    out.push({ ...lines[i], s: author ? `— ${author}, *${title}*` : `From: ${title}`, with: older ? [] : lines.slice(i + 1, i + 1 + said.length) });
     if (!older) i += said.length;
     while (PUBLISHERS_WORD.test(lines[i + 1]?.s ?? '')) leave(lines[++i]);
   }

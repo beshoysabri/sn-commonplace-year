@@ -37,7 +37,7 @@ const VERSE = '(?:[1-3١-٣]\\s+)?(?:\\p{Lu}\\p{L}+|\\p{Script=Arabic}+)\\.?\\s+
 const isVerse = (s: string) => new RegExp(`^${VERSE}$`, 'u').test(s);
 
 /** The capitalised words a text starts with, and what comes after them. */
-export function nameRun(text: string): { name: string; count: number; rest: string } {
+function nameRun(text: string): { name: string; count: number; rest: string } {
   const list = words(text);
   let count = 0;
   for (let i = 0; i < list.length; i++) {

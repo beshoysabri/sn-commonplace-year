@@ -61,6 +61,10 @@ const LINES: Record<string, Make> = {
   picture: (m) => `🌱 ${cap(m())} grows`,
   clipping: () => '==========',
   escaped: (m) => `\\— ${m()} is text`,
+  saved: (m, _, i) => `@lesson: 26#${i + 60}\n  @sources: ${cap(m())} Smith\n  @themes: ${m()}\n  @body:\n    ${m()} is saved.\n\n    ${m()} too.`,
+  savedPerson: (m) => `@source: ${cap(m())} Smith [kind:person]\n  @notes: ${m()}`,
+  excerpt: (m) => `Excerpt From\n${cap(m())}\n${cap(m())} Smith\nhttps://example.com/${m()}\nThis material may be protected by copyright.`,
+  commas: (m) => `Quote,Author\n"${m()} said, and went",${cap(m())} Smith`,
   blank: () => '',
 };
 
