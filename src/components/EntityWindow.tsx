@@ -59,7 +59,7 @@ export function EntityWindow({ store, data, locked, kind, id, start, onClose, on
   const list = data[kind] as Entity[];
   const saved = list.find((e) => e.id === own);
   const [opened] = useState(saved ?? blank);
-  const { form, set, flush, drop } = useLive<Entity>({
+  const { form, set, flush, drop, change } = useLive<Entity>({
     store,
     data,
     locked,
@@ -79,13 +79,13 @@ export function EntityWindow({ store, data, locked, kind, id, start, onClose, on
     flush();
     drop();
     const [from, to] = [entityName(saved ?? form).trim(), entityName(into)];
-    store.change(
+    change(
       `Merge ${from} into ${to}`,
       (y) => {
         const here = (y[kind] as Entity[]).some((e) => e.id === own) ? y : { ...y, [kind]: [...y[kind], form] };
         return mergeEntities(here, kind, own, into.id, typedIn(opened, form));
       },
-      { toast: id ? `${from} merged into ${to}.` : `${to} was there already. What you typed is there now.` },
+      id ? `${from} merged into ${to}.` : `${to} was there already. What you typed is there now.`,
     );
   };
   const close = () => {
@@ -105,9 +105,11 @@ export function EntityWindow({ store, data, locked, kind, id, start, onClose, on
   };
   const remove = () => {
     drop();
-    store.change(`Delete ${entityName(saved!)}`, (y) => removeEntity(y, kind, own), {
-      toast: `${entityName(saved!)} deleted${lessons > 0 ? `, and taken off ${lessons} lesson${lessons === 1 ? '' : 's'}` : ''}.`,
-    });
+    change(
+      `Delete ${entityName(saved!)}`,
+      (y) => removeEntity(y, kind, own),
+      `${entityName(saved!)} deleted${lessons > 0 ? `, and taken off ${lessons} lesson${lessons === 1 ? '' : 's'}` : ''}.`,
+    );
     onClose();
   };
 

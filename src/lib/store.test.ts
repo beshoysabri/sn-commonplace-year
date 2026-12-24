@@ -86,6 +86,59 @@ describe('YearStore inside Standard Notes', () => {
     expect(store.getSnapshot().toast?.text).toMatch(/was not saved/);
   });
 
+  it('refuses a change that was meant for another note', () => {
+    open();
+    expect(store.change('Star', star('23#1'), { note: 'note-0' })).toBe(false);
+    expect(store.change('Star', star('23#1'), { note: 'note-1' })).toBe(true);
+    expect(sn.saves()).toHaveLength(1);
+  });
+
+  describe('words that still wait in a window', () => {
+    /** As a window does it: they are written a moment later, or when there is no later. */
+    const wait = (title: string) => {
+      let waits = true;
+      return store.onLastCall(() => {
+        if (waits) store.change('Edit 23#1', (y) => ({ ...y, lessons: y.lessons.map((l) => (l.number === '23#1' ? { ...l, title } : l)) }), { note: 'note-1' });
+        waits = false;
+      });
+    };
+
+    it('are saved when the editor loses the focus', () => {
+      open();
+      wait('Typed just now');
+      window.dispatchEvent(new Event('blur'));
+      expect(lesson(parseMarkdown(sn.saves()[0].text), '23#1').title).toBe('Typed just now');
+    });
+
+    it('never go into the note that is opened next; it is said that they are lost', () => {
+      open();
+      wait('Typed just now');
+      sn.openNote(serializeMarkdown(createSampleYear(2022)), { uuid: 'note-2' });
+      vi.advanceTimersByTime(5000);
+      expect(sn.saves()).toEqual([]);
+      expect(store.getSnapshot()).toMatchObject({ noteId: 'note-2', undo: null, toast: { text: 'The last change in the other note was not saved.' } });
+    });
+
+    it('are merged with what arrives from another device, and saved once', () => {
+      open();
+      wait('Typed just now');
+      sn.openNote(serializeMarkdown({ ...star('23#1')(parseMarkdown(NOTE)), summary: 'Rewritten on the phone.' }));
+      expect(sn.saves()).toEqual([]);
+      vi.advanceTimersByTime(400);
+      expect(sn.saves()).toHaveLength(1);
+      const y = parseMarkdown(sn.saves()[0].text);
+      expect(y.summary).toBe('Rewritten on the phone.');
+      expect(lesson(y, '23#1')).toMatchObject({ title: 'Typed just now', important: !lesson(parseMarkdown(NOTE), '23#1').important });
+    });
+
+    it('are not asked for once the window is gone', () => {
+      open();
+      wait('Typed just now')();
+      window.dispatchEvent(new Event('blur'));
+      expect(sn.saves()).toEqual([]);
+    });
+  });
+
   it('sends a waiting save when the editor loses focus, before the next note opens', () => {
     open(NOTE, { uuid: 'note-a' });
     store.setDraft({ text: 'Typed a moment ago.' });

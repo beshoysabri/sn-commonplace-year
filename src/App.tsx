@@ -271,7 +271,7 @@ function App({ store: given }: { store?: YearStore }) {
           <BookView data={data} onStar={star} onOpenLesson={openFromView} onEditYear={() => setDialog({ kind: 'year' })} onWriteMany={goWrite} showImportantOnly={showImportantOnly} searchQuery={searchQuery} />
         )}
         {view === 'desk' && (
-          <Desk store={store} state={state} page={page} onPage={setPage} searchQuery={searchQuery} showImportantOnly={showImportantOnly} onOpenLesson={(id, among) => openLesson(id, among)} onNewLesson={newLesson} />
+          <Desk key={opened} store={store} state={state} page={page} onPage={setPage} searchQuery={searchQuery} showImportantOnly={showImportantOnly} onOpenLesson={(id, among) => openLesson(id, among)} onNewLesson={newLesson} />
         )}
         {view === 'quotes' && (
           <QuotesView data={data} onStar={star} onOpenLesson={openFromView} showImportantOnly={showImportantOnly} searchQuery={searchQuery} />
