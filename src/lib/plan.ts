@@ -195,7 +195,7 @@ function asBrought(page: Page, loaded: Loaded[], data: CommonplaceYear): Page {
       if (whole) put(first, to, whole);
       continue;
     }
-    const to = goesOn(lines, first.lines[1], own);
+    const to = goesOn(lines, first.lines, own);
     const longer = to > first.lines[1] ? readAs(lines.slice(first.lines[0], to + 1).join('\n'), first.number, data.year) : null;
     if (longer && isMoreOf(longer, first)) put(first, to, longer);
   }
@@ -205,13 +205,19 @@ function asBrought(page: Page, loaded: Loaded[], data: CommonplaceYear): Page {
 /** Our own text, read as it is written. Its number is known already, however this year writes them. */
 const readAs = (text: string, number: string | undefined, year: number) => readOwn(number && text.startsWith(number) ? `#${text.slice(number.length)}` : text, year);
 
-/** The last line up to which the page goes on, below a line, as the text did that was brought in. */
-function goesOn(lines: string[], end: number, own: string[]): number {
+/** The last line up to which the page goes on, below a lesson, with paragraphs of the text that was brought in. */
+function goesOn(lines: string[], [start, end]: [number, number], own: string[]): number {
+  let from = 1;
+  for (let n = start + 1; n <= end; n++) from = (lines[n] ? own.indexOf(lines[n], from) : -1) + 1 || from;
   let last = end;
-  own.forEach((s, at) => {
-    if (s !== lines[end]) return;
-    for (let [i, n] = [at + 1, end + 1]; i < own.length && own[i] === (lines[n] ?? ''); i++, n++) if (own[i]) last = Math.max(last, n);
-  });
+  for (let n = end + 1; n < lines.length; n++) {
+    if (!lines[n]) continue;
+    // Whatever was changed above it: what begins a paragraph here began one there.
+    const begins = !lines[n - 1];
+    const at = own.findIndex((s, i) => i >= from && s === lines[n] && (begins ? !own[i - 1] : n === last + 1 && i === from));
+    if (at < 0) return last;
+    [last, from] = [n, at + 1];
+  }
   return last;
 }
 
