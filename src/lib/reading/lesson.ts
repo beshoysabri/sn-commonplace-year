@@ -588,7 +588,7 @@ function readQuotes(out: ReadLesson, pieces: Piece[], block: Block, options: Rea
   };
   const inlineOf = (p: Piece) => (p.escaped || !p.s ? null : inlineName(unmark(p.s), { isKnown, ...block.habits }));
   // "24#17 / — my father": only the name of that lesson.
-  if (out.number && pieces.every((p) => !p.s || p.name)) {
+  if (pieces.every((p) => !p.s || p.name)) {
     const names = pieces.flatMap((p) => p.name ?? []);
     if (names.length > 0) setNames(out, names.join('; '), options);
     return [];
