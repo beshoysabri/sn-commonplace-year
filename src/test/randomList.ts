@@ -290,10 +290,81 @@ export const WAYS: Record<string, Way> = {
     text: `---\n${list.map((l) => `${marks(l)}${l.who ? `\n— ${l.who}` : ''}`).join('\n---\n')}\n---`,
     said: list.map((l) => sayAs(l, ['who'])),
   }),
+  /** Number, text and name on one line; a thought of his below. */
+  oneLine: (_, list, from) => {
+    const short = list.filter((l) => !l.body.includes('\n'));
+    return {
+      text: short.map((l, i) => `24#${from + i} ${marks(l)}${l.who ? ` — ${credit(l)}` : ''}${l.who && l.reflection ? `\n${l.reflection}` : ''}`).join('\n\n'),
+      said: short.map((l, i) => sayAs(l, l.who ? ['who', 'from', 'reflection'] : [], { number: `24#${from + i}` })),
+    };
+  },
+  dashedNumbers: (_, list, from) => ({
+    text: list.map((l, i) => `24-${from + i}\n${marks(l)}${l.who ? `\n— ${l.who}` : ''}`).join('\n\n'),
+    said: list.map((l, i) => sayAs(l, ['who'], { number: `24-${from + i}` })),
+  }),
+  nameFirst: (r, list) => {
+    const sign = r.pick([': ', ' — ']);
+    const named = list.filter((l) => l.who).map((l) => ({ ...l, quoted: true }));
+    return { text: named.map((l) => `${l.who}${sign}${marks(l)}`).join('\n\n'), said: named.map((l) => sayAs(l, ['who'])) };
+  },
+  /** A star without a number, with a title or right in front of the text. */
+  starred: (_, list) => ({
+    text: list.map((l) => `★ ${l.title ? `${l.title}\n` : ''}${marks(l)}${l.who ? ` — ${l.who}` : ''}`).join('\n\n'),
+    said: list.map((l) => sayAs(l, ['title', 'who'], { important: true })),
+  }),
+  /** Kindle's "My Clippings.txt", his note below its highlight. */
+  kindle: (_, list) => {
+    const named = list.filter((l) => l.who).map((l) => ({ ...l, from: l.from ?? 'Collected Sayings', date: '2024-03-14' }));
+    const about = (what: string, i: number) => `- Your ${what} on page ${40 + i} | Location ${700 + i * 10}-${702 + i * 10} | Added on Thursday, March 14, 2024 10:41:10 PM`;
+    const clip = (l: Known, what: string, i: number, text: string) => `${l.from} (${l.who})\n${about(what, i)}\n\n${text}\n==========`;
+    return {
+      text: named.flatMap((l, i) => [clip(l, 'Highlight', i, marks(l)), ...(l.reflection ? [clip(l, 'Note', i, l.reflection)] : [])]).join('\n'),
+      said: named.map((l) => sayAs(l, ['who', 'from', 'date', 'reflection'])),
+    };
+  },
+  /** Word's lists carry a tab behind their mark. */
+  word: (r, list) => {
+    const mark = r.pick([(i: number) => `${i + 1}.`, () => '•', () => '·', (i: number) => `${i + 1})`]);
+    return { text: list.map((l, i) => `${mark(i)}\t${indent(marks(l), '\t')}${l.who ? ` — ${l.who}` : ''}`).join('\n'), said: list.map((l) => sayAs(l, ['who'])) };
+  },
+  arabicLabels: (_, list) => ({
+    text: list.map((l) => [`النص: ${marks(l)}`, ...(l.who ? [`القائل: ${l.who}`] : []), ...(l.themes ? [`المواضيع: ${l.themes.join('، ')}`] : []), ...(l.reflection ? [`تأمل: ${l.reflection}`] : [])].join('\n')).join('\n\n'),
+    said: list.map((l) => sayAs(l, ['who', 'themes', 'reflection'])),
+  }),
+  /** One word over the bullets: a theme, as far as anybody can tell. */
+  themed: (r, list) => {
+    const theme = r.pick(['Patience', 'الصبر', '## Courage', 'Beginnings:']);
+    return {
+      text: `${theme}\n${list.map((l) => `- ${indent(marks(l), '  ')}${l.who ? ` — ${l.who}` : ''}`).join('\n')}`,
+      said: list.map((l) => ({ ...sayAs(l, ['who']), themes: [theme.replace(/^#+ |:$/g, '')] })),
+    };
+  },
+  /** An answer of a chat, with its words around the list. */
+  talk: (r, list) => {
+    const [first, last] = r.pick([
+      ['Here are some quotes you may like:', 'Would you like me to add more?'],
+      ['Sure! Here is your list with the names filled in:', 'Let me know if you want themes as well.'],
+      ['إليك قائمة الاقتباسات:', 'هل تريد المزيد؟'],
+    ]);
+    return {
+      text: `${first}\n\n${list.map((l, i) => `${i + 1}. ${indent(marks(l), '   ')}${l.who ? ` — **${l.who}**` : ''}`).join('\n')}\n\n${last}`,
+      said: list.map((l) => sayAs(l, ['who'])),
+      left: [first, last],
+    };
+  },
+  /** One name and theme on top, and texts with nothing of their own below. */
+  topLabels: (r, list) => {
+    const theme = r.pick(THEMES);
+    const own = list.map((l) => ({ ...l, who: 'Kahlil Gibran', quoted: r.chance(0.5), themes: [theme] }));
+    return { text: `Who: Kahlil Gibran\nThemes: ${theme}\n\n${own.map(marks).join('\n\n')}`, said: own.map((l) => sayAs(l, ['who', 'themes'])) };
+  },
 };
 
+/** Labels on top hold for all that stands below, so nothing else can be told from them there. */
+const ALONE = ['topLabels'];
+
 /** A page with one to four stretches, each written in its own way. */
-export function randomList(r: Random, ways: string[] = Object.keys(WAYS), stretches = 1 + r.int(4)): RandomList {
+export function randomList(r: Random, ways: string[] = Object.keys(WAYS).filter((w) => !ALONE.includes(w)), stretches = 1 + r.int(4)): RandomList {
   const arabic = r.pick([0, 0, 0.3, 1]);
   const all = randomLessons(r, Math.min(14, stretches * (2 + r.int(3))), arabic);
   const out: RandomList = { text: '', said: [], left: [], ways: [] };

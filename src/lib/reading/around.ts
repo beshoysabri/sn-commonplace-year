@@ -40,7 +40,7 @@ export interface Heading {
  */
 export function readHeading(line: Line, options: ReadOptions, names = false): Heading | null {
   const t = headingText(line.s);
-  if (!t || isEscaped(line.s) || opensQuote(t)) return null;
+  if (!t || isEscaped(line.s) || opensQuote(t) || (OPENING.test(t) && LIST_WORDS.test(t))) return null;
   const give = (gives: Above['gives'], check?: string): Heading => ({ above: [{ line, gives, ...(check ? { check } : {}) }] });
   const date = readDate(t, options.year);
   if (date) return give({ date });
@@ -92,8 +92,9 @@ export function readTopLabel(line: Line, options: ReadOptions, beside: Line[] = 
 const OPENING =
   /^(?:sure|certainly|of course|absolutely|great|okay|ok|here(?:['’]s| is| are)|below(?: is| are)?|these are|i(?:['’]ve| have) (?:added|kept|put|made|marked|corrected|filled|written|translated|sorted|grouped|collected|gathered)|بالتأكيد|بالطبع|طبعا|طبعًا|أكيد|إليك|اليك|فيما يلي|تفضل)(?=[\s!,.:،]|$)/i;
 const LIST_WORDS = /\b(?:quotes?|quotations?|lessons?|lists?|themes?|names?|lines?|table|version|summary|ones|suggestions?|text)\b|اقتباس|دروس|قائمة|مواضيع|جدول/i;
+/** What a chat offers to do. "Shall I compare thee to a summer's day?" is no such offer. */
 const CLOSING = [
-  /^(?:would|do|shall|should|may|can|could) (?:you|i|we)\b.*\?$/i,
+  /^(?:would|do|shall|should|may|can|could) (?:you|i|we)\b.*\b(?:me to|more|add|also|other|another|list|quotes?|themes?|names?|lessons?|translat\w+|format|export|sort|group|fill|correct|continue|write|turn|put)\b.*\?$/i,
   /^want (?:me|more)\b.*\?$/i,
   /^(?:let me know|feel free|(?:i )?hope (?:this|these|that|it))\b/i,
   /^if you(?:['’]d)? (?:like|want|need|prefer|wish)\b.*\b(?:i can|let me|just|tell me|i['’]ll|i could|say so)\b/i,
@@ -101,6 +102,12 @@ const CLOSING = [
   /^(?:the |all )?(?:others?|rest)\b.*\b(?:unchanged|the same|as they were|as it was)\b/i,
   /^(?:هل (?:تريد|تود|ترغب|أضيف|تحب)|أخبرني|إذا (?:أردت|رغبت|أحببت)|يمكنني|أتمنى أن|آمل أن)/,
 ];
+
+/** Talk that shows itself wherever it stands. */
+export function isChatter(group: Line[]): boolean {
+  const s = unmark(group.map((l) => l.s.trim()).join(' ')).trim();
+  return !isEscaped(s) && !opensQuote(s) && ((group.length === 1 && OPENING.test(s) && LIST_WORDS.test(s) && !SENTENCE_END.test(s)) || CLOSING.some((c) => c.test(s)));
+}
 
 /** The words of a chat around its list: "Here are three quotes:", "Would you like more?" */
 export function isTalk(group: Line[], where: 'before' | 'after' | 'around'): boolean {

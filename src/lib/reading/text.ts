@@ -63,6 +63,7 @@ export const isQuotation = (s: string): boolean => {
 /** A quotation that was opened and not closed goes on in the next paragraph. */
 export function isOpenQuotation(text: string): boolean {
   const s = text.trim();
+  if (s.startsWith('«')) return s.lastIndexOf('«') > s.lastIndexOf('»');
   if (!/^["“]/.test(s)) return false;
   return s.includes('“') ? s.lastIndexOf('“') > s.lastIndexOf('”') : (s.match(/"/g) ?? []).length % 2 === 1;
 }

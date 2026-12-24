@@ -4,7 +4,7 @@
  * and is reported as one.
  */
 import { readDate } from './dates';
-import { DASH, isArabic, isQuotation, opensQuote, quoteEnd, SENTENCE_END, splitMarked, unlink, unmark, words } from './text';
+import { DASH, isArabic, isOpenQuotation, isQuotation, opensQuote, quoteEnd, SENTENCE_END, splitMarked, unlink, unmark, words } from './text';
 import type { Work } from './types';
 
 /** Whether the year already has somebody, or a book, of this name. */
@@ -32,8 +32,9 @@ const SUFFIX = /^\s*(?:Jr|Sr|II|III|IV|PhD|MD)\b\.?/;
 const VERB = /\s(?:is|are|was|were|has|have|had|will|can|does|did|be)\s/;
 
 const isNameWord = (w: string) => /^\p{Lu}[\p{L}\p{N}'’.-]*$/u.test(w) || /^(?:al|el|ad|an|ar|as|ash|at|az|d|l)['’-]\p{Lu}/u.test(w);
-/** "Psalm 23:1", "1 Corinthians 13:4-7" */
-const isVerse = (s: string) => /^(?:[1-3]\s+)?\p{Lu}\p{L}+\.?\s+\d+:\d+(?:[-–]\d+)?$/u.test(s);
+/** "Psalm 23:1", "1 Corinthians 13:4-7", "متى ٧: ١" */
+const VERSE = '(?:[1-3١-٣]\\s+)?(?:\\p{Lu}\\p{L}+|\\p{Script=Arabic}+)\\.?\\s+[\\d٠-٩]+:\\s?[\\d٠-٩]+(?:\\s?[-–]\\s?[\\d٠-٩]+)?';
+const isVerse = (s: string) => new RegExp(`^${VERSE}$`, 'u').test(s);
 
 /** The capitalised words a text starts with, and what comes after them. */
 export function nameRun(text: string): { name: string; count: number; rest: string } {
@@ -286,8 +287,8 @@ export function nameLine(line: string, isKnown?: Knows, own = false): string | n
   // Between two dashes stands an aside, not a name.
   if (!m || /\s[—–―-]+$/.test(m[1]) || !couldBeCredit(m[1], isKnown, own)) return null;
   if (/^[—―–~ـ]|^--/.test(line)) return m[1];
-  // A hyphen is also a bullet: only a clear name counts.
-  const clear = partsOf(m[1]).every((part) => {
+  // A hyphen is also a bullet: only a clear name counts, and none ends with a comma.
+  const clear = !/[,،]$/.test(m[1]) && partsOf(m[1]).every((part) => {
     const name = readCredit(part, isKnown).who[0] ?? '';
     return isKnown?.(name) || isOnlyName(name) || isVerse(name) || (isArabic(name) && words(name).length <= 6 && !SENTENCE_END.test(name));
   });
@@ -403,9 +404,14 @@ function behindArabic(text: string, dashed: boolean, isKnown?: Knows): Omit<Inli
   return null;
 }
 
+const VERSE_FRONT = new RegExp(`^(${VERSE})\\s*[:：—–-]\\s*(["“«].*)$`, 'u');
+/** "The sign said: “Closed”" tells a story. */
+const TELLS = /\b(?:said|says|asked|asks|told|tells|wrote|writes|reads?|answered|replied|called|calls|is|was)\b/i;
+
 /** `Name: "Quote"` and `Name — "Quote"`, as chats write it. */
 export function nameInFront(line: string, isKnown?: Knows): { name: string; text: string; guess?: boolean } | null {
   const m =
+    VERSE_FRONT.exec(line) ??
     /^\*\*([^*]+?):?\*\*\s*[:：—–-]?\s*(["“«].*)$/.exec(line) ??
     /^([^:："“«]{2,60}?)\s*(?:[:：]|\s[—–―-]+)\s*(["“«].*)$/.exec(line) ??
     (isKnown ? /^([^:：]{2,40}):\s+(\S.*)$/.exec(line) : null);
@@ -414,7 +420,9 @@ export function nameInFront(line: string, isKnown?: Knows): { name: string; text
   const who = readCredit(name, isKnown).who[0] ?? '';
   if (isKnown?.(who)) return { name, text: m[2] };
   if (!opensQuote(m[2])) return null;
-  if (isOnlyName(who)) return { name, text: m[2] };
+  if (isOnlyName(who) || isVerse(who)) return { name, text: m[2] };
+  // "My mother: “…”", when nothing follows the quotation.
+  if (isHomely(who) && !TELLS.test(who) && (isQuotation(m[2]) || isOpenQuotation(m[2]))) return { name, text: m[2], guess: true };
   // "قال لي: …" tells who said it, but not as a name.
   const said = /^(?:و|ف)?(?:قال|قالت|يقول|تقول|كتب|كتبت|سأل|سألت)/u.test(who);
   return isArabic(who) && words(who).length <= 4 && !said && couldBeCredit(who) ? { name, text: m[2], guess: true } : null;

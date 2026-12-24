@@ -15,12 +15,20 @@ const CLIPPING = /^={6,}$/;
 const CLIPPED = /^\s*-\s.*\|.*\d|^\s*-\s+(?:your|la|le|votre|ihre|su|mi)\s.*\d/i;
 const IS_NOTE = /\b(?:note|notiz|nota|notitie)\b|ملاحظة/i;
 
-/** Where the clippings stand on the page, from the first title to the last line of signs. */
-export function findClippings(lines: Line[]): [number, number] | null {
-  const ends = lines.flatMap((l, i) => (CLIPPING.test(l.s) ? [i] : []));
-  if (ends.length === 0) return null;
-  const about = lines.findIndex((l, i) => i < ends[0] && CLIPPED.test(l.s));
-  return [about > 0 ? about - 1 : 0, ends[ends.length - 1] + 1];
+/** Where the clippings stand on the page: each from its title to its line of signs. Such a line elsewhere only divides. */
+export function findClippings(lines: Line[]): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  lines.forEach((l, about) => {
+    if (about === 0 || !CLIPPED.test(l.s) || blank(lines[about - 1]) || CLIPPING.test(lines[about - 1].s)) return;
+    let end = lines.findIndex((x, i) => i > about && CLIPPING.test(x.s));
+    if (end < 0) end = lines.length - 1;
+    const last = out[out.length - 1];
+    if (last && about - 1 < last[1]) return;
+    if (!lines.some((x) => CLIPPING.test(x.s))) return;
+    if (last && lines.slice(last[1], about - 1).every(blank)) last[1] = end + 1;
+    else out.push([about - 1, end + 1]);
+  });
+  return out;
 }
 
 interface Clipping {

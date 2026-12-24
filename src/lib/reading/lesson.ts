@@ -13,6 +13,7 @@ import { inlineName, isHomely, isOnlyName, nameInFront, nameLine, readCredit, re
 import {
   isArabic,
   isBookSource,
+  isOpenQuotation,
   isQuotation,
   isTagLine,
   isYes,
@@ -315,8 +316,10 @@ export function readsAsTitle(title: string, own = false, isKnown?: ReadOptions['
 }
 
 function readTolerant(out: ReadLesson, block: Block, head: string, options: ReadOptions) {
-  const { pieces: found, title: callout } = lookAt(block, !!head, options);
+  const { pieces: found, titles } = lookAt(block, !!head, options);
   let pieces = found;
+  const [callout, ...others] = titles;
+  for (const title of others) drop(out, title);
   const isText = (p: Piece) => !!p.s && (p.escaped || (!p.label && !p.name && !isTagLine(p.s) && !readDate(p.s, options.year))) || p.label?.key === 'text';
 
   if (callout) {
@@ -326,7 +329,9 @@ function readTolerant(out: ReadLesson, block: Block, head: string, options: Read
   }
   if (head) {
     const title = unmark(head);
-    if (pieces.some(isText) && !out.title && readsAsTitle(title, block.own, options.isKnown)) out.title = title;
+    // A dash and a name behind the words make a text of them, unless another text with its own name stands below.
+    const named = pieces.some((p) => p.name || opensQuote(p.s) || inlineName(unmark(p.s), { isKnown: options.isKnown }));
+    if (pieces.some(isText) && !out.title && readsAsTitle(title, block.own, named ? options.isKnown : () => true)) out.title = title;
     else {
       if (block.own && /[?؟]$/.test(title) && words(title).length <= 10 && pieces.some(isText)) out.checks.push(`May be the title: ${title}`);
       pieces = [look({ s: head, n: block.head!.n }, block, options), ...pieces];
@@ -376,14 +381,14 @@ function takeLabelled(out: ReadLesson, labelled: string[], options: ReadOptions)
 }
 
 /** The lines of a lesson without the signs that belong to the list or the quotation around them. */
-function lookAt(block: Block, below: boolean, options: ReadOptions): { pieces: Piece[]; title: string } {
-  let title = '';
+function lookAt(block: Block, below: boolean, options: ReadOptions): { pieces: Piece[]; titles: string[] } {
+  const titles: string[] = [];
   const pieces: Piece[] = [];
   for (const line of block.lines) {
     const quoted = line.s.replace(/^\s*(?:>\s?)+/, '');
     const callout = /^\s*\[!\w+\][+-]?\s*(.*)$/.exec(quoted);
     if (callout && !pieces.some((p) => p.s)) {
-      title = unmark(callout[1]).trim();
+      if (callout[1]) titles.push(unmark(callout[1]).trim());
       continue;
     }
     const mark = quoted.trimStart().startsWith('\\') ? null : readMark(quoted);
@@ -391,7 +396,7 @@ function lookAt(block: Block, below: boolean, options: ReadOptions): { pieces: P
     const s = mark?.kind === 'bullet' ? unbulleted(quoted, mark.text, above, pieces, block, options) : quoted;
     pieces.push({ ...look({ s, n: line.n }, block, options), item: !!mark && s !== quoted, indented: /^\s/.test(line.s) });
   }
-  return { pieces, title };
+  return { pieces, titles };
 }
 
 /** A line without its bullet; "- Name" under a text stays a line with a name. */
@@ -435,10 +440,20 @@ function starInFront(out: ReadLesson, pieces: Piece[], isText: (p: Piece) => boo
   const s = pieces[at].s.slice(star[0].length).trim();
   const below = pieces.slice(at + 1);
   if (s && !out.title && below.some(isText) && readsAsTitle(unmark(s))) {
-    out.title = unmark(s);
-    return below;
+    if (!isVerseOf(unmark(s), below.find((p) => p.s)!)) {
+      out.title = unmark(s);
+      return below;
+    }
+    out.checks.push(`May be the title: ${unmark(s)}`);
   }
   return s ? [...pieces.slice(0, at), { ...pieces[at], s }, ...below] : below;
+}
+
+/** Two lines much alike, neither with a full stop, are a verse and no title with its text. */
+function isVerseOf(first: string, second: Piece): boolean {
+  const next = inlineName(unmark(second.s))?.text ?? unmark(second.s);
+  const [a, b] = [first.length, next.length];
+  return words(first).length > 5 && !SENTENCE_END.test(next) && !opensQuote(next) && Math.min(a, b) >= Math.max(a, b) * 0.6;
 }
 
 /** "Note: buy less, choose well." is the text when there is no other. */
@@ -575,7 +590,14 @@ function readQuotes(out: ReadLesson, pieces: Piece[], block: Block, options: Rea
     return [];
   }
 
+  /** A quotation that began behind its name goes on until its closing mark. */
+  let open = false;
   pieces.forEach((p, i) => {
+    if (open) {
+      quote.text.push(p.s);
+      open = isOpenQuotation(quote.text.join(' '));
+      return;
+    }
     if (!p.s || p.escaped) {
       (quote.credit ? thought : quote.text).push(p.s);
       return;
@@ -585,6 +607,7 @@ function readQuotes(out: ReadLesson, pieces: Piece[], block: Block, options: Rea
       if (quote.credit) next();
       quote.text.push(front.text);
       quote.credit = front.name;
+      open = isOpenQuotation(front.text) && isOpenUntil(pieces, i + 1);
       if (front.guess) guess(`Taken as the name: ${front.name}`, 'who', 'body');
       return;
     }
@@ -633,6 +656,9 @@ function takeInline(out: ReadLesson, quote: Quote, inline: Inline, thought: stri
   }
   if (inline.guess) guess('The name is a guess', 'who', 'from', 'body');
 }
+
+/** The closing mark is still to come. */
+const isOpenUntil = (pieces: Piece[], from: number) => pieces.slice(from).some((p) => /["”»]\s*$/.test(p.s));
 
 /** The lines from here on are the text of a name that stands alone below them. */
 function nameAhead(pieces: Piece[], from: number, inlineOf: (p: Piece) => Inline | null): boolean {
