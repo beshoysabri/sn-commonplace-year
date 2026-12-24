@@ -11,7 +11,7 @@ interface ToastProps {
 export function Toast({ toast, onDismiss }: ToastProps) {
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => onDismiss(toast.id), toast.action ? 10_000 : 5_000);
+    const timer = setTimeout(() => onDismiss(toast.id), toast.stays ? 60_000 : toast.action ? 10_000 : 5_000);
     return () => clearTimeout(timer);
   }, [toast, onDismiss]);
 
