@@ -29,6 +29,8 @@ describe('what is a guess says so', () => {
     ['a line that may be the title', '★ ما كل ما يتمنى المرء يدركه\nتجري الرياح بما لا تشتهي السفن', 'May be the title: ما كل ما يتمنى المرء يدركه'],
     ['lines without blank lines between them', 'Say the hard thing early.\nReply before lunch.', 'Divided line by line'],
     ['a printed page', 'I have discovered that all the unhappiness of men arises from\none single fact, that they cannot stay quietly in their own\nchamber.', 'Broken lines were joined'],
+    ['a bold line of capitals above one text', '**Late Bloomers**\nI started at forty.', 'Taken as the name: Late Bloomers'],
+    ['the same as a heading', '## Late Bloomers\nI started at forty.', 'Taken as the name: Late Bloomers'],
     ['a list inside a paragraph', 'What Father used to say\n(in the hospital)\n- Ask the second question.\n- Leave the lamp on.', 'Its list may be lessons of their own'],
     ['a note of a Kindle whose highlight is missing', 'Meditations (Marcus Aurelius)\n- Your Note on page 47 | Location 714 | Added on Thursday, March 14, 2024 10:42:10 PM\n\nLess news.\n==========', 'A note without its highlight'],
   ])('%s', (_, text, check) => {
@@ -41,6 +43,15 @@ describe('what is a guess says so', () => {
     expect(checks('26#40\nOne.\n— Kabir\n\n“Two.” — Rumi\n\n26#41\nThree.')).toEqual([[], ['It stood below 26#40 without a number'], []]);
     expect(checks('12 Mar\n- One.\n- Two.\n\n- Three.')).toEqual([[], [], ['Its heading stands further up: 12 Mar']]);
     expect(checks('12 Mar\n\nOne.\n\n13 Mar\n\nTwo.\n\nThree.')).toEqual([[], [], ['Its day stands further up: 13 Mar']]);
+  });
+
+  it('words below some of the names may be lessons of their own', () => {
+    expect(checks('Omnia vincit Amor.\n— Virgil\nSimplify, simplify.\n— Henry David Thoreau\nI read this on the bus.')).toEqual([[], ['The words below the name are taken as the reflection']]);
+    expect(checks('“A.” — Kabir\nI like this.\n“B.” — Rumi')).toEqual([[], ['Divided line by line'], []]);
+    // Below every name, they are what he thought of each.
+    expect(read('“One.”\n— Virgil\nOn the bus.\n“Two.”\n— Henry David Thoreau\nIn the metro.').lessons).toMatchObject([{ reflection: 'On the bus.', checks: [] }, { reflection: 'In the metro.', checks: [] }]);
+    expect(checks('Omnia vincit Amor.\n— Virgil\nOn the bus.\nSimplify, simplify.\n— Henry David Thoreau')).toEqual([[], ['Its first line may belong to the lesson above']]);
+    expect(checks('Omnia vincit Amor.\n— Virgil\nHe who knows other men is discerning;\nhe who knows himself is intelligent.\n— Lao Tzu')).toEqual([[], []]);
   });
 
   it('labels between two texts may belong to either', () => {

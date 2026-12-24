@@ -5,7 +5,7 @@ import type { Above, Block } from './lesson';
 import { listAt, type List } from './lists';
 import { groupsOf, headingOf, isEmpty, kindOf, leave, look, standsAbove, type Around, type Group, type Page } from './page';
 import { paragraphs } from './paragraphs';
-import { readLabel, SENTENCE_END } from './text';
+import { opensQuote, readLabel, SENTENCE_END, unmark } from './text';
 import type { Line } from './types';
 
 /** Paragraphs and lists, one after the other. */
@@ -64,7 +64,7 @@ export function soft(page: Page, lines: Line[], around: Around) {
     const heading = (kind === 'date' && daysAbove) || kind === 'month' || /^\s*#{1,6}\s/.test(first.s) ? headingOf(page, first) : null;
     if (heading && (kind === 'date' || kind === 'month' || /^\s*#/.test(first.s))) {
       flush(false);
-      section = heading.above;
+      section = kind === 'date' || kind === 'month' ? heading.above : heading.above.map((a) => unsureName(page, a, rest[0] ?? groups[i + 1]?.[0]));
       if (section[0]?.gives.date) days.push(0);
       page.tops.push(...section);
       if (heading.left) leave(page, first);
@@ -77,6 +77,13 @@ export function soft(page: Page, lines: Line[], around: Around) {
   }
   flush(false);
   page.tops.push(...context.filter((a) => !around.context?.includes(a)));
+}
+
+/** "## Late Bloomers" above a paragraph looks like a name as well; above a quotation it is one. */
+function unsureName(page: Page, above: Above, below: Line | undefined): Above {
+  const who = above.gives.who?.[0];
+  if (!who || above.check || page.options.isKnown?.(who) || (below && opensQuote(unmark(below.s.trim())))) return above;
+  return { ...above, check: `Taken as the name: ${who}` };
 }
 
 /**
