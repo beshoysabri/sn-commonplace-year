@@ -14,6 +14,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { asInk } from '../../lib/colors';
 import type { CommonplaceYear } from '../../types/commonplace';
 import { StatsCard } from '../shared/StatsCard';
 import { EmptyState } from '../shared/EmptyState';
@@ -191,7 +192,7 @@ export function InsightsView({ data }: InsightsViewProps) {
                   data={sources.map((s) => ({
                     name: s.source.name,
                     count: s.count,
-                    fill: s.source.color,
+                    fill: asInk(s.source.color, 75),
                   }))}
                   layout="vertical"
                   margin={{ top: 4, right: 16, left: 20, bottom: 0 }}
@@ -221,7 +222,7 @@ export function InsightsView({ data }: InsightsViewProps) {
                   />
                   <Bar dataKey="count" radius={[0, 4, 4, 0]}>
                     {sources.map((s) => (
-                      <Cell key={s.source.id} fill={s.source.color} />
+                      <Cell key={s.source.id} fill={asInk(s.source.color, 75)} />
                     ))}
                   </Bar>
                 </BarChart>
@@ -265,7 +266,7 @@ export function InsightsView({ data }: InsightsViewProps) {
                     data={themes.map((t) => ({
                       name: t.name,
                       value: t.count,
-                      fill: t.color,
+                      fill: asInk(t.color, 75),
                     }))}
                     dataKey="value"
                     nameKey="name"
@@ -274,7 +275,7 @@ export function InsightsView({ data }: InsightsViewProps) {
                     paddingAngle={2}
                   >
                     {themes.map((t, i) => (
-                      <Cell key={i} fill={t.color} />
+                      <Cell key={i} fill={asInk(t.color, 75)} />
                     ))}
                   </Pie>
                 </PieChart>
