@@ -19,7 +19,7 @@ import {
 } from '../types/commonplace';
 import { clip } from './shared/clip';
 import { ColorPicker } from './shared/ColorPicker';
-import { Field, Gone, LateField, Rate } from './shared/fields';
+import { Field, Gone, LateField, Rate, TextArea } from './shared/fields';
 import { MergeInto } from './shared/MergeInto';
 import { Modal } from './shared/Modal';
 import { useLive } from './shared/useLive';
@@ -192,7 +192,7 @@ function PersonFields({ form, locked, set }: FieldsProps<Source>) {
       <ColorField value={form.color} locked={locked} onChange={(color) => set({ ...form, color })} />
       <Rate label="Reverence" value={form.reverence} locked={locked} onChange={(reverence) => set({ ...form, reverence }, true)} />
       <Field label="Notes">
-        <textarea className="cp-textarea" value={form.notes ?? ''} readOnly={locked} rows={4} dir="auto" placeholder="Who they were, and what they are to you." onChange={(e) => set({ ...form, notes: e.target.value })} />
+        <TextArea value={form.notes ?? ''} readOnly={locked} rows={4} placeholder="Who they were, and what they are to you." onChange={(e) => set({ ...form, notes: e.target.value })} />
       </Field>
     </>
   );
@@ -203,7 +203,7 @@ function ThemeFields({ form, locked, set }: FieldsProps<Theme>) {
     <>
       <ColorField value={form.color} locked={locked} onChange={(color) => set({ ...form, color })} />
       <Field label="Description">
-        <textarea className="cp-textarea" value={form.description ?? ''} readOnly={locked} rows={3} dir="auto" placeholder="What this theme means to you." onChange={(e) => set({ ...form, description: e.target.value })} />
+        <TextArea value={form.description ?? ''} readOnly={locked} rows={3} placeholder="What this theme means to you." onChange={(e) => set({ ...form, description: e.target.value })} />
       </Field>
     </>
   );
@@ -262,7 +262,7 @@ function BookFields({ form, locked, set, say }: FieldsProps<Reference> & { say: 
         <input className="cp-input" type="url" value={form.coverUrl ?? ''} readOnly={locked} placeholder="https://…/cover.jpg" onChange={(e) => set({ ...form, coverUrl: e.target.value })} />
       </Field>
       <Field label="Notes">
-        <textarea className="cp-textarea" value={form.notes ?? ''} readOnly={locked} rows={3} dir="auto" placeholder="Your notes on the work as a whole." onChange={(e) => set({ ...form, notes: e.target.value })} />
+        <TextArea value={form.notes ?? ''} readOnly={locked} rows={3} placeholder="Your notes on the work as a whole." onChange={(e) => set({ ...form, notes: e.target.value })} />
       </Field>
     </>
   );

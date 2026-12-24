@@ -3,7 +3,7 @@ import { western } from '../lib/reading/text';
 import type { YearStore } from '../lib/store';
 import { DEFAULT_SETTINGS, type CommonplaceSettings, type CommonplaceYear } from '../types/commonplace';
 import { clip } from './shared/clip';
-import { Field, LateField } from './shared/fields';
+import { Field, LateField, TextArea } from './shared/fields';
 import { Modal } from './shared/Modal';
 import { useLive } from './shared/useLive';
 
@@ -60,7 +60,7 @@ export function YearWindow({ store, data, locked, onClose }: { store: YearStore;
           </Field>
         </div>
         <Field label="Letter to your future self">
-          <textarea className="cp-textarea cp-textarea-serif" value={form.summary ?? ''} readOnly={locked} rows={6} dir="auto" placeholder="What you want to remember about this year." onChange={(e) => set({ ...form, summary: e.target.value })} />
+          <TextArea className="cp-textarea-serif" value={form.summary ?? ''} readOnly={locked} rows={6} placeholder="What you want to remember about this year." onChange={(e) => set({ ...form, summary: e.target.value })} />
         </Field>
         <fieldset className="cp-form-field">
           <legend className="cp-form-label">In the book</legend>

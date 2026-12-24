@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import { useMedia } from '../../lib/hooks';
+import { useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react';
+import { useMedia, useText } from '../../lib/hooks';
 import type { Rating } from '../../types/commonplace';
 
 interface FieldProps {
@@ -18,6 +18,18 @@ export function Field({ label, hint, className = '', children }: FieldProps) {
       {hint && <span className="cp-form-hint">{hint}</span>}
     </label>
   );
+}
+
+interface TextAreaProps extends Omit<ComponentProps<'textarea'>, 'value' | 'ref'> {
+  value: string;
+  area?: RefObject<HTMLTextAreaElement | null>;
+}
+
+/** A text area in which a letter costs the same however long the Book behind the window is: see `useText`. */
+export function TextArea({ value, area, className = '', ...rest }: TextAreaProps) {
+  const own = useRef<HTMLTextAreaElement>(null);
+  useText(area ?? own, value);
+  return <textarea ref={area ?? own} className={`cp-textarea ${className}`} dir="auto" {...rest} />;
 }
 
 /** What the window shows was deleted meanwhile, on another device or with Undo. */

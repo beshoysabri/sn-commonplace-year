@@ -4,6 +4,7 @@ import { ChapterOpener } from '../ChapterOpener';
 import { LessonBookEntry } from '../LessonBookEntry';
 import { EmptyState } from '../shared/EmptyState';
 import { BookOpenIcon } from '../../lib/icons';
+import { glide } from '../../lib/hooks';
 import { commandOf, keysTaken } from '../../lib/keys';
 import { filterLessons } from '../../lib/search';
 
@@ -50,7 +51,7 @@ export function BookView({
         const el = entries.current.get(lessons[Math.max(0, Math.min(to, lessons.length - 1))]?.id ?? '');
         if (!el) return;
         e.preventDefault();
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.scrollIntoView({ behavior: glide(), block: 'center' });
         el.focus({ preventScroll: true });
       };
       const command = commandOf(e);

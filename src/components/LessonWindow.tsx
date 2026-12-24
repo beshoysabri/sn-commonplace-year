@@ -15,7 +15,7 @@ import type { YearStore } from '../lib/store';
 import type { CommonplaceYear, Lesson, UUID } from '../types/commonplace';
 import { byUse, KIND_WORDS } from './desk/kinds';
 import { clip } from './shared/clip';
-import { Field, Gone, LateField } from './shared/fields';
+import { Field, Gone, LateField, TextArea } from './shared/fields';
 import { MultiSelectChips } from './shared/MultiSelectChips';
 import { useLive } from './shared/useLive';
 import { useWindow } from './shared/useWindow';
@@ -324,7 +324,7 @@ export function LessonWindow({ store, data, locked, id, seed, among, paged, onGo
               </Field>
             )}
             <Field label="Text" hint="Several quotes? End each one with /">
-              <textarea ref={area} className="cp-textarea cp-textarea-serif cp-window-text" value={form.body} readOnly={locked} rows={3} dir="auto" placeholder="“When you’re sad, learn something.”" onPaste={onPaste} onChange={(e) => onText(e.target.value)} />
+              <TextArea area={area} className="cp-textarea-serif cp-window-text" value={form.body} readOnly={locked} rows={3} placeholder="“When you’re sad, learn something.”" onPaste={onPaste} onChange={(e) => onText(e.target.value)} />
             </Field>
             {many && (
               <div className="cp-window-many" role="group" aria-label="A list was pasted">
@@ -389,7 +389,7 @@ export function LessonWindow({ store, data, locked, id, seed, among, paged, onGo
               ))}
             </div>
             <Field label="Reflection">
-              <textarea ref={thought} className="cp-textarea" value={form.reflection ?? ''} readOnly={locked} rows={2} dir="auto" placeholder="What it means to you, in your own words" onChange={(e) => set(withText(form, 'reflection', e.target.value))} />
+              <TextArea area={thought} value={form.reflection ?? ''} readOnly={locked} rows={2} placeholder="What it means to you, in your own words" onChange={(e) => set(withText(form, 'reflection', e.target.value))} />
             </Field>
 
             {show('date') && (
@@ -406,7 +406,7 @@ export function LessonWindow({ store, data, locked, id, seed, among, paged, onGo
             {show('original') && (
               <div className="cp-window-pair">
                 <Field label="Original">
-                  <textarea className="cp-textarea cp-textarea-serif" value={form.originalText ?? ''} readOnly={locked} rows={2} dir="auto" onChange={(e) => set(withText(form, 'originalText', e.target.value))} />
+                  <TextArea className="cp-textarea-serif" value={form.originalText ?? ''} readOnly={locked} rows={2} onChange={(e) => set(withText(form, 'originalText', e.target.value))} />
                 </Field>
                 <Field label="Language">
                   <input className="cp-input" value={form.originalLanguage ?? ''} readOnly={locked} dir="auto" onChange={(e) => set(withText(form, 'originalLanguage', e.target.value))} />
