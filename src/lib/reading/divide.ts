@@ -12,7 +12,7 @@
  * them passing.
  */
 import { findClippings, messageDays, readClippings, readExcerpts, readMessage, withoutCitation, type Message } from './apps';
-import { isEscaped, isTalk, readHead, readTopLabel } from './around';
+import { isEscaped, isOurHead, isTalk, readHead, readTopLabel } from './around';
 import { findTables, readRows, type Table } from './cells';
 import { divideAs } from './chosen';
 import { endOf } from './ends';
@@ -102,6 +102,7 @@ function listHead(page: Page, lines: Line[]): Line[] {
   const start = lines.findIndex((l) => !blank(l));
   const head = numberOf(page, lines[start]) ? null : readHead(lines[start].s, page.options.year);
   if (head) {
+    page.ours = isOurHead(lines[start].s);
     page.year = head.year;
     if (head.theme) page.theme = head.theme;
   }

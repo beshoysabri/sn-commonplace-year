@@ -137,7 +137,9 @@ function readWork(raw: string, isWork?: Knows): { title: string; year?: number; 
     dropped.push(String(year));
     year = undefined;
   }
-  const sure = !!marked || !!isWork?.(title) || year !== undefined || dropped.some(isPlace) || (words(title).length > 1 && parts.length === 1);
+  // "Animal Farm" could be somebody too, and Arabic has no capitals to tell a title from a name.
+  const reads = words(title).length > 1 && parts.length === 1 && !isOnlyName(title) && !isArabic(title);
+  const sure = !!marked || !!isWork?.(title) || year !== undefined || dropped.some(isPlace) || reads;
   return { title, ...(year !== undefined ? { year } : {}), dropped, sure };
 }
 

@@ -182,7 +182,7 @@ function takeLabel(out: ReadLesson, { key, value, detail }: Label, line: string,
       return {};
     case 'themes': {
       // "tags: books, soul	112k likes": behind a tab stands something of the page it was copied from.
-      const [said, ...rest] = strict ? [plain] : plain.split(/\t+/);
+      const [said, ...rest] = strict ? [plain] : value.split(/\t+/);
       if (!empty('themes')) out.themes = unique([...(out.themes ?? []), ...(strict ? splitItems(said, ',') : splitThemes(said))]);
       if (rest.length > 0) drop(out, rest.join(' '));
       return {};
@@ -305,6 +305,8 @@ interface Piece {
   /** It began an item of a list inside the lesson. */
   item: boolean;
   indented: boolean;
+  /** Behind a ">", in a lesson whose other lines have none: a quotation, whatever stands above it. */
+  quoted: boolean;
   label: Label | null;
   /** What stands behind the dash, on a line that is only a name. */
   name: string | null;
@@ -388,6 +390,8 @@ function takeLabelled(out: ReadLesson, labelled: string[], options: ReadOptions)
 function lookAt(block: Block, below: boolean, options: ReadOptions): { pieces: Piece[]; titles: string[] } {
   const titles: string[] = [];
   const pieces: Piece[] = [];
+  const inQuotation = (s: string) => /^\s*>/.test(s);
+  const some = block.lines.some((l) => inQuotation(l.s)) && block.lines.some((l) => l.s.trim() && !inQuotation(l.s));
   for (const line of block.lines) {
     const quoted = line.s.replace(/^\s*(?:>\s?)+/, '');
     const callout = /^\s*\[!\w+\][+-]?\s*(.*)$/.exec(quoted);
@@ -398,7 +402,7 @@ function lookAt(block: Block, below: boolean, options: ReadOptions): { pieces: P
     const mark = quoted.trimStart().startsWith('\\') ? null : readMark(quoted);
     const above = below || pieces.some((p) => p.s);
     const s = mark?.kind === 'bullet' ? unbulleted(quoted, mark.text, above, pieces, block, options) : quoted;
-    pieces.push({ ...look({ s, n: line.n }, block, options), item: !!mark && s !== quoted, indented: /^\s/.test(line.s) });
+    pieces.push({ ...look({ s, n: line.n }, block, options), item: !!mark && s !== quoted, indented: /^\s/.test(line.s), quoted: some && inQuotation(line.s) });
   }
   return { pieces, titles };
 }
@@ -429,6 +433,7 @@ function look({ s, n }: Line, block: Block, options: ReadOptions): Piece {
     escaped,
     item: false,
     indented: false,
+    quoted: false,
     label: escaped ? null : readLabel(t),
     name,
     tags: name ? tags : [],
@@ -623,7 +628,7 @@ function readQuotes(out: ReadLesson, pieces: Piece[], block: Block, options: Rea
     const inline = inlineOf(p);
     if (quote.credit) {
       // Behind a name, a quotation or a text with its own name is the next quote; anything else is his.
-      if (opensQuote(line) || inline || nameAhead(pieces, i, inlineOf)) next();
+      if (opensQuote(line) || inline || p.quoted || nameAhead(pieces, i, inlineOf)) next();
       else {
         thought.push(line);
         return;

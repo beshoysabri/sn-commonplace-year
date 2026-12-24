@@ -24,6 +24,8 @@ describe('what is a guess says so', () => {
     ['a name with nothing to show it', 'Happiness depends upon ourselves – Aristotle', 'The name is a guess'],
     ['somebody in front of a quotation', 'My mother: “Eat before you argue.”', 'Taken as the name: My mother'],
     ['one word behind a comma', '“To be, or not to be.” — William Shakespeare, Hamlet', 'Taken as the book: Hamlet'],
+    ['two words behind a comma that could be somebody', '“All animals are equal.” — George Orwell, Animal Farm', 'Taken as the book: Animal Farm'],
+    ['an Arabic title behind a comma', '«الصبر مفتاح الفرج» — المتنبي، محمود درويش', 'Taken as the book: محمود درويش'],
     ['one word above a list', 'Patience\n- Say the hard thing early.\n- Reply before lunch.', 'Taken as a theme: Patience'],
     ['words behind the name in a numbered lesson', '26#40\n“Festina lente.”\n— Augustus\n\nI run for every bus.', 'The words below the name are taken as the reflection'],
     ['a name above a quotation', 'Marcus Aurelius\n“The best revenge is not to be like your enemy.”', 'May be the name: Marcus Aurelius'],
@@ -113,6 +115,7 @@ describe('what the year knows', () => {
   it('its themes and books are taken without a doubt', () => {
     expect(read('Path\n- One.\n- Two.', known).lessons.map((l) => [l.themes, l.checks])).toEqual([[['Path'], []], [['Path'], []]]);
     expect(checks('“Simplify.” — Henry David Thoreau, Walden', known)).toEqual([[]]);
+    expect(checks('“Let there be spaces.” — Kahlil Gibran, The Prophet')).toEqual([[]]);
     expect(read('Simplify.\nSource: Walden', known).lessons[0]).toMatchObject({ from: [{ title: 'Walden' }], checks: [] });
   });
 

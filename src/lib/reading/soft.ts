@@ -12,9 +12,10 @@ import type { Line } from './types';
 export function soft(page: Page, lines: Line[], around: Around) {
   let groups = groupsOf(lines);
   if (groups.length === 0) return;
-  if (around.head && around.below && groups.length === 1 && !look(page, groups[0]).name && !listAt(page, groups, 0)) {
-    // "I will add the others later", between the head of a list and its numbers.
-    leave(page, ...groups[0]);
+  // "I will add the others later", between the head of a list and its numbers.
+  const aside = groups.length === 1 && !look(page, groups[0]).name && !listAt(page, groups, 0);
+  if (around.head && around.below && (aside || page.ours)) {
+    leave(page, ...groups.flat());
     return;
   }
   let context = around.context ?? [];

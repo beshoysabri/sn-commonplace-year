@@ -3836,5 +3836,35 @@
         }
       ]
     }
+  },
+  {
+    "name": "ours-readable-file-with-a-letter",
+    "text": "# The Commonplace Book of 2024 — PATH\n\nA year of walking before the map was ready.\n\nسنة من المشي قبل أن تجهز الخريطة.\n\nI read less and slower.\n\n## 24#3\n_2024-03-12_\n\n> Two men agree. — *Marcus Aurelius*\n>\n> Nobody knows who said this one.\n>\n> What does not kill me makes me stronger. — *Friedrich Nietzsche*\n\nThemes: _fear, trembling_, _path_\n\nOriginal (latin): Festina lente.\n\n**Reflection:** They would not have liked each other.\n\n---",
+    "expect": {
+      "year": 2024,
+      "theme": "PATH",
+      "lessons": [
+        {
+          "number": "24#3",
+          "body": "Two men agree. /\nNobody knows who said this one.\n\nWhat does not kill me makes me stronger.",
+          "whoByQuote": [
+            [
+              "Marcus Aurelius"
+            ],
+            [
+              "Friedrich Nietzsche"
+            ]
+          ],
+          "themes": [
+            "fear, trembling",
+            "path"
+          ],
+          "date": "2024-03-12",
+          "reflection": "They would not have liked each other.",
+          "original": "Festina lente."
+        }
+      ],
+      "leftover": "A year of walking before the map was ready.\nسنة من المشي قبل أن تجهز الخريطة.\nI read less and slower."
+    }
   }
 ]
