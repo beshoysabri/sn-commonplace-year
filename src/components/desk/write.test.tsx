@@ -104,6 +104,23 @@ describe('steps on the page', () => {
     expect(field().value).toBe('Bring an umbrella for someone else.');
   });
 
+  it('cells out of our own Table say what they are, also when hardly any is filled', async () => {
+    await writing();
+    const paste = (columns: string, rows: string[][]) => {
+      const html = `<table data-commonplace-columns="${columns}">${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>`;
+      const data: Record<string, string> = { 'text/html': html, 'text/plain': rows.map((r) => r.join('\t')).join('\n') };
+      fireEvent.paste(field(), { clipboardData: { getData: (type: string) => data[type] ?? '' } });
+    };
+    // Themes and books look alike; what they are is written on the table.
+    paste('number,text,from', [['26#1', 'The obstacle on the road helps us on this road.', 'Meditations'], ['26#2', 'Simplicity, simplicity, simplicity!', 'Walden']]);
+    expect(field().value).toBe('26#1\nThe obstacle on the road helps us on this road.\nFrom: Meditations\n\n26#2\nSimplicity, simplicity, simplicity!\nFrom: Walden');
+    expect(screen.getByRole('button', { name: 'Change 1 lesson' })).toBeInTheDocument();
+    await act(async () => void screen.getByRole('button', { name: 'Clear the page' }).click());
+    paste('number,text,themes,title', [['26#1', 'The obstacle on the road helps us on this road.', '', ''], ['26#2', 'Simplicity, simplicity, simplicity!', '', ''], ['26#3', 'Answer the message you have been avoiding.', '', 'Post']]);
+    expect(field().value).toContain('26#3 Post\nAnswer the message you have been avoiding.');
+    expect(field().value).not.toContain('\t');
+  });
+
   it('a date in a cell that can’t be read is said on the card, and is still on the page', async () => {
     await writing('Date\tQuote\tAuthor\n31 Apr\tFestina lente.\tAugustus\n12 Mar\tKnow thyself.\tPausanias');
     expect(field().value).toContain('// “31 Apr” is not a date');
