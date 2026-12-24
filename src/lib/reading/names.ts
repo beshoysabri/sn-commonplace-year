@@ -3,8 +3,12 @@
  * closing quotation mark, a label) are trusted; everything else is a guess
  * and is reported as one.
  */
-import { DASH, SENTENCE_END, splitMarked, unmark, western, words } from './text';
+import { readDate } from './dates';
+import { DASH, isArabic, isQuotation, opensQuote, quoteEnd, SENTENCE_END, splitMarked, unlink, unmark, words } from './text';
 import type { Work } from './types';
+
+/** Whether the year already has somebody, or a book, of this name. */
+export type Knows = (name: string) => boolean;
 
 /** Words that begin sentences: they end a name ("-Kabir So to focus…"). */
 const STARTERS = new Set(
@@ -12,12 +16,24 @@ const STARTERS = new Set(
     'For From With As My Your His Her Our Their No Not Yes Now Then There Here Do Be Is Are Was Were Let Never Always Every ' +
     'All Some Still Just Only Maybe Because Someone Nobody Everybody Therefore Thus').split(' '),
 );
+/** Behind a dash these begin a sentence of his own, not somebody ("— I keep forgetting this"). */
+const CLAUSES = new Set(
+  ("i i'm i've i'd i'll it it's he she we we're you they this that that's these those there there's here and but or so if when while where what why how " +
+    "because then therefore thus now yes no never always maybe still let let's do don't does did be is isn't are aren't was wasn't were am can can't could will " +
+    "won't would should may might must have has had " +
+    'أنا نحن هو هي هم أنت لا لم لن ليس ليست هل إن أن إذا لو لكن ولكن لأن ثم كان كانت كنت قد لقد سوف هذا هذه ما').split(' '),
+);
+/** Somebody nobody needs to know: "My mother", "A friend at work", "someone on the train". */
+const HOMELY = /^(?:my|our|his|her|their|your|a|an|the|some|someone|somebody|every|everyone|all|one|another|old|not|only|just)\b/i;
 /** Small words inside names: "Ludwig van Beethoven", "Augustine of Hippo". */
 const PARTICLES = new Set('de da di du del della der den van von of the la le el al bin ibn ben y and & zu'.split(' '));
 const SUFFIX = /^\s*(?:Jr|Sr|II|III|IV|PhD|MD)\b\.?/;
+/** A verb in the middle makes a sentence of what stands behind a dash. */
+const VERB = /\s(?:is|are|was|were|has|have|had|will|can|does|did|be)\s/;
 
-const isNameWord = (w: string) => /^\p{Lu}[\p{L}\p{N}'’.-]*$/u.test(w);
-const isArabic = (s: string) => /^\p{Script=Arabic}/u.test(s);
+const isNameWord = (w: string) => /^\p{Lu}[\p{L}\p{N}'’.-]*$/u.test(w) || /^(?:al|el|ad|an|ar|as|ash|at|az|d|l)['’-]\p{Lu}/u.test(w);
+/** "Psalm 23:1", "1 Corinthians 13:4-7" */
+const isVerse = (s: string) => /^(?:[1-3]\s+)?\p{Lu}\p{L}+\.?\s+\d+:\d+(?:[-–]\d+)?$/u.test(s);
 
 /** The capitalised words a text starts with, and what comes after them. */
 export function nameRun(text: string): { name: string; count: number; rest: string } {
@@ -36,88 +52,236 @@ export function nameRun(text: string): { name: string; count: number; rest: stri
   return { name: list.slice(0, count).join(' '), count, rest: list.slice(count).join(' ') };
 }
 
-const onlyName = (text: string) => {
+/** Nothing but capitalised words, and the small ones between them. */
+export const isOnlyName = (text: string): boolean => {
   const r = nameRun(text);
   return r.count > 0 && !r.rest;
 };
 
+/** "To Kill a Mockingbird": its long words are capitalised, so the first one says nothing. */
+const isTitleCase = (text: string) => {
+  const list = words(text);
+  return list.length > 1 && list.every((w, i) => /^[^\p{L}]*\p{Lu}/u.test(w) || (i > 0 && w.length < 4)) && list.filter((w) => /^\p{Lu}/u.test(w)).length > 1;
+};
+
+// ---------------------------------------------------------------
+// One name with its work
+// ---------------------------------------------------------------
+
 export interface Credit {
   who: string[];
   from: Work[];
-  /** A chapter, a page, life years: read, but with no place in a lesson. */
+  /** A role, a page, life years: read, but with no place in a lesson. */
   dropped: string[];
+  /** Titles that nothing shows to be one. */
+  unsure: string[];
 }
 
-/** One name with its work: "Marcus Aurelius, Meditations, V.16", "Walden by Henry David Thoreau". */
-export function readCredit(raw: string, isKnown?: (name: string) => boolean): Credit {
-  let s = unmark(raw).trim();
-  const dropped: string[] = [];
-  const cut = (text: string, pattern: RegExp) =>
-    text.replace(pattern, (x) => {
-      dropped.push(x.replace(/^[\s,]+/, '').trim());
-      return '';
-    });
-  const quoted = /^"((?:[^"]|"")+)"$/.exec(s);
-  if (quoted) return { who: [quoted[1].replace(/""/g, '"').trim()], from: [], dropped };
-  if (isKnown?.(s)) return { who: [s], from: [], dropped };
+const ROLE =
+  'philosopher|poet|writer|author|novelist|essayist|playwright|dramatist|journalist|activist|politician|statesman|president|king|queen|emperor|' +
+  'general|saint|bishop|archbishop|pope|priest|monk|nun|abbot|rabbi|imam|sheikh|preacher|theologian|mystic|sage|stoic|scientist|physicist|' +
+  'mathematician|astronomer|chemist|biologist|psychologist|psychiatrist|economist|historian|teacher|professor|doctor|physician|lawyer|judge|' +
+  'engineer|architect|designer|artist|painter|sculptor|composer|musician|singer|actor|actress|director|comedian|entrepreneur|businessman|' +
+  'investor|coach|athlete|soldier|sailor|farmer|inventor|explorer|thinker|founder|ceo';
+const ROLES = [
+  new RegExp(`^(?:(?:an?|the)\\s+)?(?:[\\p{L}-]+\\s+){0,3}(?:${ROLE})(?:\\s+(?:and|&|of|at|in|from)\\s.*)?$`, 'iu'),
+  /^(?:ال)?(?:شاعر|فيلسوف|كاتب|روائي|عالم|إمام|طبيب|صوفي|مفكر|أديب|مؤرخ|قديس|أسقف|راهب|معلم)(?:\s+\S+){0,2}$/u,
+  /^(?:tr|trans|transl|translated|ed|edited)\.?\s+(?:by\s+)?\p{Lu}/iu,
+];
+const isRole = (s: string) => !/^The \p{Lu}/u.test(s) && ROLES.some((r) => r.test(s));
+/** "c. 399 BC", "1813–1855", "5th century" */
+const isEpoch = (s: string) =>
+  /^(?:(?:c|ca|circa|fl|b|d|born|died)\.?\s*)?\d{1,4}\s*(?:BCE?|CE|AD)?(?:\s*[–-]\s*(?:c\.\s*)?\d{1,4})?\s*(?:BCE?|CE|AD|ق\.?\s?م\.?|م|هـ)?\.?$/i.test(s) ||
+  /^(?:(?:early|late|mid)\s+)?\d{1,2}(?:st|nd|rd|th)[- ]century\b.*$/i.test(s);
+/** A chapter or a page: "Act 1", "V.16", "p. 12" */
+const isPlace = (s: string) =>
+  /^(?:book|act|scene|chapter|ch\.?|letter|part|canto|no\.?|vol(?:ume|\.)?|section|§|verse|line|page|pp?\.?|ص\.?|صفحة|فصل|الفصل)\s*[\divxlc٠-٩]+(?:\b.*)?$/i.test(s) ||
+  /^[\dIVXLC٠-٩]+(?:[.:]\s?[\d٠-٩]+)*(?:\s*[-–]\s*[\d٠-٩]+)?$/.test(s);
+const isDate = (s: string) => readDate(s, 2000) !== null;
+const isYear = (s: string) => /^\d{4}$/.test(s);
 
-  const title =
-    /^\(?from ["“]?(.+?)["”]? by (.+?)\)?$/i.exec(s) ?? /^(\p{Lu}[^,]*?) by (\p{Lu}.*)$/u.exec(s);
-  if (title) {
-    const author = title[2].trim();
-    return { who: [author], from: [{ title: title[1].trim(), author }], dropped };
-  }
-  s = cut(s, /\s*\(\s*(?:c\.\s*)?\d{3,4}\s*[–-]\s*\d{2,4}\s*\)/);
-  let comma = -1;
-  for (let i = s.indexOf(','); i >= 0; i = s.indexOf(',', i + 1)) {
-    if (!SUFFIX.test(s.slice(i + 1))) {
-      comma = i;
-      break;
-    }
-  }
-  if (comma < 0) return { who: s.trim() ? [s.trim()] : [], from: [], dropped };
-  const author = s.slice(0, comma).trim();
-  let work = s.slice(comma + 1).trim();
+/** "Meditations, V.16", "*The Prophet* (Knopf, 1923), p. 28", "philosopher": the title, and what is no title. */
+function readWork(raw: string, isWork?: Knows): { title: string; year?: number; dropped: string[]; sure: boolean } {
+  const text = raw.replace(/^(?:from|in)\s+(?=["“*_\p{Lu}])/u, '').trim();
+  const marked = /^(?:[*_]{1,2}([^*_]+)[*_]{1,2}|["“«]([^"”»]+)["”»])\s*(.*)$/.exec(text);
+  let title = marked ? (marked[1] ?? marked[2]).trim() : unmark(text).trim();
+  let rest = marked ? unmark(marked[3]).replace(/^[\s,،]+/, '') : '';
   let year: number | undefined;
-  work = work.replace(/\s*\((\d{4})\)(.*)$/, (_, y: string, after: string) => {
-    year = Number(y);
-    if (after.replace(/^[\s,]+/, '')) dropped.push(after.replace(/^[\s,]+/, '').trim());
+  const dropped: string[] = [];
+  const bracket = /^(.*?)\s*\(([^()]*?)[\s,]*(\d{4})\)\s*[,،]?\s*(.*)$/.exec(marked ? rest : title);
+  if (bracket) {
+    year = Number(bracket[3]);
+    if (!marked) title = bracket[1];
+    rest = [marked ? bracket[1] : '', bracket[2], bracket[4]].filter(Boolean).join(', ');
+  }
+  const parts = title.split(/\s*[,،]\s*/).filter(Boolean);
+  while (!marked && parts.length > 0) {
+    const last = parts[parts.length - 1];
+    if (isYear(last) && year === undefined) year = Number(last);
+    else if (isEpoch(last) || isDate(last) || isPlace(last) || isRole(last) || (parts.length > 1 && isQuotation(last))) dropped.unshift(last);
+    else break;
+    parts.pop();
+  }
+  if (!marked) title = parts.join(', ');
+  for (const part of rest.split(/\s*[,،]\s*/).filter(Boolean)) {
+    if (isYear(part) && year === undefined) year = Number(part);
+    else dropped.push(part);
+  }
+  // One word in small letters is no title: "philosopher", "adapted".
+  if (!marked && /^\p{Ll}[\p{L}-]*$/u.test(title) && !isWork?.(title)) {
+    dropped.unshift(title);
+    title = '';
+  }
+  if (!title && year !== undefined) {
+    dropped.push(String(year));
+    year = undefined;
+  }
+  const sure = !!marked || !!isWork?.(title) || year !== undefined || dropped.some(isPlace) || (words(title).length > 1 && parts.length === 1);
+  return { title, ...(year !== undefined ? { year } : {}), dropped, sure };
+}
+
+/** The comma between a name and its work, not the one in "Martin Luther King, Jr." or inside brackets. */
+function commaIn(s: string): number {
+  let depth = 0;
+  for (let i = 0; i < s.length; i++) {
+    if (/[([]/.test(s[i])) depth += 1;
+    else if (/[)\]]/.test(s[i])) depth -= 1;
+    else if (depth === 0 && /[,،]/.test(s[i]) && !SUFFIX.test(s.slice(i + 1))) return i;
+  }
+  return -1;
+}
+
+/** "(1813–1855)", "(c. 4 BC – AD 65)", "(born 1947)"; "(1854)" is the year of a book. */
+const LIFE_YEARS =
+  /\s*\(\s*(?:(?:b|c|ca|born)\.?\s*)?(?:AD\s*)?\d{1,4}\s*(?:BCE?|CE|AD)?\s*[–-]\s*(?:(?:c|d)\.\s*)?(?:AD\s*)?\d{1,4}\s*(?:BCE?|CE|AD)?\s*\)|\s*\(\s*(?:b|c|d|ca|born|died)\.?\s*\d{1,4}\s*(?:BCE?|CE|AD)?\s*\)/gi;
+
+/** One name with its work: "Marcus Aurelius, Meditations, V.16", "Walden by Henry David Thoreau". */
+export function readCredit(raw: string, isKnown?: Knows, isWork?: Knows): Credit {
+  const whole = (name: string): Credit => ({ who: name ? [name] : [], from: [], dropped: [], unsure: [] });
+  const quoted = /^"((?:[^"]|"")+)"$/.exec(unmark(raw).trim());
+  if (quoted) return whole(quoted[1].replace(/""/g, '"').trim());
+  let s = unlink(raw).trim();
+  if (isKnown?.(unmark(s))) return whole(unmark(s));
+  s = s.replace(/^(?:said\s+)?by\s+(?=[*_]*\p{Lu})/iu, '');
+
+  const plain = unmark(s).trim();
+  const titled = /^\(?from ["“]?(.+?)["”]? by (.+?)\)?$/i.exec(plain) ?? /^(\p{Lu}[^,]*?) by (\p{Lu}.*)$/u.exec(plain);
+  if (titled) {
+    const author = titled[2].trim();
+    return { ...whole(author), from: [{ title: titled[1].trim(), author }] };
+  }
+  const dropped: string[] = [];
+  s = s.replace(LIFE_YEARS, (x) => {
+    dropped.push(x.trim());
     return '';
   });
-  work = work.replace(/,?\s*(\d{4})$/, (_, y: string) => {
-    year = Number(y);
-    return '';
-  });
-  work = cut(work, /,?\s*\(?\bpp?\.\s*[\d–-]+\)?.*$/i);
-  work = cut(work, /,\s*(?:book|act|scene|chapter|ch\.|letter|part|canto|no\.)\s+[\divxlc]+.*$/i);
-  work = cut(work, /,\s*[\dIVXLC]+(?:[.:]\d+)*(?:,.*)?$/);
-  work = work.trim();
+
+  const comma = commaIn(s);
+  const name = cleanName(unmark(comma < 0 ? s : s.slice(0, comma)), dropped);
+  if (comma < 0) {
+    const inside = readBracket(name, isKnown, isWork);
+    return { ...inside, dropped: [...dropped, ...inside.dropped] };
+  }
+  const work = readWork(s.slice(comma + 1), isWork);
+  dropped.push(...work.dropped);
+  const { title } = work;
+  if (!title) return { ...whole(name), dropped };
+  // "Kabir, Rumi" are two people, and "Walden, Thoreau" is the wrong way round.
+  if (isKnown?.(title) && !isWork?.(title)) {
+    return isWork?.(name) && !isKnown(name)
+      ? { ...whole(title), from: [{ title: name, author: title }], dropped }
+      : { ...whole(name), who: [name, title].filter(Boolean), dropped };
+  }
   return {
-    who: author ? [author] : [],
-    from: work ? [{ title: work, ...(author ? { author } : {}), ...(year ? { year } : {}) }] : [],
+    who: name ? [name] : [],
+    from: [{ title, ...(name ? { author: name } : {}), ...(work.year !== undefined ? { year: work.year } : {}) }],
     dropped,
+    unsure: work.sure ? [] : [title],
   };
 }
 
-/** Could stand behind a dash as a name: short, no sentence. */
-function couldBeCredit(text: string): boolean {
-  const t = unmark(text).trim();
-  if (!t || words(t).length > 14 || /[!?؟:]$/.test(t)) return false;
-  if (/\.$/.test(t) && !/\b(?:\p{Lu}|Jr|Sr)\.$/u.test(t) && nameRun(t.replace(/\.$/, '')).rest) return false;
-  const first = words(t)[0].replace(/,$/, '');
-  return !STARTERS.has(first) || first === 'The';
+/** A name without the full stop of its line and without a year. */
+function cleanName(raw: string, dropped: string[]): string {
+  let name = raw.trim();
+  const year = /^(\D*\p{L})\s+(\d{4})$/u.exec(name);
+  if (year) {
+    dropped.push(year[2]);
+    name = year[1];
+  }
+  return /\p{Ll}{3}\.$/u.test(name) && !/\bAnon\.$/.test(name) ? name.slice(0, -1) : name;
+}
+
+/** "Viktor Frankl (Man's Search for Meaning)": a book in brackets. "المتنبي (al-Mutanabbi)" is one name. */
+function readBracket(name: string, isKnown?: Knows, isWork?: Knows): Credit {
+  const alone = { who: name ? [name] : [], from: [], dropped: [], unsure: [] };
+  const m = /^(.*?\S)\s*[([]([^()[\]]+)[)\]]$/.exec(name);
+  if (!m) return alone;
+  const [, person, inside] = m;
+  if (isRole(inside) || isDate(inside) || isEpoch(inside) || /^@/.test(inside)) return { ...alone, who: [person], dropped: [`(${inside})`] };
+  if (isKnown?.(inside) || isArabic(person) !== isArabic(inside) || (/^\p{Ll}/u.test(inside) && !isWork?.(inside)) || !/^["“*_]?\p{L}/u.test(inside)) return alone;
+  const work = readWork(inside, isWork);
+  if (!work.title) return { ...alone, who: [person], dropped: work.dropped };
+  return {
+    who: [person],
+    from: [{ title: work.title, author: person, ...(work.year !== undefined ? { year: work.year } : {}) }],
+    dropped: work.dropped,
+    // "(No Exit)" is a book and "(Mark Twain)" is not; only one of them has small words.
+    unsure: work.sure && !isOnlyName(work.title) ? [] : [work.title],
+  };
+}
+
+// ---------------------------------------------------------------
+// Behind a dash
+// ---------------------------------------------------------------
+
+/** The names of a line one by one: "A / B; C". */
+const partsOf = (text: string) => text.split(/\s+[/\\]\s+|[;؛]/).map((s) => s.trim()).filter((s) => s && s !== '?');
+
+/** Could stand behind a dash as a name: a few words, no sentence. */
+function couldBeCredit(text: string, isKnown?: Knows, own = false): boolean {
+  const parts = partsOf(unmark(unlink(text)));
+  return parts.length > 0 ? parts.every((p) => couldBeSomebody(p, isKnown, own)) : /\?/.test(text);
+}
+
+function couldBeSomebody(t: string, isKnown?: Knows, own = false): boolean {
+  if (isKnown?.(t)) return true;
+  const quoted = /^"(.*)"$/.exec(t);
+  if (quoted && own) return true;
+  const said = quoted?.[1] ?? t;
+  const list = words(said);
+  if (list.length === 0 || list.length > 20 || /[:：]$/.test(said)) return false;
+  if (list.length > 14 && !/^[\p{Lu}\p{Script=Arabic}]/u.test(said)) return false;
+  const first = list[0].replace(/[^\p{L}'’]/gu, '').replace('’', "'").toLowerCase();
+  if (SENTENCE_END.test(said) && !/(?:\b(?:\p{Lu}|Jr|Sr|St|Anon)\.)["”)]*$/u.test(said)) {
+    const core = said.replace(/[.!?…؟]+["”“»’')]*$/, '');
+    return !CLAUSES.has(first) && isOnlyName(core.replace(/[,،].*$/, ''));
+  }
+  if (isTitleCase(said)) return true;
+  if (CLAUSES.has(first)) return list.length === 1 && /^(?:i|he|she|we|you|they)$/.test(first);
+  return HOMELY.test(said) || !VERB.test(said);
 }
 
 const DASH_LINE = new RegExp(`^${DASH}\\s*(\\S.*)$`);
 
-/** A line that is only a name behind a dash; returns what stands behind it. */
-export function nameLine(line: string): string | null {
+/** Somebody without capitals: "my mother", "A friend at work". */
+export const isHomely = (name: string) => HOMELY.test(name) && words(name).length <= 8 && !SENTENCE_END.test(name) && !VERB.test(name);
+
+/**
+ * A line that is only a name behind a dash; returns what stands behind it.
+ * In a text we wrote ourselves (`own`) a name in quotation marks is one,
+ * whatever it says.
+ */
+export function nameLine(line: string, isKnown?: Knows, own = false): string | null {
   const m = DASH_LINE.exec(line);
-  if (!m || !couldBeCredit(m[1])) return null;
+  // Between two dashes stands an aside, not a name.
+  if (!m || /\s[—–―-]+$/.test(m[1]) || !couldBeCredit(m[1], isKnown, own)) return null;
   if (/^[—―–~ـ]|^--/.test(line)) return m[1];
   // A hyphen is also a bullet: only a clear name counts.
-  const name = readCredit(m[1]).who[0] ?? '';
-  return onlyName(name) || (isArabic(name) && words(name).length <= 5 && !SENTENCE_END.test(name)) ? m[1] : null;
+  const clear = partsOf(m[1]).every((part) => {
+    const name = readCredit(part, isKnown).who[0] ?? '';
+    return isKnown?.(name) || isOnlyName(name) || isVerse(name) || (isArabic(name) && words(name).length <= 6 && !SENTENCE_END.test(name));
+  });
+  return clear ? m[1] : null;
 }
 
 export interface Inline {
@@ -128,34 +292,35 @@ export interface Inline {
   guess?: boolean;
 }
 
-/** A name at the end of the line it belongs to: `“Quote.” Name`, `Quote. -Name`. */
-export function inlineName(line: string): Inline | null {
+export interface InlineOptions {
+  isKnown?: Knows;
+  /** Several lines of the list end with a dash and a few words: those are the names. */
+  dashed?: boolean;
+}
+
+const NO_NAMES = new Set(
+  ('Monday Tuesday Wednesday Thursday Friday Saturday Sunday January February March April May June July August September October ' +
+    'November December Today Tomorrow Yesterday Tonight').split(' '),
+);
+
+/** A name at the end of the line it belongs to: `“Quote.” Name`, `Quote. -Name`, `Quote – Name`. */
+export function inlineName(line: string, options: InlineOptions = {}): Inline | null {
   const fromBook = /^(.*["”»])\s*(\(from ["“].+["”] by .+\))$/i.exec(line);
   if (fromBook) return { text: fromBook[1], credit: fromBook[2] };
 
-  const close = Math.max(line.lastIndexOf('"'), line.lastIndexOf('”'), line.lastIndexOf('»'));
+  const close = quoteEnd(line);
   if (close > 0) {
-    const text = line.slice(0, close + 1);
-    const tail = line.slice(close + 1).trim();
-    const dashed = DASH_LINE.exec(tail);
-    const bracket = /^\((.+)\)$/.exec(tail);
-    if (dashed) {
-      const found = behind(dashed[1], true);
-      if (found) return { text, ...found };
-    } else if (bracket) {
-      if (couldBeCredit(bracket[1]) && onlyName(readCredit(bracket[1]).who[0] ?? '')) {
-        return { text, credit: bracket[1] };
-      }
-    } else if (tail) {
-      const found = behind(tail, false);
-      if (found) return { text, ...found };
-    }
+    const found = afterQuotation(line.slice(close).trim(), options);
+    if (found) return { text: line.slice(0, close), ...found };
   }
-  const sentence = new RegExp(`^(.*[.!?…؟]["”»]?)\\s*${DASH}\\s*(\\S.*)$`).exec(line);
+  const sentence = new RegExp(`^(.*[.!?…؟]["”“»’']?)\\s*${DASH}\\s*(\\S.*)$`).exec(line);
   if (sentence) {
-    const found = behind(sentence[2], true);
+    const found = behind(sentence[2], true, options.isKnown);
     if (found) return { text: sentence[1], ...found };
   }
+  // A dash and a name, with no other mark where the text ends.
+  const open = /^(.*[^\s—–―-])(?:\s+(?:[—–―]+|--|-)\s+|[—―])(\S.*)$/.exec(line);
+  if (open && isTail(open[1], open[2], options)) return { text: open[1], credit: open[2], guess: true };
   // No mark at all: only "First Last" or "First Last, Work" behind a full stop.
   const plain = /^(.*[.!?…])\s+(\S.*)$/.exec(line);
   if (plain && !SENTENCE_END.test(plain[2])) {
@@ -165,32 +330,83 @@ export function inlineName(line: string): Inline | null {
   return null;
 }
 
-function behind(text: string, dashed: boolean): Omit<Inline, 'text'> | null {
-  if (isArabic(text)) {
-    return dashed && words(text).length <= 5 && !SENTENCE_END.test(text) ? { credit: text } : null;
+/** What stands between the closing mark and the end of the line. */
+function afterQuotation(tail: string, { isKnown }: InlineOptions): Omit<Inline, 'text'> | null {
+  if (!tail) return null;
+  const dashed = DASH_LINE.exec(tail);
+  if (dashed) return behind(dashed[1], true, isKnown, true);
+  const bracket = /^[([]([^()[\]]+)[)\]]$/.exec(tail);
+  if (bracket) {
+    const name = readCredit(bracket[1], isKnown).who[0] ?? '';
+    return couldBeCredit(bracket[1], isKnown) && (isOnlyName(name) || isKnown?.(name)) ? { credit: bracket[1] } : null;
   }
-  const r = nameRun(unmark(text));
-  const lower = /^\p{Ll}/u;
-  if (dashed && couldBeCredit(text) && (r.count > 0 || lower.test(text)) && (!r.rest || !SENTENCE_END.test(text))) {
-    const name = readCredit(text).who[0] ?? '';
-    if (onlyName(name) || lower.test(name) || /[/;(]/.test(text) || /\d/.test(name)) return { credit: text };
+  const by = /^(?:by\s+|[,،|]\s*)(\S.*)$/i.exec(tail);
+  if (by) {
+    const name = readCredit(by[1], isKnown).who[0] ?? '';
+    return isOnlyName(name) || isKnown?.(name) ? { credit: by[1], ...(/^by/i.test(tail) ? {} : { guess: true }) } : null;
+  }
+  return behind(tail, false, isKnown);
+}
+
+/** The words behind the last dash of a line without a full stop: somebody, or the end of the sentence? */
+function isTail(text: string, tail: string, { isKnown, dashed }: InlineOptions): boolean {
+  const name = readCredit(tail, isKnown).who[0] ?? '';
+  if (!name || SENTENCE_END.test(tail) || opensQuote(tail)) return false;
+  if (isKnown?.(name)) return true;
+  if (isArabic(name)) return !!dashed && words(tail).length <= 5 && couldBeCredit(tail);
+  if (NO_NAMES.has(words(name)[0])) return false;
+  return words(text).length >= 3 && (isOnlyName(name) || isVerse(name) || (!!dashed && (isHomely(name) || couldBeCredit(tail) && words(tail).length <= 4)));
+}
+
+function behind(text: string, dashed: boolean, isKnown?: Knows, quotation = false): Omit<Inline, 'text'> | null {
+  if (isArabic(text)) return behindArabic(text, dashed, isKnown);
+  const r = nameRun(unmark(unlink(text)));
+  if (dashed && couldBeCredit(text, isKnown)) {
+    const name = readCredit(text, isKnown).who[0] ?? '';
+    const short = words(name).length <= (quotation ? 8 : 4) && !SENTENCE_END.test(text);
+    if (short || isKnown?.(name) || isOnlyName(name) || isTitleCase(name) || isHomely(name) || /[/;(]/.test(text) || /\d/.test(name)) return { credit: text };
   }
   if (r.count === 0) return null;
   if (!r.rest) return { credit: text };
-  if (words(text)[r.count - 1].endsWith(',') && !SENTENCE_END.test(text) && onlyName(readCredit(text).who[0] ?? '')) {
+  if (words(text)[r.count - 1].endsWith(',') && !SENTENCE_END.test(text) && isOnlyName(readCredit(text).who[0] ?? '')) {
     return { credit: text };
   }
   if (STARTERS.has(words(r.rest)[0].replace(/,$/, ''))) return { credit: r.name, rest: r.rest, guess: true };
   return null;
 }
 
-/** `Name: "Quote"`, as chats write it. */
-export function nameInFront(line: string): { name: string; text: string } | null {
-  const m = /^\*\*([^*]+?):?\*\*\s*[:—–-]?\s*(["“].*)$/.exec(line) ?? /^([^:"“]{2,40}):\s*(["“].*)$/.exec(line);
-  return m && onlyName(m[1]) ? { name: m[1].trim(), text: m[2] } : null;
+/** Arabic has no capitals: a few words behind a dash, or somebody the year knows. */
+function behindArabic(text: string, dashed: boolean, isKnown?: Knows): Omit<Inline, 'text'> | null {
+  const name = readCredit(text, isKnown).who[0] ?? '';
+  if (!SENTENCE_END.test(text) && (isKnown?.(name) || (dashed && words(name).length <= 6 && words(text).length <= 12 && couldBeCredit(text)))) return { credit: text };
+  const list = words(text);
+  for (let n = Math.min(5, list.length - 1); n > 0; n--) {
+    const start = list.slice(0, n).join(' ');
+    if (isKnown?.(start)) return { credit: start, rest: list.slice(n).join(' '), guess: true };
+  }
+  return null;
 }
 
-export const isOnlyName = onlyName;
+/** `Name: "Quote"` and `Name — "Quote"`, as chats write it. */
+export function nameInFront(line: string, isKnown?: Knows): { name: string; text: string; guess?: boolean } | null {
+  const m =
+    /^\*\*([^*]+?):?\*\*\s*[:：—–-]?\s*(["“«].*)$/.exec(line) ??
+    /^([^:："“«]{2,60}?)\s*(?:[:：]|\s[—–―-]+)\s*(["“«].*)$/.exec(line) ??
+    (isKnown ? /^([^:：]{2,40}):\s+(\S.*)$/.exec(line) : null);
+  if (!m) return null;
+  const name = unmark(unlink(m[1])).trim();
+  const who = readCredit(name, isKnown).who[0] ?? '';
+  if (isKnown?.(who)) return { name, text: m[2] };
+  if (!opensQuote(m[2])) return null;
+  if (isOnlyName(who)) return { name, text: m[2] };
+  // "قال لي: …" tells who said it, but not as a name.
+  const said = /^(?:و|ف)?(?:قال|قالت|يقول|تقول|كتب|كتبت|سأل|سألت)/u.test(who);
+  return isArabic(who) && words(who).length <= 4 && !said && couldBeCredit(who) ? { name, text: m[2], guess: true } : null;
+}
+
+// ---------------------------------------------------------------
+// The line of names
+// ---------------------------------------------------------------
 
 export interface WhoReading extends Omit<Credit, 'who'> {
   /** One list for the whole lesson, or one for each quote. */
@@ -208,41 +424,36 @@ export interface WhoReading extends Omit<Credit, 'who'> {
 export function readWho(
   raw: string,
   quotes: number,
-  isKnown?: (name: string) => boolean,
+  isKnown?: Knows,
   /** Only our own ` / ` divides: "Latin/English proverb" stays whole. */
   strict = false,
+  isWork?: Knows,
 ): WhoReading {
-  const text = strict ? raw.trim() : western(raw).trim();
+  const text = raw.trim();
+  const people = (slot: string) => readPeople(slot, strict ? ';' : ';؛', isKnown, isWork);
   const spaced = splitSlots(text, strict ? /\s+\/\s+/ : /\s+[/\\]\s+/);
   const bare = strict ? spaced : splitSlots(text, /\s*[/\\]\s*/);
   const slots =
     quotes > 1 && spaced.length !== quotes && (bare.length === quotes || spaced.length === 1) ? bare : spaced;
-  const parts = (slots.length === 1 && !slots[0] ? [] : slots).map((slot) => {
-    const all = readPeople(slot, isKnown);
-    return {
-      who: unique(all.flatMap((c) => c.who)),
-      from: all.flatMap((c) => c.from),
-      dropped: all.flatMap((c) => c.dropped),
-    };
-  });
-  const from = parts.flatMap((p) => p.from);
-  const dropped = parts.flatMap((p) => p.dropped);
-  if (quotes > 1 && parts.length === quotes) return { whoByQuote: parts.map((p) => p.who), from, dropped };
+  const parts = (slots.length === 1 && !slots[0] ? [] : slots).map(people);
+  const all = join(parts);
+  const rest = { from: all.from, dropped: all.dropped, unsure: all.unsure };
+  if (quotes > 1 && parts.length === quotes) return { whoByQuote: parts.map((p) => p.who), ...rest };
   // "Latin/English proverb" is one name when it has no quotes to be shared among.
-  const whole = !strict && quotes > 1 && spaced.length === 1 ? readWhole(text, isKnown) : null;
-  const who = whole ? whole.who : unique(parts.flatMap((p) => p.who));
+  const whole = !strict && quotes > 1 && spaced.length === 1 ? people(text) : all;
   return {
-    who,
-    from: whole ? whole.from : from,
-    dropped: whole ? whole.dropped : dropped,
-    ...(quotes > 1 && who.length > 1 ? { mismatch: `${quotes} quotes, ${who.length} names` } : {}),
+    who: whole.who,
+    from: whole.from,
+    dropped: whole.dropped,
+    unsure: whole.unsure,
+    ...(quotes > 1 && whole.who.length > 1 ? { mismatch: `${quotes} quotes, ${whole.who.length} names` } : {}),
   };
 }
 
 /** Divides a name line; names in quotation marks are kept whole. */
 function splitSlots(text: string, at: RegExp): string[] {
   const held: string[] = [];
-  const safe = text.replace(/(^|;\s*|\s[/\\]\s+)("(?:[^"]|"")*")(?=\s*(?:;|$|\s[/\\]\s))/g, (_, before: string, name: string) => {
+  const safe = text.replace(/(^|[;؛]\s*|\s[/\\]\s+)("(?:[^"]|"")*")(?=\s*(?:[;؛]|$|\s[/\\]\s))/g, (_, before: string, name: string) => {
     held.push(name);
     return `${before}\u{e000}${held.length - 1}\u{e001}`;
   });
@@ -250,16 +461,20 @@ function splitSlots(text: string, at: RegExp): string[] {
 }
 
 /** `Kabir; "Martin Luther King; the elder"; ?` */
-function readPeople(text: string, isKnown?: (name: string) => boolean): Credit[] {
-  return splitMarked(text, ';')
-    .filter((x) => x.quoted || x.text !== '?')
-    .map((x) => (x.quoted ? { who: [x.text], from: [], dropped: [] } : readCredit(x.text, isKnown)));
+function readPeople(text: string, signs: string, isKnown?: Knows, isWork?: Knows): Credit {
+  return join(
+    splitMarked(text, signs)
+      .filter((x) => x.quoted || x.text !== '?')
+      .map((x) => (x.quoted ? { who: [x.text], from: [], dropped: [], unsure: [] } : readCredit(x.text, isKnown, isWork))),
+  );
 }
 
-function readWhole(text: string, isKnown?: (name: string) => boolean): Credit {
-  const all = readPeople(text, isKnown);
-  return { who: unique(all.flatMap((c) => c.who)), from: all.flatMap((c) => c.from), dropped: all.flatMap((c) => c.dropped) };
-}
+const join = (list: Credit[]): Credit => ({
+  who: unique(list.flatMap((c) => c.who)),
+  from: list.flatMap((c) => c.from),
+  dropped: list.flatMap((c) => c.dropped),
+  unsure: unique(list.flatMap((c) => c.unsure)),
+});
 
 function unique(list: string[]): string[] {
   return [...new Set(list)];

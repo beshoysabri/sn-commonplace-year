@@ -1,5 +1,6 @@
-import type { ISODate } from '../../types/commonplace';
 import type { Line } from './types';
+
+export { readDate } from './dates';
 
 /** Line ends of every kind, invisible marks and odd spaces, as copied text brings them. */
 export function cleanLines(raw: string): Line[] {
@@ -26,54 +27,76 @@ export function unmark(s: string): string {
     .replace(/(^|[\s(,])[*_]([^*_]+)[*_](?=$|[\s),.;:])/g, '$1$2');
 }
 
+/** Links of a notes app and of Markdown, down to their words. */
+export const unlink = (s: string): string =>
+  s.replace(/\[\[(?:[^\]|]*\|)?([^\]]+)\]\]/g, '$1').replace(/\[([^\]]+)\]\((?:https?:|obsidian:|www\.)[^)\s]*\)/gi, '$1');
+
 /** Ends like a sentence. */
-export const SENTENCE_END = /[.!?…؟]["”»)]*$/;
-export const OPENS_QUOTE = /^["“„«]/;
+export const SENTENCE_END = /[.!?…؟]["”“»’')]*$/;
+
+// ---------------------------------------------------------------
+// Quotation marks
+// ---------------------------------------------------------------
+
+/** A single mark is also an apostrophe: it opens only what is closed again. */
+const SINGLE = /^['‘](?=\S)(.*\S)['’](?!\p{L})/u;
+
+/** Starts with an opening quotation mark, of whatever language. */
+export const opensQuote = (s: string): boolean => /^["“„«‹「『]/.test(s) || SINGLE.test(s);
+
+/** Where the last quotation of a line ends: the place behind its closing mark, or 0. */
+export function quoteEnd(line: string): number {
+  let at = Math.max(...['"', '”', '»', '›', '」', '』'].map((c) => line.lastIndexOf(c)));
+  if (/„/.test(line)) at = Math.max(at, line.lastIndexOf('“'));
+  if (/^['‘]/.test(line)) {
+    for (const m of line.matchAll(/['’](?!\p{L})/gu)) if (m.index > 0) at = Math.max(at, m.index);
+  }
+  return at > 0 ? at + 1 : 0;
+}
+
+/** The whole text stands in quotation marks. */
+export const isQuotation = (s: string): boolean => {
+  const t = s.trim();
+  return opensQuote(t) && quoteEnd(t) > 1 && !/[\p{L}\p{N}]/u.test(t.slice(quoteEnd(t)));
+};
+
+/** A quotation that was opened and not closed goes on in the next paragraph. */
+export function isOpenQuotation(text: string): boolean {
+  const s = text.trim();
+  if (!/^["“]/.test(s)) return false;
+  return s.includes('“') ? s.lastIndexOf('“') > s.lastIndexOf('”') : (s.match(/"/g) ?? []).length % 2 === 1;
+}
 
 /** A dash as people type it in front of a name. */
 export const DASH = '(?:[—―–]+|--+|[-~ـ])';
 
-/** Arabic digits and punctuation in names, labels, dates and numbers. */
+/** Western and Arabic digits. */
+export const DIGIT = '[\\d٠-٩]';
+
+export const westernDigits = (s: string): string => s.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - '٠'.charCodeAt(0)));
+
+/** Arabic digits and punctuation in labels, dates and numbers. Names keep theirs. */
 export function western(s: string): string {
-  return s
-    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - '٠'.charCodeAt(0)))
-    .replace(/،/g, ',')
-    .replace(/؛/g, ';')
-    .replace(/؟/g, '?');
+  return westernDigits(s).replace(/،/g, ',').replace(/؛/g, ';').replace(/؟/g, '?');
 }
 
-const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-const MONTHS_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+export const isArabic = (s: string): boolean => /^[^\p{L}]*\p{Script=Arabic}/u.test(s);
 
-function month(name: string): number {
-  const at = MONTHS.indexOf(name.slice(0, 3).toLowerCase());
-  return at >= 0 ? at + 1 : MONTHS_AR.indexOf(name.replace('ابريل', 'أبريل')) + 1;
-}
+// ---------------------------------------------------------------
+// Hashtags
+// ---------------------------------------------------------------
 
-function iso(y: number, m: number, d: number): ISODate | null {
-  const date = new Date(y, m - 1, d);
-  if (m < 1 || date.getMonth() !== m - 1 || date.getDate() !== d) return null;
-  const two = (n: number) => String(n).padStart(2, '0');
-  return `${y}-${two(m)}-${two(d)}`;
-}
+const TAG = '#\\p{L}[\\p{L}\\p{N}_/-]*';
+const TAG_LINE = new RegExp(`^(?:${TAG}[,،;]?\\s*)+$`, 'u');
+const TAGS_BEHIND = new RegExp(`^(.*?\\S)((?:\\s+${TAG})+)\\s*$`, 'u');
 
-/**
- * A text that is nothing but a date: "12 Mar", "March 12, 2024", "5/4/2024"
- * (day first), "2024-02-29". With `loose`, "12 3" too, for a date field.
- */
-export function readDate(text: string, year: number, loose = false): ISODate | null {
-  const t = western(unmark(text)).replace(/^_|_$/g, '').trim();
-  const full = (y: string | undefined) => (y ? (y.length === 2 ? 2000 + Number(y) : Number(y)) : year);
-  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
-  if (m) return iso(Number(m[1]), Number(m[2]), Number(m[3]));
-  m = /^(\d{1,2})[/.](\d{1,2})(?:[/.](\d{4}|\d{2}))?$/.exec(t);
-  if (!m && loose) m = /^(\d{1,2})[\s-](\d{1,2})(?:[\s-](\d{4}|\d{2}))?$/.exec(t);
-  if (m) return iso(full(m[3]), Number(m[2]), Number(m[1]));
-  m = /^(\d{1,2})(?:st|nd|rd|th)?\s*([\p{L}]{3,9})\.?,?(?:\s+(\d{4}))?$/iu.exec(t);
-  if (m && month(m[2])) return iso(full(m[3]), month(m[2]), Number(m[1]));
-  m = /^([\p{L}]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?(?:\s+(\d{4}))?$/iu.exec(t);
-  if (m && month(m[1])) return iso(full(m[3]), month(m[1]), Number(m[2]));
-  return null;
+export const tagsIn = (s: string): string[] => [...s.matchAll(new RegExp(TAG, 'gu'))].map((m) => m[0].slice(1));
+export const isTagLine = (s: string): boolean => TAG_LINE.test(s);
+
+/** Hashtags at the end of a line are its themes; inside a sentence they are words. */
+export function tagsBehind(line: string): { text: string; tags: string[] } {
+  const m = TAGS_BEHIND.exec(line);
+  return m && !isTagLine(line) ? { text: m[1], tags: tagsIn(m[2]) } : { text: line, tags: [] };
 }
 
 // ---------------------------------------------------------------
@@ -92,44 +115,73 @@ export type LabelKey =
   | 'links'
   | 'star'
   | 'shareable'
+  | 'text'
+  | 'number'
+  | 'kept'
+  | 'check'
   | 'other';
 
-/** Our own word first, then the words other people and programs use. */
-const LABELS: Array<[LabelKey, string]> = [
-  ['title', 'title'],
-  ['who', 'who|authors?|sources?|said by'],
-  ['also', 'also'],
-  ['from', 'from|books?|references?|work|full title'],
-  ['themes', 'themes?|tags?'],
-  ['date', 'date'],
-  ['original', 'original'],
-  ['reflection', 'reflections?|notes?|my notes?|thoughts?|my thoughts?'],
-  ['links', 'see also'],
-  ['star', 'important|star(?:red)?'],
-  ['shareable', 'shareable'],
-  ['other', 'category|url|link'],
+/**
+ * Our own words, and those that other people and programs use. The borrowed
+ * ones are also how sentences begin ("Note: buy less, choose well.").
+ */
+const LABELS: Array<{ key: LabelKey; names: string; borrowed?: true }> = [
+  { key: 'title', names: 'title|العنوان' },
+  { key: 'who', names: 'who|authors?|said by|القائل|المؤلف|الكاتب' },
+  { key: 'who', names: 'sources?|speaker', borrowed: true },
+  { key: 'also', names: 'also', borrowed: true },
+  { key: 'from', names: 'from' },
+  { key: 'from', names: 'books?|references?|work|full title|الكتاب|من كتاب|المصدر|المرجع', borrowed: true },
+  { key: 'themes', names: 'themes?|tags?|topics?|keywords?|المواضيع|الموضوع|الوسوم' },
+  { key: 'date', names: 'date|التاريخ' },
+  { key: 'original', names: 'original|الأصل' },
+  { key: 'reflection', names: 'reflections?|my notes?|my thoughts?|تأمل' },
+  { key: 'reflection', names: 'notes?|thoughts?|comments?|ملاحظة|ملاحظات|خاطرة|تعليق', borrowed: true },
+  { key: 'links', names: 'see also' },
+  { key: 'star', names: 'important|star(?:red)?' },
+  { key: 'shareable', names: 'shareable' },
+  { key: 'text', names: 'text|quote|quotation|النص|الاقتباس|المقولة' },
+  { key: 'number', names: 'number|الرقم' },
+  // What the reader itself says about a lesson, when that is written onto the page.
+  { key: 'kept', names: 'not kept' },
+  { key: 'check', names: 'check', borrowed: true },
+  { key: 'other', names: 'category|url|link|pages?|location|chapter|الصفحة|صفحة|الفصل', borrowed: true },
 ];
-const LABEL_LINES = LABELS.map(
-  ([key, names]) =>
-    [key, new RegExp(`^[*_]*(?:${names})(?:\\s*\\(([^)]*)\\))?[*_]*\\s*:[*_]*(?:\\s+(.*)|\\s*)$`, 'i')] as const,
-);
+const LABEL_LINES = LABELS.map(({ key, names, borrowed }) => ({
+  key,
+  borrowed,
+  pattern: new RegExp(
+    `^\\s*(?:[-*•●◦○▪‣·+]\\s+)?[*_]*(?:${names})(?:\\s*\\(([^)]*)\\))?[*_]*\\s*[:：][*_]*(?:\\s+(.*)|\\s*)$`,
+    'i',
+  ),
+}));
 
 export interface Label {
   key: LabelKey;
   value: string;
   /** "latin" in "Original (latin): …" */
   detail?: string;
+  /** Not our word: "Note:" and "Work:" also begin sentences. */
+  borrowed?: boolean;
 }
 
 export function readLabel(line: string): Label | null {
-  for (const [key, pattern] of LABEL_LINES) {
+  if (!/[:：]/.test(line)) return null;
+  for (const { key, borrowed, pattern } of LABEL_LINES) {
     const m = pattern.exec(line);
-    if (m) return { key, value: (m[2] ?? '').trim(), ...(m[1] ? { detail: m[1].trim() } : {}) };
+    if (!m) continue;
+    const value = (m[2] ?? '').trim();
+    const detail = m[1]?.trim();
+    // "Important: call the bank." is a sentence, and so is "Note (to Karim): …".
+    if ((key === 'star' || key === 'shareable') && value && !isYes(value) && !isNo(value)) return null;
+    if (detail && key !== 'original' && !/^s$/i.test(detail)) return null;
+    return { key, value, ...(detail ? { detail } : {}), ...(borrowed ? { borrowed } : {}) };
   }
   return null;
 }
 
 export const isYes = (s: string) => /^(yes|true|y|1|x|★|⭐|starred|shareable|نعم)$/i.test(s.trim());
+const isNo = (s: string) => /^(no|false|n|0|private|لا)$/i.test(s.trim());
 
 // ---------------------------------------------------------------
 // Lists of names: `path, "fear, trembling"`
@@ -141,22 +193,36 @@ export interface Item {
   quoted: boolean;
 }
 
-/** Splits at a sign, except inside quotation marks that wrap a whole item. */
-export function splitMarked(text: string, sign: ',' | ';'): Item[] {
+/** Splits at any of these signs, except inside quotation marks that wrap a whole item. */
+export function splitMarked(text: string, signs: string): Item[] {
   const out: Item[] = [];
+  const at = new RegExp(`[${signs}]`);
+  const wrapped = new RegExp(`^"((?:[^"]|"")*)"\\s*(?:[${signs}]|$)`);
   let rest = text.trim();
   while (rest) {
-    const quoted = new RegExp(`^"((?:[^"]|"")*)"\\s*(?:${sign}|$)`).exec(rest);
+    const quoted = wrapped.exec(rest);
     if (quoted) {
       out.push({ text: quoted[1].replace(/""/g, '"').trim(), quoted: true });
       rest = rest.slice(quoted[0].length).trim();
       continue;
     }
-    const at = rest.indexOf(sign);
-    out.push({ text: (at < 0 ? rest : rest.slice(0, at)).trim(), quoted: false });
-    rest = at < 0 ? '' : rest.slice(at + 1).trim();
+    const stop = rest.search(at);
+    out.push({ text: (stop < 0 ? rest : rest.slice(0, stop)).trim(), quoted: false });
+    rest = stop < 0 ? '' : rest.slice(stop + 1).trim();
   }
   return out.filter((x) => x.text);
 }
 
-export const splitItems = (text: string, sign: ',' | ';'): string[] => splitMarked(text, sign).map((x) => x.text);
+export const splitItems = (text: string, signs: string): string[] => splitMarked(text, signs).map((x) => x.text);
+
+/** Themes as people write them after a label: with commas, semicolons or hash signs. */
+export function splitThemes(text: string): string[] {
+  const signs = /[,،;؛]/.test(text) ? ',،;؛' : /\s[|/]\s/.test(text) ? '|/' : ',';
+  return splitMarked(text, signs).flatMap(({ text: item, quoted }) => {
+    if (quoted) return [item];
+    return item
+      .split(/\s+(?=#\p{L})/u)
+      .map((t) => unmark(unlink(t)).replace(/^#(?=\p{L})/u, '').replace(/^_|_$|\.$/g, '').trim())
+      .filter(Boolean);
+  });
+}

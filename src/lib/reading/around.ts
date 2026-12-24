@@ -1,0 +1,108 @@
+/** What stands around the lessons of a list: its head, headings, labels on top, and talk. */
+import { isMonth, readDate } from './dates';
+import { readWorks, type Above } from './lesson';
+import { isOnlyName, nameLine, readCredit } from './names';
+import { isArabic, opensQuote, readLabel, SENTENCE_END, splitItems, splitThemes, unmark, words, type Label } from './text';
+import type { Line, ReadOptions } from './types';
+
+export const isEscaped = (s: string) => s.trimStart().startsWith('\\');
+
+const isListYear = (y: number) => y >= 2000 && y <= new Date().getFullYear() + 1;
+
+/** "2024|CODE", "Lessons 2017", "2018 Lessons:". "2026-03-12" is a day, not a year with a theme. */
+export function readHead(line: string, year: number): { year: number; theme?: string } | null {
+  const t = unmark(line).trim();
+  if (!/\d{4}/.test(t) || readDate(t.replace(/^#+\s*/, ''), year)) return null;
+  let m = /^#+\s*the commonplace book of (\d{4})(?:\s+—\s+(.+))?$/i.exec(t);
+  m ??= /^(?:#+\s*)?(\d{4})(?:\s*[|·:–—-]\s*(\S.*))?$/.exec(t);
+  if (m && words(m[2] ?? '').length <= 4 && isListYear(Number(m[1]))) {
+    return { year: Number(m[1]), ...(m[2] ? { theme: m[2].trim() } : {}) };
+  }
+  m = /^(?:#+\s*)?(?:my\s+)?(?:(\d{4})\s*_?lessons?|lessons?(?:\s+(?:of|from|in))?\s*[:–-]?\s*(\d{4}))\s*:?$/i.exec(t);
+  const said = m ? Number(m[1] ?? m[2]) : 0;
+  return said && isListYear(said) ? { year: said } : null;
+}
+
+/** The words of a heading, without the signs that make it one. */
+export const headingText = (s: string) => unmark(s.trim()).replace(/^#{1,6}\s+/, '').replace(/\s*[:：]$/, '').trim();
+
+export interface Heading {
+  above: Above[];
+  /** A month alone, a year: read, and of no use for a lesson. */
+  left?: boolean;
+}
+
+/**
+ * A line above several lessons that says something for each of them: a day, a
+ * name, a theme. One unknown word is a theme, unless the other headings of
+ * the list are `names`.
+ */
+export function readHeading(line: Line, options: ReadOptions, names = false): Heading | null {
+  const t = headingText(line.s);
+  if (!t || isEscaped(line.s) || opensQuote(t)) return null;
+  const give = (gives: Above['gives'], check?: string): Heading => ({ above: [{ line, gives, ...(check ? { check } : {}) }] });
+  const date = readDate(t, options.year);
+  if (date) return give({ date });
+  if (isMonth(t) || readHead(t, options.year)) return { above: [], left: true };
+  if (options.isTheme?.(t)) return give({ themes: [t] });
+  if (options.isWork?.(t)) return give({ from: [{ title: t }] });
+  const { who, from } = readCredit(t, options.isKnown, options.isWork);
+  const name = who[0] ?? '';
+  const gives = { who, ...(from.length > 0 ? { from } : {}) };
+  if (options.isKnown?.(name)) return give(gives);
+  if (SENTENCE_END.test(t)) return null;
+  if (isOnlyName(name) && words(name).length > 1) return give(gives);
+  if (/^[\p{L}'’-]+$/u.test(t)) return names ? give({ who: [t] }, `“${t}” is taken as the name`) : give({ themes: [t] }, `“${t}” is taken as a theme`);
+  // Arabic has no capitals to show a name.
+  const somebody = isArabic(t) && words(t).length <= 3 && !/^(?:عن|في|من|على|إلى|مع)\s/u.test(t) && nameLine(`— ${t}`);
+  return somebody ? give({ who: [t] }, `“${t}” is taken as the name`) : null;
+}
+
+/** Labels that can hold for more than one lesson; a title or a reflection belongs to one. */
+const COMMON = new Set<Label['key']>(['who', 'from', 'themes', 'date']);
+
+export const isCommonLabel = (line: Line) => {
+  const label = readLabel(line.s);
+  return !!label && !!label.value && COMMON.has(label.key);
+};
+
+/** "Who: Kahlil Gibran" on top of several lessons. */
+export function readTopLabel(line: Line, options: ReadOptions): Above | null {
+  const label = isCommonLabel(line) ? readLabel(line.s)! : null;
+  if (!label) return null;
+  if (label.key === 'themes') return { line, gives: { themes: splitThemes(label.value) } };
+  if (label.key === 'from') return { line, gives: { from: readWorks(label.value) } };
+  if (label.key === 'date') {
+    const date = readDate(label.value, options.year, true);
+    return date ? { line, gives: { date } } : null;
+  }
+  const read = splitItems(label.value, ';؛').map((x) => readCredit(x, options.isKnown, options.isWork));
+  const from = read.flatMap((r) => r.from);
+  return { line, gives: { who: read.flatMap((r) => r.who), ...(from.length > 0 ? { from } : {}) } };
+}
+
+// ---------------------------------------------------------------
+// Talk
+// ---------------------------------------------------------------
+
+/** How a chat begins and ends its answer. A text that only sounds like it ("If you want to improve, …") must not match. */
+const OPENING =
+  /^(?:sure|certainly|of course|absolutely|great|okay|ok|here(?:['’]s| is| are)|below(?: is| are)?|these are|i(?:['’]ve| have) (?:added|kept|put|made|marked|corrected|filled|written|translated|sorted|grouped|collected|gathered)|بالتأكيد|بالطبع|طبعا|طبعًا|أكيد|إليك|اليك|فيما يلي|تفضل)(?=[\s!,.:،]|$)/i;
+const LIST_WORDS = /\b(?:quotes?|quotations?|lessons?|lists?|themes?|names?|lines?|table|version|summary|ones|suggestions?|text)\b|اقتباس|دروس|قائمة|مواضيع|جدول/i;
+const CLOSING = [
+  /^(?:would|do|shall|should|may|can|could) (?:you|i|we)\b.*\?$/i,
+  /^want (?:me|more)\b.*\?$/i,
+  /^(?:let me know|feel free|(?:i )?hope (?:this|these|that|it))\b/i,
+  /^if you(?:['’]d)? (?:like|want|need|prefer|wish)\b.*\b(?:i can|let me|just|tell me|i['’]ll|i could|say so)\b/i,
+  /^i can (?:also )?(?:add|make|write|translate|turn|put|give|find|sort)\b/i,
+  /^(?:the |all )?(?:others?|rest)\b.*\b(?:unchanged|the same|as they were|as it was)\b/i,
+  /^(?:هل (?:تريد|تود|ترغب|أضيف|تحب)|أخبرني|إذا (?:أردت|رغبت|أحببت)|يمكنني|أتمنى أن|آمل أن)/,
+];
+
+/** The words of a chat around its list: "Here are three quotes:", "Would you like more?" */
+export function isTalk(group: Line[], where: 'before' | 'after' | 'around'): boolean {
+  const s = unmark(group.map((l) => l.s.trim()).join(' ')).trim();
+  if (isEscaped(s) || opensQuote(s)) return false;
+  const opening = where !== 'after' && group.length === 1 && (/[:：]$/.test(s) || (OPENING.test(s) && LIST_WORDS.test(s)));
+  return opening || (where !== 'before' && CLOSING.some((c) => c.test(s)));
+}

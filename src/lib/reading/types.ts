@@ -32,6 +32,7 @@ export interface ReadLesson {
   number?: string;
   title?: string;
   important?: boolean;
+  /** Empty for "24#07" with only a theme or a name: that lesson, and only these fields. */
   body: string;
   /** Names for the lesson as a whole… */
   who?: string[];
@@ -53,6 +54,12 @@ export interface ReadLesson {
   guessed: Field[];
   /** What to look at before trusting this reading, in words. */
   checks: string[];
+  /**
+   * What stood there and has no place in a lesson, as lines for the page:
+   * "Not kept: p. 28", "Date: 31 Apr". Written there, they are read as the
+   * same checks again, so that rewriting a page loses nothing.
+   */
+  unused?: string[];
   /** First and last line in the text. */
   lines: [number, number];
 }
@@ -75,8 +82,10 @@ export interface Reading {
   lessons: ReadLesson[];
   /** Lines that ended up in no lesson. */
   leftOut: Line[];
-  /** How the text was divided. */
+  /** How the text was divided: by numbers when any lesson was, else the way that made the most lessons. */
   split: Split;
+  /** All the ways, in the order of the page: it may hold several kinds of lists. */
+  splits: Split[];
 }
 
 export interface ReadOptions {
@@ -86,4 +95,9 @@ export interface ReadOptions {
   split?: Split;
   /** Whether a name (with its comma) is somebody the year already knows. */
   isKnown?: (name: string) => boolean;
+  /** The same for a theme, and for the title of a book. */
+  isTheme?: (name: string) => boolean;
+  isWork?: (title: string) => boolean;
+  /** The text of the lesson that has this number in the book: where it ends, a lesson of the page ends too. */
+  textOf?: (number: string) => string | undefined;
 }

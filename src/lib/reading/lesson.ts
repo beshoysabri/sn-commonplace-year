@@ -7,26 +7,48 @@
  */
 import type { ISODate } from '../../types/commonplace';
 import { splitSynthesis } from '../fragments';
-import { inlineName, nameInFront, nameLine, readCredit, readWho } from './names';
+import { readDate } from './dates';
+import { readMark } from './marks';
+import { inlineName, isHomely, isOnlyName, nameInFront, nameLine, readCredit, readWho, type Inline } from './names';
 import {
+  isArabic,
+  isQuotation,
+  isTagLine,
   isYes,
-  OPENS_QUOTE,
-  readDate,
+  opensQuote,
   readLabel,
   SENTENCE_END,
   splitItems,
+  splitThemes,
+  tagsBehind,
+  tagsIn,
+  unlink,
   unmark,
   western,
   words,
   type Label,
 } from './text';
-import type { Field, Line, ReadLesson, ReadOptions, Work } from './types';
+import type { Field, Line, ReadLesson, ReadOptions, Split, Work } from './types';
+
+export { isTagLine } from './text';
+
+/** Something that stands above several lessons and holds for each: a heading, labels on top. */
+export interface Above {
+  line: Line;
+  gives: Pick<ReadLesson, 'who' | 'from' | 'themes' | 'date'>;
+  /** Why it is a guess. */
+  check?: string;
+  /** Some lesson took it. Else the line is not part of any. */
+  used?: boolean;
+}
 
 /** The lines between two dividers, before anybody looked inside. */
 export interface Block {
   number?: string;
   /** What stands behind the number on its line. */
   head?: Line;
+  /** The whole line with the number. */
+  start?: Line;
   lines: Line[];
   /** Read only our own marks. */
   strict?: boolean;
@@ -38,17 +60,20 @@ export interface Block {
   keepBreaks?: boolean;
   /** Why the division itself is a guess. */
   check?: string;
-  /** What stands above for this lesson too: a heading, a clipping's first line. */
-  context?: Pick<ReadLesson, 'who' | 'from' | 'themes' | 'date'>;
+  context?: Above[];
+  /** In this list names stand behind a dash at the end, or alone on the last line. */
+  habits?: Habits;
+  split?: Split;
 }
 
-const STAR = /^(?:★|⭐\u{fe0f}?|☆|\*(?=\s|$))\s*/u;
-const TAG = /#(\p{L}[\p{L}\p{N}_-]*)/gu;
-const TAG_LINE = /^(?:#\p{L}[\p{L}\p{N}_-]*\s*)+$/u;
-const TAGS_BEHIND = /^(.*[.!?…”"»])((?:\s+#\p{L}[\p{L}\p{N}_-]*)+)$/u;
+export interface Habits {
+  dashed?: boolean;
+  below?: boolean;
+}
 
-const tagsIn = (s: string) => [...s.matchAll(TAG)].map((m) => m[1]);
-export const isTagLine = (s: string) => TAG_LINE.test(s);
+const STAR = /^(?:★|⭐\u{fe0f}?|🌟|☆|\*(?=\s|$))\s*/u;
+/** At the start of a text a "*" is a bullet, and only the pictures are a star. */
+const STAR_LINE = /^(?:★|⭐\u{fe0f}?|🌟|☆)\s*/u;
 
 export function readBlock(block: Block, options: ReadOptions): ReadLesson | null {
   const out: ReadLesson = {
@@ -67,17 +92,46 @@ export function readBlock(block: Block, options: ReadOptions): ReadLesson | null
   }
   if (block.strict) readStrict(out, block, head, options);
   else readTolerant(out, block, head, options);
+  if (!saysSomething(out)) return null;
 
-  const context = block.context;
-  if (context) {
-    if (!out.who && !out.whoByQuote && context.who?.length) out.who = context.who;
-    if (!out.from && context.from?.length) out.from = context.from;
-    if (context.themes?.length) out.themes = unique([...(out.themes ?? []), ...context.themes]);
-    if (!out.date && context.date) out.date = context.date;
-  }
-  const used = [...(block.head ? [block.head] : []), ...block.lines.filter((l) => l.s.trim())];
+  for (const above of block.context ?? []) takeFromAbove(out, above);
+  const used = [...(block.start ?? block.head ? [(block.start ?? block.head)!] : []), ...block.lines.filter((l) => l.s.trim())];
   if (used.length > 0) out.lines = [used[0].n, used[used.length - 1].n];
-  return out.body || out.title || out.original ? out : null;
+  return out;
+}
+
+/** A text, or a number with something to change in the lesson that has it. */
+function saysSomething(out: ReadLesson): boolean {
+  if (out.body || out.title || out.original) return true;
+  const fields = out.who?.length || out.whoByQuote || out.also || out.from || out.themes || out.date || out.reflection || out.links;
+  return !!out.number && (!!fields || out.important !== undefined || out.shareable !== undefined || out.emptied.length > 0 || out.checks.length > 0);
+}
+
+/** What a lesson says itself goes before what stands above it; themes add up. */
+function takeFromAbove(out: ReadLesson, above: Above) {
+  const { who, from, themes, date } = above.gives;
+  let took = false;
+  if (who?.length && !out.who?.length && !out.whoByQuote) {
+    out.who = who;
+    took = true;
+  }
+  if (from?.length && !out.from) {
+    out.from = from;
+    took = true;
+  }
+  if (themes?.length) {
+    out.themes = unique([...(out.themes ?? []), ...themes]);
+    took = true;
+  }
+  if (date && !out.date) {
+    out.date = date;
+    took = true;
+  }
+  if (!took) return;
+  above.used = true;
+  if (!above.check) return;
+  out.checks.push(above.check);
+  out.guessed.push(...(['who', 'from', 'themes', 'date'] as const).filter((f) => above.gives[f]));
 }
 
 const unique = <T,>(list: T[]) => [...new Set(list)];
@@ -87,6 +141,12 @@ const tidy = (lines: string[]) => lines.join('\n').replace(/\n{3,}/g, '\n\n').tr
 /** The same, leaving everything inside as it is. */
 const trimmed = (lines: string[]) => lines.join('\n').replace(/^(?:[ \t]*\n)+/, '').replace(/\s+$/, '');
 
+/** Nothing goes without a word. */
+function drop(out: ReadLesson, what: string) {
+  out.checks.push(`Not kept: ${what}`);
+  out.unused = [...(out.unused ?? []), `Not kept: ${what}`];
+}
+
 // ---------------------------------------------------------------
 // Labels
 // ---------------------------------------------------------------
@@ -94,44 +154,44 @@ const trimmed = (lines: string[]) => lines.join('\n').replace(/^(?:[ \t]*\n)+/, 
 /** Fields whose text may go on over several lines. */
 type LongField = 'reflection' | 'original';
 
-function takeLabel(
-  out: ReadLesson,
-  { key, value, detail }: Label,
-  options: ReadOptions,
-  strict: boolean,
-): { long?: LongField; who?: string; other?: boolean } {
+interface Took {
+  long?: LongField;
+  who?: string;
+  text?: string;
+}
+
+function takeLabel(out: ReadLesson, { key, value, detail }: Label, line: string, options: ReadOptions, strict: boolean): Took {
   const plain = strict ? value : unmark(value).trim();
   const empty = (field: Field) => {
     if (!plain) out.emptied.push(field);
     return !plain;
   };
+  const again = (there: unknown) => {
+    if (there) drop(out, withoutBullet(line));
+    return !!there;
+  };
   switch (key) {
     case 'title':
-      if (!empty('title')) out.title = plain;
+      if (!empty('title') && !again(out.title && out.title !== plain)) out.title = plain;
       return {};
     case 'who':
-      return empty('who') ? {} : { who: plain };
+      return empty('who') ? {} : { who: strict ? plain : value };
     case 'also':
-      out.also = splitItems(plain, ';');
+      out.also = [...(out.also ?? []), ...splitItems(plain, strict ? ';' : ';؛')];
       return {};
     case 'from':
       if (!empty('from')) out.from = [...(out.from ?? []), ...readWorks(value, strict)];
       return {};
     case 'themes':
-      if (!empty('themes')) {
-        out.themes = unique([
-          ...(out.themes ?? []),
-          ...splitItems(strict ? plain : western(plain), ',').map((t) =>
-            strict ? t : unlink(t).replace(/^#(?=\p{L})/u, ''),
-          ),
-        ]);
-      }
+      if (!empty('themes')) out.themes = unique([...(out.themes ?? []), ...(strict ? splitItems(plain, ',') : splitThemes(plain))]);
       return {};
     case 'date': {
       if (empty('date')) return {};
       const date = readDate(plain, options.year, true);
-      if (date) out.date = date;
-      else out.checks.push(`“${plain}” is not a date`);
+      if (!date) {
+        out.checks.push(`“${plain}” is not a date`);
+        out.unused = [...(out.unused ?? []), `Date: ${plain}`];
+      } else if (!again(out.date && out.date !== date)) out.date = date;
       return {};
     }
     case 'links':
@@ -147,17 +207,32 @@ function takeLabel(
     case 'reflection':
       if (detail && key === 'original') out.language = detail;
       return { long: key };
+    case 'text':
+      return { text: value };
+    case 'number':
+      if (!out.number && /^[\d٠-٩]/.test(plain)) out.number = western(plain).replace(/^#/, '');
+      else if (plain) drop(out, withoutBullet(line));
+      return {};
+    case 'check':
+      if (plain) {
+        out.checks.push(plain);
+        out.unused = [...(out.unused ?? []), `Check: ${plain}`];
+      }
+      return {};
     default:
-      return { other: true };
+      if (plain) drop(out, key === 'kept' ? plain : withoutBullet(line));
+      return {};
   }
 }
 
-const unlink = (s: string) => unmark(s.replace(/\[\[([^\]]+)\]\]/g, '$1')).replace(/^_|_$/g, '').trim();
+const withoutBullet = (line: string) => unmark(line.replace(/^\s*[-*•●◦○▪‣·+]\s+/, '')).trim();
 
+/** Titles behind "From:"; an export writes them in italics, with the author behind a comma. */
 export function readWorks(value: string, strict = false): Work[] {
-  const italics = [...value.matchAll(/_([^_]+)_/g)];
-  if (!strict && italics.length > 0) return italics.map((m) => ({ title: m[1].trim() }));
-  return splitItems(strict ? value : unlink(value), ';').map((title) => ({ title }));
+  if (strict) return splitItems(value, ';').map((title) => ({ title }));
+  const italics = [...value.matchAll(/(?:^|[\s(·;,])_([^_]+)_(?:,\s*([^_·;]+))?/g)];
+  if (italics.length > 0) return italics.map((m) => ({ title: m[1].trim(), ...(m[2]?.trim() ? { author: m[2].trim() } : {}) }));
+  return splitItems(unmark(unlink(value)).replace(/^_|_$/g, ''), ';؛').map((title) => ({ title }));
 }
 
 // ---------------------------------------------------------------
@@ -175,10 +250,11 @@ function readStrict(out: ReadLesson, block: Block, head: string, options: ReadOp
     const dash: RegExpExecArray | null =
       !escaped && !label && !field && names === null ? /^—\s*(\S.*)$/.exec(s) : null;
     if (label) {
-      const took = takeLabel(out, label, options, true);
+      const took = takeLabel(out, label, s, options, true);
       field = took.long ?? null;
       if (took.long) long[took.long] = label.value ? [label.value] : [];
       if (took.who) names = took.who;
+      if (took.text) body.push(took.text);
     } else if (dash) {
       names = dash[1];
     } else if (field) {
@@ -202,94 +278,84 @@ function readStrict(out: ReadLesson, block: Block, head: string, options: ReadOp
     if (text) out[f] = text;
     else out.emptied.push(f);
   }
-  if (names !== null) setNames(out, names, () => true, true);
+  if (names !== null) setNames(out, names, { ...options, isKnown: () => true }, true);
 }
 
 /** Puts the names of a name line where they belong. */
-function setNames(out: ReadLesson, names: string, isKnown?: (name: string) => boolean, strict = false) {
+function setNames(out: ReadLesson, names: string, options: ReadOptions, strict = false) {
   const quotes = splitSynthesis(out.body).length;
-  const read = readWho(names, quotes, isKnown, strict);
+  const read = readWho(names, quotes, options.isKnown, strict, options.isWork);
   if (read.whoByQuote) out.whoByQuote = read.whoByQuote;
   else out.who = read.who ?? [];
-  if (read.from.length > 0) out.from = [...(out.from ?? []), ...read.from];
+  takeCredit(out, read);
   if (read.mismatch) out.checks.push(read.mismatch);
-  if (read.dropped.length > 0) out.checks.push(`Not kept: ${read.dropped.join(', ')}`);
+}
+
+/** The books that came with a name, and what came with it and has no place. */
+function takeCredit(out: ReadLesson, { from, dropped, unsure }: { from: Work[]; dropped: string[]; unsure: string[] }) {
+  if (from.length > 0) out.from = [...(out.from ?? []), ...from];
+  if (dropped.length > 0) drop(out, dropped.join(', '));
+  for (const title of unsure) out.checks.push(`“${title}” is taken as the book`);
 }
 
 // ---------------------------------------------------------------
 // Everybody else's
 // ---------------------------------------------------------------
 
-function readTolerant(out: ReadLesson, block: Block, head: string, options: ReadOptions) {
-  let lines = block.lines.map(({ s }, i) => {
-    const quoted = s.replace(/^\s*(?:>\s?)+/, '');
-    // Inside a bulleted list "- Name" is a name only below a text, and only when capitals show it.
-    const isName =
-      /^\s*-\s*\p{Lu}/u.test(quoted) && !!nameLine(quoted.trim()) && (!!head || block.lines.slice(0, i).some((l) => l.s.trim()));
-    return (block.bulleted && !isName ? quoted.replace(/^\s*[-•]\s+(?=\S)/, '') : quoted).trim();
-  });
+/** One line of a lesson, looked at once. */
+interface Piece {
+  s: string;
+  n: number;
+  /** A backslash in front: text, whatever it looks like. */
+  escaped: boolean;
+  /** It began an item of a list inside the lesson. */
+  item: boolean;
+  indented: boolean;
+  label: Label | null;
+  /** What stands behind the dash, on a line that is only a name. */
+  name: string | null;
+  tags: string[];
+}
 
+/** Whether a line behind a number is the lesson's title, and not already its text. */
+export function readsAsTitle(title: string, own = false, isKnown?: ReadOptions['isKnown']): boolean {
+  if (!title || SENTENCE_END.test(title) || opensQuote(title)) return false;
+  const name = inlineName(title, { isKnown });
+  if (name && (!name.guess || isKnown?.(readCredit(name.credit, isKnown).who[0] ?? ''))) return false;
+  return own || (!name && !/[;:,]$/.test(title) && words(title).length <= 10);
+}
+
+function readTolerant(out: ReadLesson, block: Block, head: string, options: ReadOptions) {
+  const { pieces: found, title: callout } = lookAt(block, !!head, options);
+  let pieces = found;
+  const isText = (p: Piece) => !!p.s && (p.escaped || (!p.label && !p.name && !isTagLine(p.s) && !readDate(p.s, options.year))) || p.label?.key === 'text';
+
+  if (callout) {
+    // "[!quote] Seneca" says who, "[!quote] On patience" what it is about.
+    if (options.isKnown?.(callout) && !pieces.some((p) => p.name)) out.who = [callout];
+    else out.title = callout;
+  }
   if (head) {
     const title = unmark(head);
-    const isText = (l: string) =>
-      !!l && !readLabel(l) && !TAG_LINE.test(l) && !readDate(l, options.year) && !nameLine(l);
-    const reads =
-      block.own ||
-      (!SENTENCE_END.test(title) &&
-        !/[;:,]$/.test(title) &&
-        !OPENS_QUOTE.test(title) &&
-        words(title).length <= 10 &&
-        !inlineName(title));
-    if (lines.some(isText) && reads) out.title = title;
-    else lines = [head, ...lines];
+    if (pieces.some(isText) && !out.title && readsAsTitle(title, block.own, options.isKnown)) out.title = title;
+    else {
+      if (block.own && /[?؟]$/.test(title) && words(title).length <= 10 && pieces.some(isText)) out.checks.push(`“${title}” may be the title`);
+      pieces = [look({ s: head, n: block.head!.n }, block, options), ...pieces];
+    }
   }
+  pieces = starInFront(out, pieces, isText);
+  if (!pieces.some(isText)) labelAsText(out, pieces, options);
 
-  // Labels, and the text that goes on under them.
-  const rest: string[] = [];
-  const long: Record<LongField, string[] | null> = { reflection: null, original: null };
-  let field: LongField | null = null;
-  let labelled: string | null = null;
-  for (const line of lines) {
-    const label = line.startsWith('\\') ? null : readLabel(line);
-    if (label) {
-      const took = takeLabel(out, label, options, false);
-      field = took.long ?? null;
-      if (took.long) long[took.long] = label.value ? [unmark(label.value)] : [];
-      // An original above the text is one line; below it, it may be a verse.
-      if (field === 'original' && label.value && !rest.some(Boolean)) field = null;
-      if (took.who) labelled = took.who;
-      if (took.other) out.checks.push(`Not kept: ${line}`);
-    } else if (field) long[field]!.push(line.startsWith('\\') ? line.slice(1) : line);
-    else rest.push(line);
-  }
-
-  // Lines of hashtags are themes; a line that is only a date is the date.
-  let text = rest.filter((l) => {
-    if (!TAG_LINE.test(l)) return true;
-    out.themes = unique([...(out.themes ?? []), ...tagsIn(l)]);
-    return false;
-  });
-  while (text.length > 0 && !text[0]) text.shift();
-  while (text.length > 0 && !text[text.length - 1]) text.pop();
-  if (text.length > 1 && !out.date) {
-    const first = readDate(text[0], options.year);
-    const last = readDate(text[text.length - 1], options.year);
-    if (first) text.shift();
-    else if (last) text.pop();
-    if (first ?? last) out.date = (first ?? last) as ISODate;
-  }
-  const behind = text.length > 0 ? TAGS_BEHIND.exec(text[text.length - 1]) : null;
-  if (behind) {
-    out.themes = unique([...(out.themes ?? []), ...tagsIn(behind[2])]);
-    text[text.length - 1] = behind[1];
-  }
-  const own = text.filter((l) => !nameLine(l));
+  const { text, long, labelled } = takeLabels(out, pieces, isText, options);
+  takeTags(out, text, options, block);
+  takeDate(out, text, options);
+  let rest = text;
+  const own = rest.filter((p) => !p.name).map((p) => p.s);
   if (!block.keepBreaks && brokenByPage(own)) {
-    text = [joinBroken(own), ...text.filter((l) => nameLine(l))];
+    rest = [look({ s: joinBroken(own), n: rest[0].n }, block, options), ...rest.filter((p) => p.name)];
     out.checks.push('Broken lines were joined');
   }
-
-  const thought = readQuotes(out, text, options);
+  const thought = readQuotes(out, rest, block, options);
   const reflection = [long.reflection ? tidy(long.reflection) : '', tidy(thought)].filter(Boolean).join('\n\n');
   if (reflection) out.reflection = reflection;
   else if (long.reflection) out.emptied.push('reflection');
@@ -298,15 +364,198 @@ function readTolerant(out: ReadLesson, block: Block, head: string, options: Read
     if (original) out.original = original;
     else out.emptied.push('original');
   }
-  if (labelled && !out.who && !out.whoByQuote) setNames(out, labelled, options.isKnown);
+  if (labelled.length > 0) takeLabelled(out, labelled, options);
+  if (out.from) out.from = out.from.filter((w, i, all) => all.findIndex((x) => x.title === w.title && x.author === w.author) === i);
+}
+
+/** Names behind "Who:". They don't take the place of a name that stands with its quote. */
+function takeLabelled(out: ReadLesson, labelled: string[], options: ReadOptions) {
+  const names = labelled.join('; ');
+  if (!out.who?.length && !out.whoByQuote) {
+    setNames(out, names, options);
+    return;
+  }
+  const there = new Set([...(out.who ?? []), ...(out.whoByQuote?.flat() ?? [])]);
+  const more = (readWho(names, 1, options.isKnown, false, options.isWork).who ?? []).filter((n) => !there.has(n));
+  if (more.length > 0) drop(out, `Who: ${more.join('; ')}`);
+}
+
+/** The lines of a lesson without the signs that belong to the list or the quotation around them. */
+function lookAt(block: Block, below: boolean, options: ReadOptions): { pieces: Piece[]; title: string } {
+  let title = '';
+  const pieces: Piece[] = [];
+  for (const line of block.lines) {
+    const quoted = line.s.replace(/^\s*(?:>\s?)+/, '');
+    const callout = /^\s*\[!\w+\][+-]?\s*(.*)$/.exec(quoted);
+    if (callout && !pieces.some((p) => p.s)) {
+      title = unmark(callout[1]).trim();
+      continue;
+    }
+    const mark = quoted.trimStart().startsWith('\\') ? null : readMark(quoted);
+    const above = below || pieces.some((p) => p.s);
+    const s = mark?.kind === 'bullet' ? unbulleted(quoted, mark.text, above, pieces, block, options) : quoted;
+    pieces.push({ ...look({ s, n: line.n }, block, options), item: !!mark && s !== quoted, indented: /^\s/.test(line.s) });
+  }
+  return { pieces, title };
+}
+
+/** A line without its bullet; "- Name" under a text stays a line with a name. */
+function unbulleted(line: string, text: string, above: boolean, pieces: Piece[], block: Block, options: ReadOptions): string {
+  if (nameLine(text, options.isKnown) && /^[—―–~]/.test(text)) return text;
+  if (above && !readLabel(text)) {
+    const credit = tagsBehind(text).text;
+    const name = readCredit(credit, options.isKnown).who[0] ?? '';
+    const last = [...pieces].reverse().find((p) => p.s);
+    const quote = !!last && isQuotation(last.s);
+    if (options.isKnown?.(name) || (isOnlyName(name) && !SENTENCE_END.test(credit)) || (quote && isArabic(name) && words(name).length <= 5 && !SENTENCE_END.test(name))) return `— ${text}`;
+  }
+  return block.bulleted || readLabel(line) ? text : line;
+}
+
+function look({ s, n }: Line, block: Block, options: ReadOptions): Piece {
+  const t = s.trim();
+  const escaped = t.startsWith('\\');
+  const { text, tags } = escaped ? { text: t, tags: [] } : tagsBehind(t);
+  const name = escaped ? null : nameLine(unmark(text), options.isKnown, block.own);
+  return {
+    s: escaped ? t.slice(1) : name ? text : t,
+    n,
+    escaped,
+    item: false,
+    indented: false,
+    label: escaped ? null : readLabel(t),
+    name,
+    tags: name ? tags : [],
+  };
+}
+
+/** "★ On beginning" above a text is its title; "★ Festina lente." is a starred text. */
+function starInFront(out: ReadLesson, pieces: Piece[], isText: (p: Piece) => boolean): Piece[] {
+  const at = pieces.findIndex((p) => p.s);
+  const star = at < 0 || pieces[at].escaped ? null : STAR_LINE.exec(pieces[at].s);
+  if (!star) return pieces;
+  out.important = true;
+  const s = pieces[at].s.slice(star[0].length).trim();
+  const below = pieces.slice(at + 1);
+  if (s && !out.title && below.some(isText) && readsAsTitle(unmark(s))) {
+    out.title = unmark(s);
+    return below;
+  }
+  return s ? [...pieces.slice(0, at), { ...pieces[at], s }, ...below] : below;
+}
+
+/** "Note: buy less, choose well." is the text when there is no other. */
+function labelAsText(out: ReadLesson, pieces: Piece[], options: ReadOptions) {
+  const named = pieces.some((p) => p.name);
+  // Under the number of a lesson of the book, "Note: …" is what to change in it.
+  const known = !!out.number && options.textOf?.(out.number) !== undefined;
+  const p = pieces.find(({ label: l }) => {
+    if (!l?.value) return false;
+    if (l.key === 'date') return !readDate(l.value, options.year, true);
+    if (!l.borrowed || (known && !named)) return false;
+    return l.key === 'reflection' || SENTENCE_END.test(l.value) || (/^\p{Ll}/u.test(l.value) && words(l.value).length > 1) || (named && l.key !== 'other');
+  });
+  if (p) p.label = null;
+}
+
+/** Labels, and the text that goes on under them. */
+function takeLabels(out: ReadLesson, pieces: Piece[], isText: (p: Piece) => boolean, options: ReadOptions) {
+  const text: Piece[] = [];
+  const long: Record<LongField, string[] | null> = { reflection: null, original: null };
+  const labelled: string[] = [];
+  let field: LongField | null = null;
+  /** The label stands above the text: it ends with its own line or paragraph. */
+  let short = false;
+  pieces.forEach((p, i) => {
+    if (p.label) {
+      const took = takeLabel(out, p.label, p.s, options, false);
+      field = took.long ?? null;
+      if (took.long) {
+        long[took.long] = [...(long[took.long] ?? []), ...(p.label.value ? [unmark(p.label.value)] : [])];
+        short = !text.some((x) => x.s) && pieces.slice(i + 1).some(isText) && !goesOn(out, pieces.slice(i + 1), isText, options);
+        if (short && p.label.value) field = null;
+      }
+      if (took.who) labelled.push(...tagged(out, took.who));
+      if (took.text) text.push({ ...look({ s: took.text, n: p.n }, { lines: [] }, options), item: p.item });
+    } else if (field && !(short && !p.s)) long[field]!.push(p.s);
+    else {
+      field = null;
+      text.push(p);
+    }
+  });
+  while (text.length > 0 && !text[0].s) text.shift();
+  while (text.length > 0 && !text[text.length - 1].s) text.pop();
+  return { text, long, labelled };
+}
+
+const tagged = (out: ReadLesson, value: string): string[] => {
+  const { text, tags } = tagsBehind(value);
+  if (tags.length > 0) out.themes = unique([...(out.themes ?? []), ...tags]);
+  return [text];
+};
+
+/**
+ * "24#07 / Reflection: … / (a second paragraph)" of a lesson of the book: the
+ * paragraph is its text only when it reads like the text the lesson has.
+ */
+function goesOn(out: ReadLesson, below: Piece[], isText: (p: Piece) => boolean, options: ReadOptions): boolean {
+  const there = out.number ? options.textOf?.(out.number) : undefined;
+  if (there === undefined || below.some((p) => p.name)) return false;
+  const known = new Set(words(there.toLowerCase()));
+  const said = words(below.filter(isText).map((p) => p.s).join(' ').toLowerCase());
+  return said.filter((w) => known.has(w)).length < said.length / 2;
+}
+
+/** Lines of hashtags are themes, and so are hashtags at the end of a text or a name. */
+function takeTags(out: ReadLesson, text: Piece[], options: ReadOptions, block: Block) {
+  const add = (tags: string[]) => {
+    if (tags.length > 0) out.themes = unique([...(out.themes ?? []), ...tags]);
+  };
+  for (let i = text.length - 1; i >= 0; i--) {
+    const p = text[i];
+    if (p.escaped || !p.s) continue;
+    if (isTagLine(p.s)) {
+      add(tagsIn(p.s));
+      text.splice(i, 1);
+      continue;
+    }
+    add(p.tags);
+    const { text: s, tags } = tagsBehind(p.s);
+    const next = text[i + 1];
+    if (tags.length > 0 && (!next?.s || next.name || opensQuote(next.s) || inlineName(unmark(s), { isKnown: options.isKnown, ...block.habits }))) {
+      add(tags);
+      p.s = s;
+    }
+  }
+  while (text.length > 0 && !text[0].s) text.shift();
+  while (text.length > 0 && !text[text.length - 1].s) text.pop();
+}
+
+/** A line that is only a date is the date. */
+function takeDate(out: ReadLesson, text: Piece[], options: ReadOptions) {
+  if (text.length < 2 || out.date) return;
+  const read = (p: Piece) => (p.escaped ? null : readDate(p.s, options.year));
+  const first = read(text[0]);
+  const last = read(text[text.length - 1]);
+  if (first) text.shift();
+  else if (last) text.pop();
+  if (first ?? last) out.date = (first ?? last) as ISODate;
+}
+
+// ---------------------------------------------------------------
+// The quotes and their names
+// ---------------------------------------------------------------
+
+interface Quote {
+  text: string[];
+  credit: string | null;
+  /** A name that stood above it: "Seneca:" */
+  above?: string;
 }
 
 /** The quotes, each with the name that follows it; returns what is left: his own words. */
-function readQuotes(out: ReadLesson, text: string[], options: ReadOptions): string[] {
-  interface Quote {
-    text: string[];
-    credit: string | null;
-  }
+function readQuotes(out: ReadLesson, pieces: Piece[], block: Block, options: ReadOptions): string[] {
+  const { isKnown } = options;
   const quotes: Quote[] = [];
   const thought: string[] = [];
   let quote: Quote = { text: [], credit: null };
@@ -314,73 +563,141 @@ function readQuotes(out: ReadLesson, text: string[], options: ReadOptions): stri
     quotes.push(quote);
     quote = { text: [], credit: null };
   };
-  for (const raw of text) {
-    if (!raw) {
-      (quote.credit ? thought : quote.text).push('');
-      continue;
+  const guess = (check: string, ...fields: Field[]) => {
+    out.guessed.push(...fields);
+    out.checks.push(check);
+  };
+  const inlineOf = (p: Piece) => (p.escaped || !p.s ? null : inlineName(unmark(p.s), { isKnown, ...block.habits }));
+
+  pieces.forEach((p, i) => {
+    if (!p.s || p.escaped) {
+      (quote.credit ? thought : quote.text).push(p.s);
+      return;
     }
-    if (raw.startsWith('\\')) {
-      (quote.credit ? thought : quote.text).push(raw.slice(1));
-      continue;
-    }
-    const front = nameInFront(raw);
+    const front = nameInFront(p.s, isKnown);
     if (front) {
       if (quote.credit) next();
       quote.text.push(front.text);
       quote.credit = front.name;
-      continue;
+      if (front.guess) guess(`“${front.name}” is taken as the name`, 'who', 'body');
+      return;
     }
-    const line = unmark(raw);
-    const name = quote.text.some(Boolean) && !quote.credit ? nameLine(line) : null;
-    if (name) {
-      quote.credit = name;
-      continue;
+    const line = unmark(p.s);
+    if (p.name && quote.text.some(Boolean) && !quote.credit && !isDialogue(quote.text, pieces, i)) {
+      quote.credit = p.name;
+      return;
     }
-    const inline = inlineName(line);
+    const inline = inlineOf(p);
     if (quote.credit) {
-      // Behind a name, another quotation is the next quote; anything else is his.
-      if (OPENS_QUOTE.test(line) || inline) next();
+      // Behind a name, a quotation or a text with its own name is the next quote; anything else is his.
+      if (opensQuote(line) || inline || nameAhead(pieces, i, inlineOf)) next();
       else {
         thought.push(line);
-        continue;
+        return;
       }
     }
     if (inline) {
-      quote.text.push(inline.text);
-      quote.credit = inline.credit;
-      if (inline.rest) {
-        thought.push(inline.rest);
-        out.guessed.push('reflection');
-      }
-      if (inline.guess) {
-        out.guessed.push('who', 'from', 'body');
-        out.checks.push('The name is a guess');
-      }
-    } else quote.text.push(line);
-  }
+      takeInline(out, quote, inline, thought, guess);
+      return;
+    }
+    const alone = nameAlone(quote, pieces, i, block, options);
+    if (alone === 'above') quote.above = line.replace(/\s*[:：]$/, '');
+    else if (alone === 'below') {
+      quote.credit = line;
+      if (!isKnown?.(line)) guess(`“${line}” is taken as the name`, 'who', 'body');
+    } else {
+      if (alone === 'perhaps') out.checks.push(`“${line}” may be the name`);
+      quote.text.push(line);
+    }
+  });
   next();
+  if (thought.some(Boolean) && block.number && standsApart(pieces, thought)) {
+    guess('The words below the name are taken as the reflection', 'reflection');
+  }
+  writeQuotes(out, quotes, options);
+  return thought;
+}
 
-  const parts = quotes.map((q) => ({ body: tidy(q.text), credit: q.credit })).filter((q) => q.body);
+function takeInline(out: ReadLesson, quote: Quote, inline: Inline, thought: string[], guess: (check: string, ...fields: Field[]) => void) {
+  quote.text.push(inline.text);
+  quote.credit = inline.credit;
+  if (inline.rest) {
+    thought.push(inline.rest);
+    out.guessed.push('reflection');
+  }
+  if (inline.guess) guess('The name is a guess', 'who', 'from', 'body');
+}
+
+/** The lines from here on are the text of a name that stands alone below them. */
+function nameAhead(pieces: Piece[], from: number, inlineOf: (p: Piece) => Inline | null): boolean {
+  for (let k = from + 1; k < pieces.length; k++) {
+    const p = pieces[k];
+    if (p.name) return true;
+    if (!p.s || p.escaped || p.item || opensQuote(p.s) || inlineOf(p)) return false;
+  }
+  return false;
+}
+
+/** "— Are you lost? / — No, I am early.": the dash of a talk, not of a name. */
+function isDialogue(text: string[], pieces: Piece[], at: number): boolean {
+  const last = [...text].reverse().find(Boolean) ?? '';
+  if (!/^[—–―-]/.test(last)) return false;
+  return SENTENCE_END.test(pieces[at].name ?? '') || pieces.slice(at + 1).some((p) => p.s);
+}
+
+/**
+ * A name without a dash: "Seneca:" above a quotation, or "Seneca" right under
+ * one. Anywhere else a line of capitals may just as well be text.
+ */
+function nameAlone(quote: Quote, pieces: Piece[], at: number, block: Block, { isKnown }: ReadOptions): 'above' | 'below' | 'perhaps' | null {
+  const line = unmark(pieces[at].s);
+  const after = pieces[at + 1];
+  if (!quote.text.some(Boolean)) {
+    const colon = /[:：]$/.test(line);
+    const name = readCredit(line.replace(/\s*[:：]$/, ''), isKnown).who[0] ?? '';
+    const quotation = !!after?.s && opensQuote(after.s) && !quote.above;
+    return quotation && (isKnown?.(name) || (colon && isOnlyName(name))) ? 'above' : null;
+  }
+  if (SENTENCE_END.test(line) || (after?.s && !opensQuote(after.s) && !after.item)) return null;
+  const name = readCredit(line, isKnown).who[0] ?? '';
+  if (isKnown?.(name)) return 'below';
+  const text = quote.text.join('\n').trim();
+  const quotation = isQuotation(text);
+  if (!quotation && !SENTENCE_END.test(text)) return block.habits?.below && isOnlyName(name) ? 'below' : null;
+  if (isOnlyName(name) && words(name).length <= 5) return quotation || block.habits?.below ? 'below' : 'perhaps';
+  return quotation && words(line).length <= 4 && (isArabic(line) || isHomely(line)) ? 'perhaps' : null;
+}
+
+/** His words stand below a blank line, and nothing but their place says that they are his. */
+function standsApart(pieces: Piece[], thought: string[]): boolean {
+  const first = pieces.findIndex((p) => p.s && unmark(p.s) === thought.find(Boolean));
+  return first > 0 && !pieces[first - 1].s && !pieces[first].indented;
+}
+
+function writeQuotes(out: ReadLesson, quotes: Quote[], options: ReadOptions) {
+  const parts = quotes.map((q) => ({ body: tidy(q.text), credit: q.credit ?? q.above ?? null })).filter((q) => q.body);
   out.body = parts
     .map((p) => p.body)
     .join(' /\n')
     .replace(/(["”])[ \t]*\/[ \t]*(["“])/g, '$1 / $2');
-  if (parts.length === 1 && parts[0].credit) setNames(out, parts[0].credit, options.isKnown);
-  else if (parts.length > 1) {
-    const from: Work[] = [];
-    const slots = parts.flatMap(({ body, credit }) => {
-      const count = splitSynthesis(body).length;
-      if (!credit) return Array.from({ length: count }, () => [] as string[]);
-      const read = readWho(credit, count, options.isKnown);
-      from.push(...read.from);
-      if (read.dropped.length > 0) out.checks.push(`Not kept: ${read.dropped.join(', ')}`);
-      return read.whoByQuote ?? Array.from({ length: count }, () => read.who ?? []);
-    });
-    if (slots.some((s) => s.length > 0)) out.whoByQuote = slots;
-    if (from.length > 0) out.from = [...(out.from ?? []), ...from];
+  if (parts.length === 0) {
+    // "24#17 / — my father": only the name of that lesson.
+    const names = quotes.flatMap((q) => q.credit ?? []);
+    if (names.length > 0 && !out.body) setNames(out, names.join('; '), options);
+    return;
   }
-  if (out.from) out.from = out.from.filter((w, i, all) => all.findIndex((x) => x.title === w.title && x.author === w.author) === i);
-  return thought;
+  if (parts.length === 1) {
+    if (parts[0].credit) setNames(out, parts[0].credit, options);
+    return;
+  }
+  const slots = parts.flatMap(({ body, credit }) => {
+    const count = splitSynthesis(body).length;
+    if (!credit) return Array.from({ length: count }, () => [] as string[]);
+    const read = readWho(credit, count, options.isKnown, false, options.isWork);
+    takeCredit(out, read);
+    return read.whoByQuote ?? Array.from({ length: count }, () => read.who ?? []);
+  });
+  if (slots.some((s) => s.length > 0)) out.whoByQuote = slots;
 }
 
 /** Three or more lines of nearly the same length that go on in lower case: a printed page. */
@@ -398,24 +715,4 @@ export function brokenByPage(lines: string[]): boolean {
 
 function joinBroken(lines: string[]): string {
   return lines.join('\n').replace(/(\p{Ll})-\n(\p{Ll})/gu, '$1$2').replace(/\n+/g, ' ');
-}
-
-/** Builds a context from labels that stand above the lessons. */
-export function readContext(lines: string[], options: ReadOptions): { context: NonNullable<Block['context']>; used: boolean } {
-  const out: ReadLesson = { body: '', emptied: [], guessed: [], checks: [], lines: [0, 0] };
-  let used = false;
-  for (const line of lines) {
-    const label = readLabel(line);
-    if (!label) continue;
-    used = true;
-    const took = takeLabel(out, label, options, false);
-    if (took.who) {
-      const read = took.who.split(';').map((x) => readCredit(unlink(x), options.isKnown));
-      out.who = unique([...(out.who ?? []), ...read.flatMap((r) => r.who)]);
-      const works = read.flatMap((r) => r.from);
-      if (works.length > 0) out.from = [...(out.from ?? []), ...works];
-    }
-  }
-  const { who, from, themes, date } = out;
-  return { context: { ...(who ? { who } : {}), ...(from ? { from } : {}), ...(themes ? { themes } : {}), ...(date ? { date } : {}) }, used };
 }

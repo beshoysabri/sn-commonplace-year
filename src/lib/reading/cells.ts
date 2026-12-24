@@ -3,8 +3,10 @@
  * table, and tables with bars from a chat.
  */
 import { splitSynthesis } from '../fragments';
-import { readWho } from './names';
-import { isYes, normalizeBreaks, readDate, splitItems, western } from './text';
+import { readDate, writesMonthFirst } from './dates';
+import { readNumberLine } from './marks';
+import { inlineName, isHomely, isOnlyName, readWho } from './names';
+import { isArabic, isYes, normalizeBreaks, SENTENCE_END, splitItems, splitThemes, western, words } from './text';
 import type { Field, ReadLesson, ReadOptions } from './types';
 
 export interface Row {
@@ -54,144 +56,474 @@ export function rowsFromText(text: string): Row[] {
   return rows.filter((r) => r.cells.some((c) => c.trim()));
 }
 
-/** The first table of copied HTML, or null when it holds none. */
+// ---------------------------------------------------------------
+// Copied HTML
+// ---------------------------------------------------------------
+
+/**
+ * The cells of copied HTML, or null when the piece holds anything besides one
+ * table: a page with a table in it is a text, and its plain text has all of it.
+ */
 export function rowsFromHtml(html: string): string[][] | null {
   if (!/<table/i.test(html)) return null;
   const doc = new DOMParser().parseFromString(html, 'text/html');
-  const table = doc.querySelector('table');
-  if (!table) return null;
-  const rows = [...table.querySelectorAll('tr')].map((tr) =>
-    [...tr.querySelectorAll('td, th')].map((cell) => {
-      cell.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
-      return (cell.textContent ?? '').replace(/[\u{a0}]/gu, ' ').trim();
-    }),
-  );
+  doc.querySelectorAll('style, script, title, noscript, template').forEach((el) => el.remove());
+  const tables = doc.querySelectorAll('table');
+  if (tables.length !== 1) return null;
+  const table = tables[0];
+  const rows = cellsOf(table);
+  table.querySelectorAll('tr').forEach((tr) => tr.remove());
+  if (/[^\s\u{a0}\u{200b}\u{feff}]/u.test(doc.body.textContent ?? '')) return null;
   return rows.some((r) => r.length > 0) ? rows : null;
 }
 
-const BAR_ROW = /^\s*\|(.*)\|\s*$/;
-const BAR_RULE = /^\s*\|[\s:|-]+\|\s*$/;
-
-/** A table drawn with bars. */
-export function rowsFromBars(lines: string[]): Row[] | null {
-  if (!lines.some((l) => BAR_RULE.test(l))) return null;
-  return lines.flatMap((l, n) => {
-    const m = BAR_RULE.test(l) ? null : BAR_ROW.exec(l);
-    return m ? [{ cells: m[1].split('|').map((c) => c.trim()), lines: [n, n] as [number, number] }] : [];
+/** Rows of a table. A merged cell takes up the places it covers, and says for every row beside it what it says. */
+function cellsOf(table: HTMLTableElement): string[][] {
+  // What we copied ourselves is written exactly; elsewhere white space is only white space.
+  const exact = table.hasAttribute('data-commonplace-columns');
+  const trs = [...table.rows].filter((tr) => !/display:\s*none/i.test(tr.getAttribute('style') ?? ''));
+  const grid: string[][] = trs.map(() => []);
+  trs.forEach((tr, r) => {
+    let c = 0;
+    for (const cell of tr.cells) {
+      while (grid[r][c] !== undefined) c += 1;
+      const text = textOf(cell, exact);
+      const down = Math.min(cell.rowSpan || trs.length, trs.length - r);
+      for (let i = 0; i < down; i++) {
+        for (let k = 0; k < cell.colSpan; k++) grid[r + i][c + k] = k === 0 ? text : '';
+      }
+      c += cell.colSpan;
+    }
   });
+  return grid.map((row) => Array.from(row, (cell) => cell ?? ''));
 }
+
+const STARTS_LINE = /^(?:P|DIV|LI|UL|OL|DL|DT|DD|H[1-6]|BLOCKQUOTE|PRE|SECTION|ARTICLE|TR)$/;
+
+/**
+ * The text of a cell as a browser shows it: a line end in the source is a
+ * space (Excel breaks its source at 80 characters), `<br>` and a paragraph
+ * start a line.
+ */
+function textOf(cell: Element, exact: boolean): string {
+  const lines = [''];
+  const write = (s: string) => {
+    if (lines[lines.length - 1] || s.trim() || /\u{a0}/u.test(s)) lines[lines.length - 1] += lines[lines.length - 1] ? s : s.replace(/^ +/, '');
+  };
+  const startLine = () => {
+    if (lines[lines.length - 1]) lines.push('');
+  };
+  const walk = (node: Node, kept: boolean) => {
+    node.childNodes.forEach((child) => {
+      if (child.nodeType === Node.TEXT_NODE) {
+        const s = child.nodeValue ?? '';
+        if (exact) lines[lines.length - 1] += s;
+        else if (kept) s.split('\n').forEach((part, i) => {
+          if (i > 0) lines.push('');
+          lines[lines.length - 1] += part;
+        });
+        else write(s.replace(/[ \t\r\n\f]+/g, ' '));
+      } else if (child.nodeName === 'BR') lines.push('');
+      else if (STARTS_LINE.test(child.nodeName)) {
+        startLine();
+        walk(child, kept || child.nodeName === 'PRE');
+        startLine();
+      } else walk(child, kept);
+    });
+  };
+  walk(cell, false);
+  return lines.map((l) => l.replace(/\u{a0}/gu, ' ').trimEnd()).join('\n').trim();
+}
+
+// ---------------------------------------------------------------
+// Tables in a text
+// ---------------------------------------------------------------
+
+/** Only the mark of a list: "1.", "•", "o". What follows it behind a tab is its item, not a cell. */
+const ONLY_MARK = /^\s*(?:[([]?[\d٠-٩]{1,3}[.)\]:/-]|[-*•▪▫◦‣⁃·+–●○■□►➢✓o§])\s*$/;
+const filled = (r: Row) => r.cells.filter((c, i) => c.trim() && !(i === 0 && ONLY_MARK.test(c))).length;
 
 /** Tabs that only indent, or follow a bullet or a number, make no table. */
 export function looksLikeCells(rows: Row[]): boolean {
-  const filled = (r: Row) =>
-    r.cells.filter((c, i) => c.trim() && !(i === 0 && /^\s*(?:\d{1,3}[.)]|[-*•▪·o])\s*$/.test(c))).length;
   return rows.length > 0 && rows.filter((r) => filled(r) >= 2).length >= rows.length * 0.8;
 }
+
+export interface Table {
+  rows: Row[];
+  /** Its lines on the page: from the first to the one behind the last. */
+  from: number;
+  to: number;
+}
+
+/** The tables on a page, drawn with bars or with tabs, between whatever else stands there. */
+export function findTables(lines: string[], options: ReadOptions): Table[] {
+  if (options.split === 'cells') {
+    const rows = rowsFromText(lines.join('\n'));
+    if (looksLikeCells(rows)) return [{ rows, from: 0, to: lines.length }];
+  }
+  return [...barTables(lines), ...tabTables(lines)].sort((a, b) => a.from - b.from);
+}
+
+const BAR_ROW = /^\s*\|(.*)\|\s*$/;
+const BAR_RULE = /^\s*\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)+\|?\s*$|^\s*\|\s*:?-{2,}:?\s*\|\s*$/;
+const isBar = (s: string) => BAR_ROW.test(s) || BAR_RULE.test(s);
+
+function barTables(lines: string[]): Table[] {
+  const out: Table[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    // Without bars at its ends, only the line of dashes tells a table from a text.
+    const open = !isBar(lines[i]) && lines[i].includes('|') && BAR_RULE.test(lines[i + 1] ?? '');
+    if (!open && !isBar(lines[i])) continue;
+    let to = i;
+    while (to < lines.length && (isBar(lines[to]) || (open && lines[to].includes('|')))) to += 1;
+    const block = lines.slice(i, to);
+    const rows = block.flatMap((l, k) => (BAR_RULE.test(l) ? [] : [{ cells: barCells(l), lines: [i + k, i + k] as [number, number] }]));
+    const table = block.some((l) => BAR_RULE.test(l)) || (rows.length > 1 && rows.every((r) => r.cells.length === rows[0].cells.length && r.cells.length > 1));
+    if (table && rows.length > 0) out.push({ rows, from: i, to });
+    i = Math.max(i, to - 1);
+  }
+  return out;
+}
+
+const barCells = (line: string) =>
+  line
+    .trim()
+    .replace(/^\||(?<!\\)\|$/g, '')
+    .split(/(?<!\\)\|/)
+    .map((c) => c.replace(/\\\|/g, '|').replace(/\s*<br\s*\/?>\s*/gi, '\n').trim());
+
+function tabTables(lines: string[]): Table[] {
+  if (!lines.some((l) => l.includes('\t'))) return [];
+  const rows = rowsFromText(lines.join('\n'));
+  const isRow = (r: Row | undefined) => !!r && r.cells.length > 1 && !r.cells[0].trimStart().startsWith('\\') && filled(r) >= 2;
+  const follows = (a: Row, b: Row | undefined) => !!b && b.lines[0] === a.lines[1] + 1;
+  const runs: Row[][] = [];
+  for (let i = 0; i < rows.length; i++) {
+    if (!isRow(rows[i])) continue;
+    const run = [rows[i]];
+    // A row with one cell belongs to the table when it stands between two others.
+    while (follows(rows[i], rows[i + 1]) && (isRow(rows[i + 1]) || (follows(rows[i + 1], rows[i + 2]) && isRow(rows[i + 2])))) {
+      i += 1;
+      run.push(rows[i]);
+    }
+    const last = runs[runs.length - 1];
+    const between = last ? lines.slice(last[last.length - 1].lines[1] + 1, run[0].lines[0]) : [];
+    // An empty row in the middle of a table does not begin another one.
+    if (last && between.every((l) => !l.trim()) && !isHeader(run[0].cells) && widest(last) === widest(run)) last.push(...run);
+    else runs.push(run);
+  }
+  return runs
+    .filter((run) => {
+      const [from, to] = [run[0].lines[0], run[run.length - 1].lines[1]];
+      if (isHeader(run[0].cells) && run.length > 1) return true;
+      if (insideLesson(lines, from)) return false;
+      return run.length > 1 || (!lines[from - 1]?.trim() && !lines[to + 1]?.trim());
+    })
+    .map((run) => ({ rows: run, from: run[0].lines[0], to: run[run.length - 1].lines[1] + 1 }));
+}
+
+const widest = (rows: Row[]) => Math.max(...rows.map((r) => r.cells.length));
+
+/** Right under the number of a lesson, without a blank line between, stands its text. */
+function insideLesson(lines: string[], from: number): boolean {
+  for (let i = from; i >= 0 && lines[i].trim(); i--) if (readNumberLine(lines[i]) && !lines[i].includes('\t')) return true;
+  return false;
+}
+
+// ---------------------------------------------------------------
+// Columns
+// ---------------------------------------------------------------
 
 export type Column = 'number' | 'language' | Exclude<Field, 'body'> | 'body';
 
 /** Column names: ours, those of the plugin's exports, and other people's. */
 const COLUMN_NAMES: Array<[Column, RegExp]> = [
-  ['number', /^(#|no\.?|nr\.?|number)$/i],
-  ['title', /^title$/i],
-  ['date', /^(date|day)$/i],
-  ['important', /^(important|star|starred|★)$/i],
-  ['who', /^(who|authors?|sources?|name|said by|book author)$/i],
-  ['themes', /^(themes?|tags?)$/i],
-  ['from', /^(from|books?|work|references?|book title)$/i],
-  ['original', /^original$/i],
-  ['language', /^(language|original ?language)$/i],
-  ['body', /^(text|quote|body|highlight|lesson)$/i],
-  ['reflection', /^(reflection|notes?|thoughts?)$/i],
+  ['number', /^(#|no\.?|nr\.?|numbers?|الرقم|م)$/i],
+  ['title', /^(titles?|heading|العنوان)$/i],
+  ['date', /^(dates?|day|added|highlighted at|التاريخ|اليوم)$/i],
+  ['important', /^(important|stars?|starred|★|favou?rite)$/i],
+  ['who', /^(who|authors?|sources?|names?|said by|by|person|people|speaker|book author|القائل|المؤلف|الكاتب|الاسم)$/i],
+  ['themes', /^(themes?|tags?|topics?|subjects?|keywords?|الموضوع|المواضيع|الوسوم)$/i],
+  ['from', /^(from|books?|works?|references?|book title|الكتاب|المصدر|المرجع)$/i],
+  ['original', /^(original|original text|الأصل|النص الأصلي)$/i],
+  ['language', /^(language|original ?language|اللغة)$/i],
+  ['body', /^(texts?|quotes?|quotations?|body|highlights?|lessons?|sayings?|النص|الاقتباس|المقولة|القول|الدرس)$/i],
+  ['reflection', /^((?:my )?(?:reflections?|notes?|thoughts?|comments?)|annotation|ملاحظات|ملاحظة|تأمل|خواطر|تعليق)$/i],
   ['links', /^(see also|linked ?lessons)$/i],
   ['shareable', /^(shareable|visibility)$/i],
 ];
+/** What our own file says for itself. */
+const OURS = /^(created ?at|updated ?at)$/i;
+/** "Arabic" beside "Quote" is the text it came in. */
+const LANGUAGE =
+  /^(arabic|latin|greek|hebrew|aramaic|coptic|persian|turkish|french|german|spanish|italian|portuguese|dutch|russian|chinese|japanese|english|عربي|العربية|الإنجليزية)(?: (?:text|original|version))?$/i;
 
 export function columnNamed(name: string): Column | null {
   return COLUMN_NAMES.find(([, pattern]) => pattern.test(name.trim()))?.[0] ?? null;
 }
 
-export const LESSON_NUMBER = /^(?:\d{4}|\d{2})\s*[#.]\s*\d{1,4}(?:[a-z]|-\d+)?$/i;
+export const LESSON_NUMBER = /^(?:(?:\d{4}|\d{2})\s*#|20\d\d\s*\.)\s*\d{1,4}(?:[a-z]|-\d+)?$/i;
+const isLessonNumber = (s: string) => LESSON_NUMBER.test(western(s));
+
+export interface Columns {
+  columns: Array<Column | null>;
+  header: boolean;
+  /** Columns that were recognised by nothing but their looks. */
+  guessed: Column[];
+}
+
+/** A row that holds nothing but names of columns. */
+function isHeader(row: string[]): boolean {
+  const cells = row.map((c) => c.trim()).filter(Boolean);
+  const named = cells.map((c) => columnNamed(c) ?? (LANGUAGE.test(c) ? 'original' : null));
+  const known = named.filter(Boolean).length;
+  if (named.includes('body') && known > 1) return true;
+  if (named.includes('body') && cells.every((c) => words(c).length <= 3)) return true;
+  return known >= 2 && (named.includes('number') || known >= cells.length * 0.6) && cells.every((c) => words(c).length <= 4);
+}
 
 /** What each column holds: from its name, else from what stands in it. */
-export function findColumns(rows: string[][], options: ReadOptions): { columns: Array<Column | null>; header: boolean } {
-  const named = rows[0].map(columnNamed);
-  if (named.includes('body') || (named.includes('number') && named.filter(Boolean).length >= 2)) {
-    return { columns: named, header: true };
-  }
+export function findColumns(rows: string[][], options: ReadOptions): Columns {
+  if (isHeader(rows[0])) return { columns: fromNames(rows[0]), header: true, guessed: [] };
   const width = Math.max(...rows.map((r) => r.length));
-  const values = (c: number) => rows.map((r) => (r[c] ?? '').trim()).filter(Boolean);
-  const mostly = (c: number, test: (v: string) => boolean) => {
-    const v = values(c);
-    return v.length > 0 && v.filter(test).length >= v.length * 0.6;
-  };
-  const columns: Array<Column | null> = Array.from({ length: width }, (_, c) =>
-    mostly(c, (v) => LESSON_NUMBER.test(v)) ? 'number' : mostly(c, (v) => !!readDate(v, options.year)) ? 'date' : null,
-  );
-  const size = (c: number) => values(c).reduce((sum, v) => sum + v.length, 0);
-  const free = columns.map((_, c) => c).filter((c) => !columns[c] && values(c).length > 0);
+  const values = Array.from({ length: width }, (_, c) => rows.map((r) => (r[c] ?? '').trim()).filter(Boolean));
+  const mostly = (c: number, test: (v: string) => boolean) => values[c].length > 0 && values[c].filter(test).length >= values[c].length * 0.6;
+  const columns: Array<Column | null> = values.map((v, c) => {
+    if (mostly(c, isLessonNumber) || isYearNumber(v, options.year)) return 'number';
+    if (mostly(c, (x) => readDate(x, options.year, false) !== null)) return 'date';
+    return c === 0 && counts(v) ? 'number' : null;
+  });
+  const free = columns.map((_, c) => c).filter((c) => !columns[c] && values[c].length > 0);
+  const size = (c: number) => values[c].reduce((sum, v) => sum + v.length, 0);
   const longest = [...free].sort((a, b) => size(b) - size(a))[0];
-  if (longest !== undefined) columns[longest] = 'body';
-  for (const c of free.filter((x) => x !== longest)) {
-    const role = (['who', 'from', 'themes'] as const).find((r) => !columns.includes(r));
-    if (role) columns[c] = role;
+  // Under numbers a column of single words fills in lessons; it is not their text.
+  const texts = longest !== undefined && (!columns.includes('number') || mostly(longest, isText));
+  if (texts) columns[longest] = 'body';
+  const rest = free.filter((c) => !texts || c !== longest);
+  const guessed = giveRoles(columns, rest, values, options, ourOwnOrder(columns, width));
+  return { columns, header: false, guessed };
+}
+
+/** "26.01, 26.02, 26.03" in the year 2026 are numbers; "12.03, 14.04" are days. */
+function isYearNumber(values: string[], year: number): boolean {
+  const own = new RegExp(`^${String(year % 100).padStart(2, '0')}\\.\\d{1,3}$`);
+  return values.length > 1 && values.every((v) => own.test(western(v)));
+}
+
+/** 1, 2, 3: the rows are counted. */
+function counts(values: string[]): boolean {
+  const numbers = values.map((v) => /^#?(\d{1,3})[.)]?$/.exec(western(v))?.[1]).map(Number);
+  return values.length > 1 && numbers.every((n, i) => n > 0 && (i === 0 || n > numbers[i - 1]));
+}
+
+const isText = (v: string) =>
+  SENTENCE_END.test(v) || /["“”»\n]/.test(v) || words(v).length > (isArabic(v) ? 3 : 5) || (words(v).length === 5 && !/[,،;]/.test(v) && !isOnlyName(v));
+
+function fromNames(row: string[]): Array<Column | null> {
+  const named = row.map((c) => columnNamed(c));
+  const spoken = row.flatMap((c, i) => (!named[i] && LANGUAGE.test(c.trim()) ? [i] : []));
+  // Two languages and no "Quote": English is what he reads, the other is where it comes from.
+  if (!named.includes('body') && spoken.length > 0) {
+    const body = spoken.find((i) => /^(english|الإنجليزية)/i.test(row[i].trim())) ?? spoken[0];
+    named[body] = 'body';
   }
-  return { columns, header: false };
+  if (!named.includes('original')) {
+    const other = spoken.find((i) => !named[i]);
+    if (other !== undefined) named[other] = 'original';
+  }
+  return named;
+}
+
+type Role = 'who' | 'themes' | 'from';
+const ROLES: Role[] = ['who', 'themes', 'from'];
+/** The order of our own table; copied without its header, it comes back from a spreadsheet like this. */
+const OUR_ORDER: Column[] = ['number', 'body', 'who', 'themes', 'from', 'date', 'title', 'reflection', 'original'];
+
+function ourOwnOrder(columns: Array<Column | null>, width: number): boolean {
+  if (width !== 6 && width !== OUR_ORDER.length) return false;
+  return columns.every((c, i) => c === null || c === OUR_ORDER[i]) && columns[0] === 'number' && columns[1] === 'body';
+}
+
+/** Who, themes and book: by what the year knows, by how they look, then by the order of our own table. */
+function giveRoles(columns: Array<Column | null>, free: number[], values: string[][], options: ReadOptions, ours: boolean): Column[] {
+  const parts = (c: number) => values[c].flatMap((v) => v.split(/\s*[;؛,،]\s*|\s+\/\s+/)).filter(Boolean);
+  const share = (list: string[], test: (v: string) => boolean) => (list.length === 0 ? 0 : list.filter(test).length / list.length);
+  const knows = { who: options.isKnown, themes: options.isTheme, from: options.isWork };
+  const known = (c: number, role: Role) => Math.max(share(values[c], (v) => !!knows[role]?.(v)), share(parts(c), (v) => !!knows[role]?.(v)));
+  const looks = (c: number, role: Role) => {
+    if (role === 'themes') return share(parts(c), (v) => /^\p{Ll}/u.test(v) && words(v).length <= 3 && !isHomely(v));
+    if (role === 'who') return share(values[c], (v) => isHomely(v) || (isOnlyName(v) && words(v).length > 1));
+    return share(values[c], (v) => /^\p{Lu}/u.test(v) && (!isOnlyName(v) || words(v).length === 1));
+  };
+  const wanted = ours ? free.map((c) => OUR_ORDER[c]) : null;
+  if (wanted && !free.some((c) => ROLES.some((r) => r !== OUR_ORDER[c] && known(c, r) > 0.5 && known(c, OUR_ORDER[c] as Role) < 0.5))) {
+    free.forEach((c, i) => (columns[c] = wanted[i]));
+    return [];
+  }
+  // The best way to share the roles out; at equal marks, in our own order.
+  let best: { score: number; roles: Role[] } = { score: -1, roles: [] };
+  const list = free.slice(0, ROLES.length);
+  const tryOut = (roles: Role[], score: number) => {
+    if (roles.length === list.length) {
+      const order = roles.every((r, i) => i === 0 || ROLES.indexOf(r) > ROLES.indexOf(roles[i - 1]));
+      const total = score + (order ? 0.6 : 0) + (roles.includes('who') ? 0.3 : 0) + (roles.includes('themes') ? 0.1 : 0);
+      if (total > best.score) best = { score: total, roles };
+      return;
+    }
+    const c = list[roles.length];
+    for (const r of ROLES) if (!roles.includes(r)) tryOut([...roles, r], score + 10 * known(c, r) + 2 * looks(c, r));
+  };
+  tryOut([], 0);
+  list.forEach((c, i) => (columns[c] = best.roles[i]));
+  return list.flatMap((c, i) => (known(c, best.roles[i]) < 0.5 ? [best.roles[i]] : []));
+}
+
+// ---------------------------------------------------------------
+// Rows as lessons
+// ---------------------------------------------------------------
+
+const WORDS: Partial<Record<Column, string>> = { who: 'Who', themes: 'Themes', from: 'From' };
+
+/** Rows as lessons, and the rows that say nothing about any. A second header begins a second table. */
+export function readRows(rows: Row[], options: ReadOptions): { lessons: ReadLesson[]; rest: Row[] } {
+  const lessons: ReadLesson[] = [];
+  const rest: Row[] = [];
+  const starts = rows.flatMap((r, i) => (i === 0 || isHeader(r.cells) ? [i] : []));
+  starts.forEach((from, k) => {
+    const part = rows.slice(from, starts[k + 1] ?? rows.length);
+    const found = findColumns(part.map((r) => r.cells), options);
+    const table = tableOf(part, found, options);
+    let first = true;
+    for (const row of part.slice(found.header ? 1 : 0)) {
+      const lesson = lessonFromCells(row.cells, table, options);
+      if (!lesson) {
+        rest.push(row);
+        continue;
+      }
+      // Said once for the whole table.
+      if (first && found.guessed.length > 0) note(lesson, `The columns are a guess: ${found.guessed.map((c) => WORDS[c]).join(', ')}`);
+      first = false;
+      lessons.push({ ...lesson, lines: row.lines });
+    }
+    if (found.header && part.length === 1) rest.push(part[0]);
+  });
+  return { lessons, rest };
 }
 
 /** Rows as lessons. An empty cell under a column that is there means "empty". */
-export function lessonsFromRows(rows: Row[], options: ReadOptions): ReadLesson[] {
-  if (rows.length === 0) return [];
-  const { columns, header } = findColumns(rows.map((r) => r.cells), options);
-  return rows.slice(header ? 1 : 0).flatMap((row) => {
-    const lesson = lessonFromCells(row.cells, columns, header, options);
-    return lesson ? [{ ...lesson, lines: row.lines }] : [];
-  });
+export const lessonsFromRows = (rows: Row[], options: ReadOptions): ReadLesson[] => (rows.length === 0 ? [] : readRows(rows, options).lessons);
+
+interface TableOf {
+  columns: Array<Column | null>;
+  /** The names in the header, for speaking of cells that have no place. */
+  names: string[] | null;
+  /** From a column that is called "Arabic". */
+  language?: string;
+  monthFirst: boolean;
 }
 
-function lessonFromCells(
-  cells: string[],
-  columns: Array<Column | null>,
-  header: boolean,
-  options: ReadOptions,
-): ReadLesson | null {
-  const out: ReadLesson = { body: '', emptied: [], guessed: [], checks: [], lines: [0, 0] };
-  const value = (column: Column) => {
-    const at = columns.indexOf(column);
-    return at < 0 ? null : (cells[at] ?? '').trim();
+function tableOf(rows: Row[], { columns, header }: Columns, options: ReadOptions): TableOf {
+  void options;
+  const names = header ? rows[0].cells.map((c) => c.trim()) : null;
+  const at = columns.indexOf('original');
+  const date = columns.indexOf('date');
+  const spoken = at >= 0 && names ? LANGUAGE.exec(names[at] ?? '') : null;
+  return {
+    columns,
+    names,
+    ...(spoken ? { language: spoken[1].toLowerCase() } : {}),
+    monthFirst: date >= 0 && writesMonthFirst(rows.map((r) => (r.cells[date] ?? '').trim())),
   };
-  out.body = (value('body') ?? '').split('\n').map((l) => l.trim()).join('\n').trim();
-  const number = value('number');
-  if (number) out.number = number;
+}
+
+function note(out: ReadLesson, check: string) {
+  out.checks.push(check);
+  out.unused = [...(out.unused ?? []), `Check: ${check}`];
+}
+
+function drop(out: ReadLesson, what: string) {
+  out.checks.push(`Not kept: ${what}`);
+  out.unused = [...(out.unused ?? []), `Not kept: ${what}`];
+}
+
+/** Columns that may stand there twice ("Tags" and "Topic"): what they say is put together. */
+const JOINED: Partial<Record<Column, string>> = { who: '; ', themes: ', ', from: '; ', reflection: '\n\n' };
+
+function lessonFromCells(cells: string[], table: TableOf, options: ReadOptions): ReadLesson | null {
+  const { columns, names } = table;
+  const header = names !== null;
+  const out: ReadLesson = { body: '', emptied: [], guessed: [], checks: [], lines: [0, 0] };
+  const cell = (i: number) => (cells[i] ?? '').trim();
+  const value = (column: Column) => {
+    const at = columns.flatMap((c, i) => (c === column ? [i] : []));
+    if (at.length === 0) return null;
+    return JOINED[column] ? at.map(cell).filter(Boolean).join(JOINED[column]) : cell(at[0]);
+  };
   const take = (field: Field, set: (text: string) => void) => {
     const text = value(field as Column);
     if (text === null) return;
     if (text) set(text);
     else if (header) out.emptied.push(field);
   };
+  out.body = (value('body') ?? '').split('\n').map((l) => l.trim()).join('\n').trim();
+  const number = value('number');
+  if (number) out.number = western(number).replace(/[.)]$/, '');
   take('title', (t) => (out.title = t));
   take('important', (t) => (out.important = isYes(t)));
-  take('who', (t) => {
-    // With a column for the work, a comma belongs to the name.
-    const known = columns.includes('from') ? () => true : options.isKnown;
-    const read = readWho(t, splitSynthesis(out.body).length, known);
-    if (read.whoByQuote) out.whoByQuote = read.whoByQuote;
-    else out.who = read.who;
-    if (read.from.length > 0) out.from = read.from;
-    if (read.mismatch) out.checks.push(read.mismatch);
-  });
-  take('from', (t) => (out.from = t.split(/\s+\/\s+/).flatMap((x) => splitItems(x, ';')).map((title) => ({ title }))));
-  take('themes', (t) => (out.themes = splitItems(western(t), ',')));
+  take('who', (t) => takeWho(out, t, columns, options));
+  if (!columns.includes('who')) takeInline(out, options);
+  take('from', (t) => (out.from = t.split(/\s+\/\s+/).flatMap((x) => splitItems(x, ';؛')).map((title) => ({ title }))));
+  take('themes', (t) => (out.themes = [...new Set(splitThemes(t))]));
   take('date', (t) => {
-    const date = readDate(t.replace(/T.*$/, ''), options.year, true);
+    const date = readDate(t, options.year, true, table.monthFirst);
     if (date) out.date = date;
-    else out.checks.push(`“${t}” is not a date`);
+    else {
+      out.checks.push(`“${t}” is not a date`);
+      out.unused = [...(out.unused ?? []), `Date: ${t}`];
+    }
   });
   take('reflection', (t) => (out.reflection = t));
   take('original', (t) => (out.original = t));
   take('links', (t) => (out.links = splitItems(western(t), ',')));
   take('shareable', (t) => (out.shareable = isYes(t)));
-  const language = value('language');
+  const language = value('language') || table.language;
   if (language && out.original) out.language = language;
-  return out.body || out.title || out.original || (out.number && header) ? out : null;
+  dropRest(out, cells, table);
+  return out.body || out.title || out.original || (out.number && saysMore(out, header)) ? out : null;
+}
+
+const saysMore = (out: ReadLesson, header: boolean) =>
+  header || !!(out.who?.length || out.whoByQuote || out.from || out.themes || out.date || out.reflection || out.checks.length);
+
+function takeWho(out: ReadLesson, text: string, columns: Array<Column | null>, options: ReadOptions) {
+  // With a column for the work, a comma belongs to the name.
+  const known = columns.includes('from') ? () => true : options.isKnown;
+  const read = readWho(text, splitSynthesis(out.body).length, known, false, options.isWork);
+  if (read.whoByQuote) out.whoByQuote = read.whoByQuote;
+  else out.who = read.who;
+  if (read.from.length > 0) out.from = read.from;
+  if (read.mismatch) out.checks.push(read.mismatch);
+  if (read.dropped.length > 0) drop(out, read.dropped.join(', '));
+  for (const title of read.unsure) note(out, `“${title}” is taken as the book`);
+}
+
+/** Where no column is for names, they stand in the text. */
+function takeInline(out: ReadLesson, options: ReadOptions) {
+  const found = out.body.includes('\n') ? null : inlineName(out.body, { isKnown: options.isKnown });
+  if (!found || found.guess) return;
+  out.body = found.text;
+  takeWho(out, found.credit, [], options);
+}
+
+/** Cells without a column of ours are named: nothing goes without a word. */
+function dropRest(out: ReadLesson, cells: string[], { columns, names }: TableOf) {
+  const seen = new Set<Column>();
+  cells.forEach((raw, i) => {
+    const text = raw.trim().replace(/\s*\n\s*/g, ' ');
+    const column = columns[i] ?? null;
+    const again = column && seen.has(column) && !JOINED[column];
+    if (column) seen.add(column);
+    if (!text || (column && !again) || OURS.test(names?.[i] ?? '')) return;
+    drop(out, names?.[i] ? `${names[i]} ${text}` : text);
+  });
 }
