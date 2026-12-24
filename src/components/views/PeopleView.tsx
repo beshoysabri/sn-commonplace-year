@@ -11,7 +11,7 @@ import {
   PlusIcon,
   EditIcon,
 } from '../../lib/icons';
-import { asInk, asLine, hexToRgba, contrastColor } from '../../lib/colors';
+import { asFill, asInk, asLine, hexToRgba, contrastColor } from '../../lib/colors';
 import { initials } from '../../lib/arabic';
 import { compareNumbers } from '../../lib/numbering';
 import { fold } from '../../lib/similar';
@@ -302,7 +302,7 @@ function SourcePage({
                   borderColor: asLine(s.color, 30),
                 }}
               >
-                <span className="cp-source-chip-dot" style={{ background: s.color }} />
+                <span className="cp-source-chip-dot" style={{ background: asFill(s.color) }} />
                 <span>{s.name}</span>
                 <span className="cp-source-copresence-count">×{count}</span>
               </button>

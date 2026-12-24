@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { asFill } from '../../lib/colors';
 import { CloseIcon, PlusIcon } from '../../lib/icons';
 import { useEvent, useMedia } from '../../lib/hooks';
 import { fold, textKey } from '../../lib/similar';
@@ -205,7 +206,7 @@ export function MultiSelectChips({ label, options, selectedIds, onChange, onCrea
         <div ref={list} id={listId} tabIndex={-1} className="cp-mschips-menu" role="listbox" aria-label={label} data-takes-keys="" onMouseDown={(e) => e.preventDefault()}>
           {found.map((o, i) => (
             <button key={o.id} id={`${listId}-${i}`} type="button" role="option" aria-selected={i === at} tabIndex={-1} className={`cp-mschips-suggestion ${i === at ? 'at' : ''}`} onClick={() => add([o.id])}>
-              {o.color && <span className="cp-mschips-dot" style={{ background: o.color }} />}
+              {o.color && <span className="cp-mschips-dot" style={{ background: asFill(o.color) }} />}
               <span dir="auto">{o.label}</span>
               {o.hint && (
                 <span className="cp-mschips-hint" dir="auto">

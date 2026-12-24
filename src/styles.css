@@ -2400,9 +2400,13 @@ input.cp-input, select.cp-input { height: 36px; }
 }
 .cp-insights-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(6, 1fr);
   gap: 12px;
   margin-bottom: 20px;
+}
+@media (max-width: 1199px) {
+  /* Two rows of three, not five and one. */
+  .cp-insights-cards { grid-template-columns: repeat(3, 1fr); }
 }
 .cp-insights-grid {
   display: grid;

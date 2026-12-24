@@ -60,6 +60,9 @@ export function colorFromString(s: string): string {
 export const asInk = (hex: string, share = 34): string =>
   `color-mix(in srgb, ${hex} ${share}%, var(--cp-fg))`;
 
+/** The same for a dot, a band or a bar: nearly the colour itself, never lost on the page. */
+export const asFill = (hex: string): string => asInk(hex, 75);
+
 /** The same for a chip's or a card's edge. */
 export const asLine = (hex: string, share: number): string =>
   `color-mix(in srgb, ${asInk(hex, 75)} ${share}%, transparent)`;
