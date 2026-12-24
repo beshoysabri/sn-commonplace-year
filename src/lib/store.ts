@@ -258,7 +258,8 @@ export class YearStore {
       if (this.past.length > MAX_STEPS) this.past.shift();
     }
     this.future = [];
-    this.set({ data: after, ...(drafts ? { draft: drafts.after } : {}), undo: label, redo: null });
+    // The message below speaks of the last change: this one takes its place.
+    this.set({ data: after, ...(drafts ? { draft: drafts.after } : {}), undo: label, redo: null, toast: null });
     this.dirty = true;
     this.flush();
     if (toast) this.toast(toast, { label: 'Undo', run: () => this.undoStep(step) });
@@ -266,49 +267,32 @@ export class YearStore {
   }
 
   undo() {
-    if (this.past.length === 0 || this.refuse()) return;
-    const step = this.past.pop()!;
-    this.future.push(step);
-    this.revert(step, step.after, step.before, step.draft && [step.draft.after, step.draft.before]);
-    this.toast(`Undone: ${lowerFirst(step.label)}`, { label: 'Redo', run: () => this.redo() });
+    this.undoStep(this.past[this.past.length - 1]);
   }
 
   redo() {
     if (this.future.length === 0 || this.refuse()) return;
     const step = this.future.pop()!;
     this.past.push(step);
-    this.revert(step, step.before, step.after, step.draft && [step.draft.before, step.draft.after]);
-    this.dismissToast(this.state.toast?.id ?? 0);
+    this.revert(step.before, step.after, step.draft && [step.draft.before, step.draft.after]);
+    this.toast(`Done again: ${lowerFirst(step.label)}`, { label: 'Undo', run: () => this.undoStep(step) });
   }
 
-  /** The Undo button of a message: takes back that change, whatever was done since. */
-  private undoStep(step: Step) {
-    const at = this.past.indexOf(step);
-    if (at < 0) return;
-    if (at === this.past.length - 1) {
-      this.undo();
-      return;
-    }
-    if (this.refuse()) return;
+  /** Takes back one change, also when others were made since: those stay. */
+  private undoStep(step: Step | undefined) {
+    const at = step ? this.past.indexOf(step) : -1;
+    if (!step || at < 0 || this.refuse()) return;
     this.past.splice(at, 1);
-    const before = this.state.data;
-    this.revert(step, step.after, step.before);
-    this.past.push({ label: `Undo: ${lowerFirst(step.label)}`, before, after: this.state.data });
-    this.set({ undo: this.past[this.past.length - 1].label });
-    this.toast(`Undone: ${lowerFirst(step.label)}`);
+    this.future.push(step);
+    this.revert(step.after, step.before, step.draft && [step.draft.after, step.draft.before]);
+    this.toast(sayUndone(step.label), { label: 'Redo', run: () => this.redo() });
   }
 
   /**
    * Goes from one state of a step to the other. When the year has moved on
    * since (another device, other changes), only what the step did is taken back.
    */
-  private revert(
-    step: Step,
-    from: CommonplaceYear,
-    to: CommonplaceYear,
-    draft?: [Draft | null, Draft | null],
-  ) {
-    void step;
+  private revert(from: CommonplaceYear, to: CommonplaceYear, draft?: [Draft | null, Draft | null]) {
     const now = this.state.data;
     const data = now === from ? to : mergeYears(from, to, now);
     const label = (steps: Step[]) => steps[steps.length - 1]?.label ?? null;
@@ -365,6 +349,13 @@ export class YearStore {
 }
 
 const lowerFirst = (s: string) => (/^\p{Lu}\p{Ll}/u.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
+
+/** What was deleted is back; anything else is named. */
+function sayUndone(label: string): string {
+  const [, gone] = /^Delete (.+)$/.exec(label) ?? [];
+  if (!gone) return `Undone: ${lowerFirst(label)}`;
+  return `${gone} ${/^\d+ lessons$/.test(gone) ? 'are' : 'is'} back.`;
+}
 
 /** Cleared on one side means cleared; text typed on both sides is kept, one after the other. */
 function mergeDrafts(was: Draft | null, mine: Draft | null, theirs: Draft | null): Draft | null {

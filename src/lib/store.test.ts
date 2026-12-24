@@ -261,6 +261,65 @@ describe('YearStore inside Standard Notes', () => {
     expect(lesson(data, '23#1').important).toBe(true);
   });
 
+  describe('the message about a change', () => {
+    const toast = () => store.getSnapshot().toast;
+    const press = () => toast()!.action!.run();
+    const starred = () => store.getSnapshot().data.lessons.filter((l) => l.important).map((l) => l.number);
+
+    it('goes when something else is changed, so its button never speaks of an older one', () => {
+      open();
+      store.change('Star 23#1', star('23#1'), { toast: '23#1 starred.' });
+      expect(toast()).toMatchObject({ text: '23#1 starred.', action: { label: 'Undo' } });
+      store.change('Star 23#5', star('23#5'));
+      expect(toast()).toBeNull();
+      store.undo();
+      expect(toast()).toMatchObject({ text: 'Undone: star 23#5', action: { label: 'Redo' } });
+      // A Redo would have nothing to do any more after this.
+      store.change('Star off 23#2', star('23#2'));
+      expect(toast()).toBeNull();
+      expect(store.getSnapshot().redo).toBeNull();
+    });
+
+    it('its Redo and Undo take turns, and both say what they did', () => {
+      open();
+      store.change('Star 23#1', star('23#1'));
+      store.undo();
+      press();
+      expect(toast()).toMatchObject({ text: 'Done again: star 23#1', action: { label: 'Undo' } });
+      expect(starred()).toContain('23#1');
+      press();
+      expect(toast()).toMatchObject({ text: 'Undone: star 23#1', action: { label: 'Redo' } });
+      expect(starred()).not.toContain('23#1');
+    });
+
+    it('an earlier change taken back leaves the later ones, and no step of its own', () => {
+      open();
+      store.change('Star 23#1', star('23#1'), { toast: '23#1 starred.' });
+      const undo = toast()!.action!;
+      store.change('Star 23#5', star('23#5'));
+      undo.run();
+      expect(starred()).toEqual(['23#2', '23#3', '23#4', '23#5']);
+      expect(store.getSnapshot()).toMatchObject({ undo: 'Star 23#5', redo: 'Star 23#1' });
+      store.undo();
+      expect(toast()!.text).toBe('Undone: star 23#5');
+      expect(starred()).toEqual(['23#2', '23#3', '23#4']);
+      store.redo();
+      store.redo();
+      expect(starred()).toEqual(['23#1', '23#2', '23#3', '23#4', '23#5']);
+    });
+
+    it('says that what was deleted is back', () => {
+      open();
+      const without = (...gone: string[]) => (y: CommonplaceYear) => ({ ...y, lessons: y.lessons.filter((l) => !gone.includes(l.number)) });
+      store.change('Delete 23#4', without('23#4'), { toast: '23#4 deleted.' });
+      press();
+      expect(toast()!.text).toBe('23#4 is back.');
+      store.change('Delete 2 lessons', without('23#4', '23#5'));
+      store.undo();
+      expect(toast()!.text).toBe('2 lessons are back.');
+    });
+  });
+
   it('undoing an Add gives the text back, together with what was typed since', () => {
     open();
     store.setDraft({ text: '24 quotes' });
