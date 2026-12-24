@@ -143,16 +143,6 @@ export const RedoIcon = (p: IconProps) =>
     </>,
   );
 
-/** Opening quotation marks: other people's words. */
-export const QuoteIcon = (p: IconProps) =>
-  svg(
-    p,
-    <>
-      <path d="M6.5 4C4 4.5 2.5 6.5 2.5 9v3h4V8.5h-2" />
-      <path d="M13.5 4c-2.5.5-4 2.5-4 5v3h4V8.5h-2" />
-    </>,
-  );
-
 export const SearchIcon = (p: IconProps) =>
   svg(
     p,

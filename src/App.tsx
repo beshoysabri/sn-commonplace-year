@@ -75,6 +75,8 @@ function App({ store: given }: { store?: YearStore }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [otdDismissed, setOtdDismissed] = useState(false);
+  /** Whose page is open in People. */
+  const [person, setPerson] = useState<UUID | null>(null);
   const [waitingSeen, setWaitingSeen] = useState(false);
   const [slow, setSlow] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -92,6 +94,7 @@ function App({ store: given }: { store?: YearStore }) {
     setShowImportantOnly(false);
     setOtdDismissed(false);
     setWaitingSeen(false);
+    setPerson(null);
   }
 
   useEffect(() => {
@@ -275,7 +278,7 @@ function App({ store: given }: { store?: YearStore }) {
         )}
         {view === 'calendar' && <CalendarView data={data} onOpenLesson={openFromView} showImportantOnly={showImportantOnly} searchQuery={searchQuery} />}
         {view === 'people' && (
-          <PeopleView data={data} onOpenLesson={openFromView} onOpenSource={(source) => openEntity('sources', source.id)} onNewSource={() => openEntity('sources', null)} />
+          <PeopleView data={data} selectedId={person} onSelect={setPerson} onOpenLesson={openFromView} onOpenSource={(source) => openEntity('sources', source.id)} onNewSource={() => openEntity('sources', null)} />
         )}
         {view === 'themes' && (
           <ThemesView data={data} onOpenLesson={openFromView} onOpenTheme={(theme) => openEntity('themes', theme.id)} onNewTheme={() => openEntity('themes', null)} />
@@ -289,39 +292,44 @@ function App({ store: given }: { store?: YearStore }) {
           </Suspense>
         )}
       </ErrorBoundary>
-      {dialog?.kind === 'lesson' && (
-        <LessonWindow
-          key={dialog.turn}
-          store={store}
-          data={data}
-          locked={locked}
-          id={dialog.id}
-          seed={dialog.seed}
-          among={dialog.among}
-          onGo={(id, seed) => openLesson(id, dialog.among, seed)}
-          onClose={() => setDialog(null)}
-          onDesk={() => {
-            setDialog(null);
-            goWrite();
-          }}
-        />
-      )}
-      {dialog?.kind === 'entity' && (
-        <EntityWindow
-          key={dialog.start ? 'again' : (dialog.id ?? 'new')}
-          store={store}
-          data={data}
-          locked={locked}
-          kind={dialog.list}
-          id={dialog.id}
-          start={dialog.start}
-          onClose={() => setDialog(null)}
-          onAgain={(start) => openEntity(dialog.list, null, start)}
-        />
-      )}
-      {dialog?.kind === 'year' && <YearWindow store={store} data={data} locked={locked} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'export' && <ExportDialog data={data} canSave={store.canDownload} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'shortcuts' && <ShortcutsHelp onClose={() => setDialog(null)} />}
+      <ErrorBoundary resetKey={dialog}>
+        {dialog?.kind === 'lesson' && (
+          <LessonWindow
+            key={dialog.turn}
+            store={store}
+            data={data}
+            locked={locked}
+            id={dialog.id}
+            seed={dialog.seed}
+            among={dialog.among}
+            onGo={(id, seed) => openLesson(id, dialog.among, seed)}
+            onClose={() => setDialog(null)}
+            onDesk={() => {
+              setDialog(null);
+              goWrite();
+            }}
+          />
+        )}
+        {dialog?.kind === 'entity' && (
+          <EntityWindow
+            key={dialog.start ? 'again' : (dialog.id ?? 'new')}
+            store={store}
+            data={data}
+            locked={locked}
+            kind={dialog.list}
+            id={dialog.id}
+            start={dialog.start}
+            onClose={(id) => {
+              setDialog(null);
+              if (id && dialog.list === 'sources') setPerson(id);
+            }}
+            onAgain={(start) => openEntity(dialog.list, null, start)}
+          />
+        )}
+        {dialog?.kind === 'year' && <YearWindow store={store} data={data} locked={locked} onClose={() => setDialog(null)} />}
+        {dialog?.kind === 'export' && <ExportDialog data={data} canSave={store.canDownload} onClose={() => setDialog(null)} />}
+        {dialog?.kind === 'shortcuts' && <ShortcutsHelp onClose={() => setDialog(null)} />}
+      </ErrorBoundary>
     </>,
     writing ? 'cp-app-writing' : '',
   );

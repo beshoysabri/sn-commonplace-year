@@ -14,6 +14,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { asFill } from '../../lib/colors';
 import type { CommonplaceYear } from '../../types/commonplace';
 import { StatsCard } from '../shared/StatsCard';
 import { EmptyState } from '../shared/EmptyState';
@@ -191,7 +192,7 @@ export function InsightsView({ data }: InsightsViewProps) {
                   data={sources.map((s) => ({
                     name: s.source.name,
                     count: s.count,
-                    fill: s.source.color,
+                    fill: asFill(s.source.color),
                   }))}
                   layout="vertical"
                   margin={{ top: 4, right: 16, left: 20, bottom: 0 }}
@@ -221,7 +222,7 @@ export function InsightsView({ data }: InsightsViewProps) {
                   />
                   <Bar dataKey="count" radius={[0, 4, 4, 0]}>
                     {sources.map((s) => (
-                      <Cell key={s.source.id} fill={s.source.color} />
+                      <Cell key={s.source.id} fill={asFill(s.source.color)} />
                     ))}
                   </Bar>
                 </BarChart>
@@ -263,18 +264,19 @@ export function InsightsView({ data }: InsightsViewProps) {
                   />
                   <Pie
                     data={themes.map((t) => ({
-                      name: t.name,
+                      name: t.theme ? t.name : 'without a theme',
                       value: t.count,
-                      fill: t.color,
+                      fill: asFill(t.color),
                     }))}
                     dataKey="value"
                     nameKey="name"
                     innerRadius={55}
                     outerRadius={90}
                     paddingAngle={2}
+                    stroke="none"
                   >
                     {themes.map((t, i) => (
-                      <Cell key={i} fill={t.color} />
+                      <Cell key={i} fill={asFill(t.color)} />
                     ))}
                   </Pie>
                 </PieChart>
@@ -332,13 +334,13 @@ export function InsightsView({ data }: InsightsViewProps) {
                 <li key={i} className="cp-insights-pair">
                   <span
                     className="cp-insights-pair-dot"
-                    style={{ background: p.a.color }}
+                    style={{ background: asFill(p.a.color) }}
                   />
                   <span>{p.a.name}</span>
                   <span className="cp-insights-pair-sep">&amp;</span>
                   <span
                     className="cp-insights-pair-dot"
-                    style={{ background: p.b.color }}
+                    style={{ background: asFill(p.b.color) }}
                   />
                   <span>{p.b.name}</span>
                   <span className="cp-insights-pair-count">×{p.count}</span>

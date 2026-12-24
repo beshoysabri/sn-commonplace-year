@@ -67,7 +67,7 @@ export function YearWindow({ store, data, locked, onClose }: { store: YearStore;
         </fieldset>
         <fieldset className="cp-form-field">
           <legend className="cp-form-label">New lessons</legend>
-          {tick('autoNumber', 'Number them by themselves')}
+          {tick('autoNumber', 'Get the next number automatically')}
         </fieldset>
         <Field label="Number format" hint="YY or YYYY stands for the year, N for the number, NNN for 001. YY#N makes 23#1.">
           <input className="cp-input" value={form.numberFormat} readOnly={locked} placeholder="YY#N" onChange={(e) => set({ ...form, numberFormat: e.target.value })} />

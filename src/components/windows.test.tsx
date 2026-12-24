@@ -36,6 +36,7 @@ describe('the windows for the year, a person, a theme and a book', () => {
     ['the year', 'Edit year', 'Letter to your future self', (y) => y.summary, (user) => view(user, 'Edit year')],
     ['a person', 'Marcus Aurelius', 'Notes', (y) => y.sources[0].notes, async (user) => {
       await view(user, 'People');
+      await user.click(screen.getByRole('button', { name: /Marcus Aurelius/ }));
       await user.click(screen.getByRole('button', { name: 'Edit' }));
     }],
     ['a theme', 'path', 'Description', (y) => y.themes[0].description, async (user) => {
@@ -70,11 +71,11 @@ describe('the windows for the year, a person, a theme and a book', () => {
     const year = { ...yearOf(YEAR), summary: 'Written in January.' };
     const { user, saved, sn } = openApp(year);
     await view(user, 'Edit year');
-    act(() => sn.openNote(serializeMarkdown({ ...year, summary: 'Rewritten on the phone.', settings: { ...year.settings, showNumbersInBookView: false } })));
+    sn.openNote(serializeMarkdown({ ...year, summary: 'Rewritten on the phone.', settings: { ...year.settings, showNumbersInBookView: false } }));
     const box = screen.getByRole('dialog', { name: 'Edit year' });
     expect(within(box).getByRole('textbox', { name: 'Letter to your future self' })).toHaveValue('Rewritten on the phone.');
     await user.type(within(box).getByRole('textbox', { name: 'Theme of the year' }), 'PATHS');
-    await user.click(within(box).getByRole('checkbox', { name: /Number them/ }));
+    await user.click(within(box).getByRole('checkbox', { name: 'Get the next number automatically' }));
     await user.click(within(box).getByRole('button', { name: 'Done' }));
     expect(saved()).toMatchObject({ theme: 'PATHS', summary: 'Rewritten on the phone.', settings: { showNumbersInBookView: false, autoNumber: false } });
   });
@@ -86,7 +87,7 @@ describe('the windows for the year, a person, a theme and a book', () => {
     const box = screen.getByRole('dialog', { name: 'Edit year' });
     // Still waiting to be saved when the other device's version comes in.
     await user.type(within(box).getByRole('textbox', { name: 'Theme of the year' }), 'P');
-    act(() => sn.openNote(serializeMarkdown({ ...year, summary: 'Rewritten on the phone.' })));
+    sn.openNote(serializeMarkdown({ ...year, summary: 'Rewritten on the phone.' }));
     act(() => void vi.advanceTimersByTime(400));
     expect(saved()).toMatchObject({ theme: 'P', summary: 'Rewritten on the phone.' });
   });
@@ -129,6 +130,7 @@ describe('the windows for the year, a person, a theme and a book', () => {
       await user.type(within(box).getByRole('textbox', { name: 'Notes' }), 'Typed just now.');
       await user.click(within(box).getByRole('button', { name: 'Merge into C. S. Lewis' }));
       expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.getByRole('heading', { name: 'C. S. Lewis' })).toBeInTheDocument();
       const y = saved()!;
       expect(y.sources.map((s) => s.name)).toEqual(['C. S. Lewis']);
       expect(y.sources[0]).toMatchObject({ role: 'author of Narnia', notes: 'Typed just now.' });
@@ -254,7 +256,7 @@ describe('every window', () => {
     const { user, sn } = openApp(yearOf(YEAR));
     await user.click(screen.getByRole('button', { name: 'New lesson' }));
     await user.type(screen.getByRole('textbox', { name: /^Text/ }), 'Typed a moment ago.');
-    act(() => sn.openNote(serializeMarkdown({ ...yearOf('25#1\nAnother year.'), year: 2025 }), { uuid: 'note-2' }));
+    await act(async () => sn.openNote(serializeMarkdown({ ...yearOf('25#1\nAnother year.'), year: 2025 }), { uuid: 'note-2' }));
     act(() => void vi.advanceTimersByTime(2000));
     expect(sn.saves().filter((s) => s.uuid === 'note-2')).toEqual([]);
     expect(screen.queryByText('Typed a moment ago.')).toBeNull();
@@ -382,6 +384,24 @@ describe('the lesson window', () => {
     expect(who(y, lesson(y, '26#3').sourceIds)).toEqual(['Seneca']);
   });
 
+  it('says why a number is not taken', async () => {
+    const { user, saved } = openApp(yearOf(YEAR));
+    await user.click(screen.getByRole('article', { name: 'Lesson 26#3' }));
+    await user.click(screen.getByRole('button', { name: /^Title, date/ }));
+    const number = screen.getByRole('textbox', { name: 'Number' });
+    await user.clear(number);
+    await user.type(number, '1{Enter}');
+    expect(status()).toHaveTextContent('26#1 is another lesson.');
+    expect(number).toHaveValue('26#3');
+    await user.clear(number);
+    await user.type(number, 'third{Enter}');
+    expect(status()).toHaveTextContent('“third” is not a number.');
+    await user.clear(number);
+    await user.type(number, '7{Enter}');
+    expect(saved()!.lessons.map((l) => l.number)).toEqual(['26#1', '26#2', '26#7']);
+    expect(screen.getByRole('dialog', { name: 'Lesson 26#7' })).toBeInTheDocument();
+  });
+
   it('a date that is none is said, also when the window goes', async () => {
     const { user, saved } = openApp(yearOf(YEAR));
     await user.click(screen.getByRole('article', { name: 'Lesson 26#3' }));
@@ -417,6 +437,16 @@ describe('a field of names', () => {
     expect(chips()).toEqual(['Zeno', 'Marcus Aurelius']);
     expect(screen.queryByRole('listbox')).toBeNull();
     expect(field()).toHaveFocus();
+  });
+
+  it('on a phone, Done on an empty field puts the keyboard away', async () => {
+    window.matchMedia = ((query: string) => ({ matches: query.includes('coarse'), media: query, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
+    const { user } = await start();
+    await user.keyboard('Zeno{Enter}');
+    expect(field()).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(field()).not.toHaveFocus();
+    expect(chips()).toEqual(['Zeno']);
   });
 
   it('takes what was typed, one name that begins with it, or the one the arrows are on', async () => {

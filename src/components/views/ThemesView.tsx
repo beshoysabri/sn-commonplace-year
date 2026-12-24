@@ -3,7 +3,7 @@ import type { CommonplaceYear, Lesson, Theme } from '../../types/commonplace';
 import { EmptyState } from '../shared/EmptyState';
 import { LessonRow } from '../shared/LessonRow';
 import { TagIcon, PlusIcon, EditIcon } from '../../lib/icons';
-import { asInk, asLine } from '../../lib/colors';
+import { asFill, asInk, asLine } from '../../lib/colors';
 
 interface ThemesViewProps {
   data: CommonplaceYear;
@@ -80,7 +80,7 @@ export function ThemesView({
             >
               <div
                 className="cp-theme-band"
-                style={{ background: asInk(t.color, 80) }}
+                style={{ background: asFill(t.color) }}
                 aria-hidden="true"
               />
               <header className="cp-theme-card-head">

@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { asFill } from '../../lib/colors';
 import { CloseIcon, PlusIcon } from '../../lib/icons';
-import { useEvent } from '../../lib/hooks';
+import { useEvent, useMedia } from '../../lib/hooks';
 import { fold, textKey } from '../../lib/similar';
 
 export interface MultiSelectOption {
@@ -43,6 +44,7 @@ export function MultiSelectChips({ label, options, selectedIds, onChange, onCrea
   const row = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const listId = useId();
+  const touch = useMedia('(pointer: coarse)');
 
   const byId = useMemo(() => new Map(options.map((o) => [o.id, o])), [options]);
   const selected = selectedIds.map((id) => byId.get(id)).filter((o): o is MultiSelectOption => !!o);
@@ -139,7 +141,9 @@ export function MultiSelectChips({ label, options, selectedIds, onChange, onCrea
     } else if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       if (shown && at >= 0) add([at < found.length ? found[at].id : onCreate!(input.trim())]);
-      else commit();
+      else if (input.trim() || !touch) commit();
+      // “Done” once more on a phone: he wants the keyboard out of the way.
+      else field.current?.blur();
     } else if (e.key === 'Escape' && shown) {
       // The list first, then the window.
       e.stopPropagation();
@@ -202,7 +206,7 @@ export function MultiSelectChips({ label, options, selectedIds, onChange, onCrea
         <div ref={list} id={listId} tabIndex={-1} className="cp-mschips-menu" role="listbox" aria-label={label} data-takes-keys="" onMouseDown={(e) => e.preventDefault()}>
           {found.map((o, i) => (
             <button key={o.id} id={`${listId}-${i}`} type="button" role="option" aria-selected={i === at} tabIndex={-1} className={`cp-mschips-suggestion ${i === at ? 'at' : ''}`} onClick={() => add([o.id])}>
-              {o.color && <span className="cp-mschips-dot" style={{ background: o.color }} />}
+              {o.color && <span className="cp-mschips-dot" style={{ background: asFill(o.color) }} />}
               <span dir="auto">{o.label}</span>
               {o.hint && (
                 <span className="cp-mschips-hint" dir="auto">
