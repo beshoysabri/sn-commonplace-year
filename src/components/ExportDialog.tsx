@@ -22,12 +22,12 @@ const DEFAULT_PDF_OPTIONS: PdfExportOptions = {
 type Format = 'pdf' | 'wordpress' | 'md-readable' | 'md-canonical' | 'csv' | 'xlsx';
 
 const FORMATS: ReadonlyArray<{ value: Format; label: string; hint: string }> = [
-  { value: 'pdf', label: 'PDF', hint: 'Typeset book of your year' },
+  { value: 'pdf', label: 'PDF', hint: 'The year as a printed book' },
   { value: 'wordpress', label: 'WordPress', hint: 'Blocks to paste into a page or a post' },
-  { value: 'md-readable', label: 'Markdown (readable)', hint: 'Blog-friendly, no metadata tags' },
-  { value: 'md-canonical', label: 'Markdown (canonical)', hint: 'Round-trips the commonplace format' },
-  { value: 'csv', label: 'CSV', hint: 'One row per lesson' },
-  { value: 'xlsx', label: 'Excel (.xlsx)', hint: 'Multi-sheet workbook' },
+  { value: 'md-readable', label: 'Markdown', hint: 'Headings and quotes, for reading' },
+  { value: 'md-canonical', label: 'The note itself', hint: 'Everything, as this editor writes it' },
+  { value: 'csv', label: 'CSV', hint: 'A row for each lesson' },
+  { value: 'xlsx', label: 'Excel', hint: 'Lessons, people, books and themes' },
 ];
 
 interface ExportDialogProps {
@@ -151,12 +151,12 @@ export function ExportDialog({ data, canSave = true, onClose }: ExportDialogProp
         )}
 
         <fieldset className="cp-form-field">
-          <legend className="cp-form-label">Scope</legend>
+          <legend className="cp-form-label">Which lessons</legend>
           <Choice name="scope" on={scope === 'all'} onPick={() => setScope('all')}>
             All lessons
           </Choice>
           <Choice name="scope" on={scope === 'important'} onPick={() => setScope('important')}>
-            Important only (your canon)
+            Starred only
           </Choice>
           <Choice name="scope" on={scope === 'shareable'} disabled={shareable === 0} onPick={() => setScope('shareable')}>
             {shareable > 0
@@ -203,15 +203,15 @@ export function ExportDialog({ data, canSave = true, onClose }: ExportDialogProp
 
         {format === 'pdf' && canSave && (
           <fieldset className="cp-form-field cp-pdf-options">
-            <legend className="cp-form-label">PDF options</legend>
+            <legend className="cp-form-label">In the book</legend>
             <Tick on={pdfOpts.includeReflections} onTick={(includeReflections) => setPdfOpts((p) => ({ ...p, includeReflections }))}>
-              Include reflections
+              Reflections
             </Tick>
             <Tick on={includeSummary} onTick={setLetter}>
-              Include foreword / summary
+              Your letter for the year
             </Tick>
             <Tick on={pdfOpts.includeIndexes} onTick={(includeIndexes) => setPdfOpts((p) => ({ ...p, includeIndexes }))}>
-              Include indexes (people, themes, bibliography)
+              Lists of people, themes and books at the end
             </Tick>
             <div className="cp-form-row-inline">
               <label className="cp-form-field">
