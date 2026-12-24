@@ -22,6 +22,7 @@ export const PAGE_STEPS = {
   tidy: 'Tidy the page',
   cells: 'Cells on the page',
   bring: 'Edit as text',
+  list: 'A list on the page',
 } as const;
 const STEPS = new Set<string>(Object.values(PAGE_STEPS));
 export const isPageStep = (label: string | null): boolean => !!label && STEPS.has(label);
@@ -29,8 +30,8 @@ export const isPageStep = (label: string | null): boolean => !!label && STEPS.ha
 /** The texts that steps have left on the page. */
 const leftBySteps = new WeakMap<object, Set<string>>();
 
-export function changePage(store: YearStore, step: keyof typeof PAGE_STEPS, draft: Draft | null, said: string): boolean {
-  if (!store.change(PAGE_STEPS[step], (y) => y, { draft, toast: said })) return false;
+export function changePage(store: YearStore, step: keyof typeof PAGE_STEPS, draft: Draft | null, said?: string, note?: string | null): boolean {
+  if (!store.change(PAGE_STEPS[step], (y) => y, { draft, ...(said ? { toast: said } : {}), ...(note === undefined ? {} : { note }) })) return false;
   if (!leftBySteps.has(store)) leftBySteps.set(store, new Set());
   leftBySteps.get(store)!.add(draft?.text ?? '');
   return true;

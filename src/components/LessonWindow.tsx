@@ -7,6 +7,7 @@ import { mergeFields, sameContent } from '../lib/identity';
 import { writeDate } from '../lib/lesson-text';
 import { nextNumber, numberDispenser, numberKey, typedNumber } from '../lib/numbering';
 import { ensureNamed, entityName, insertByNumber, linkedIds, removeLessons, tidyNames, withBody, withSlots, type Entity, type LinkKind } from '../lib/ops';
+import { changePage } from '../lib/page';
 import { applyPlan, makePlan } from '../lib/plan';
 import { readLessons } from '../lib/reading';
 import { readDate } from '../lib/reading/text';
@@ -101,11 +102,7 @@ export function LessonWindow({ store, data, locked, id, seed, among, onGo, onClo
 
   const toPage = (list: { text: string; count: number }, toast?: string) => {
     const page = store.getSnapshot().draft;
-    store.change('A list on the page', (y) => y, {
-      draft: { ...page, text: [page?.text.trimEnd(), list.text].filter(Boolean).join('\n\n') },
-      ...(toast ? { toast } : {}),
-      note,
-    });
+    changePage(store, 'list', { ...page, text: [page?.text.trimEnd(), list.text].filter(Boolean).join('\n\n') }, toast, note);
   };
   const settle = () => {
     flush();
