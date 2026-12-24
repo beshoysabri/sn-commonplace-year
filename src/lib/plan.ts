@@ -12,12 +12,12 @@
  */
 import { compareLesson, everyone, MOVED_ON, readAlike, type Change, type Loaded } from './compare';
 import { splitSynthesis } from './fragments';
-import { isAside, lostWords, readAside, readOwn } from './lesson-text';
+import { isAside, lessonToText, lostWords, readAside, readOwn } from './lesson-text';
 import { parseMarkdown } from './markdown';
 import { pairUp, type BookLesson } from './match';
 import { lastIndex, numberDispenser, numberKey, numberWriter, readNumber } from './numbering';
 import { entityName, type Entity, type LinkKind } from './ops';
-import { readLessons, type Line, type ReadLesson, type Reading, type ReadOptions } from './reading';
+import { lessonOf, readLessons, type Line, type ReadLesson, type Reading, type ReadOptions } from './reading';
 import { cleanLines } from './reading/text';
 import { editDistance, probablySameName, textKey, words } from './similar';
 import type { Applied } from './apply';
@@ -166,9 +166,10 @@ function readPage(text: string, options: ReadOptions): Page {
  * would divide its lines: a link in a paragraph of its own is no lesson because
  * it stands there. What was left alone says what it said.
  */
-function asBrought(page: Page, loaded: Loaded[], year: number): Page {
+function asBrought(page: Page, loaded: Loaded[], data: CommonplaceYear): Page {
   const { lines, reading } = page;
   if (loaded.length === 0) return page;
+  const book = new Map(data.lessons.map((l) => [l.id, l]));
   const byStart = new Map(reading.lessons.map((r) => [r.lines[0], r]));
   const byNumber = new Map(reading.lessons.flatMap((r) => (r.number ? [[numberKey(r.number), r] as const] : [])));
   const starts = new Map<string, number[]>();
@@ -182,19 +183,22 @@ function asBrought(page: Page, loaded: Loaded[], year: number): Page {
     lessons = lessons.flatMap((r) => (r === first ? [{ ...whole, ...(first.number ? { number: first.number } : {}), lines: [from, to] as [number, number] }] : rest.includes(r) ? [] : [r]));
     leftOut = leftOut.filter((l) => l.n < from || l.n > to);
   };
-  for (const { text } of loaded) {
+  for (const { id, text } of loaded) {
+    const lesson = book.get(id);
+    if (!lesson) continue;
     const own = cleanLines(text).map((l) => l.s);
     const from = starts.get(own[0])?.find((n) => own.every((s, i) => s === lines[n + i]) && !lines[n + own.length]?.trim());
-    const first = from === undefined ? byNumber.get(numberKey(numberIn(text))) : byStart.get(from);
+    const first = from === undefined ? byNumber.get(numberKey(lesson.number)) : byStart.get(from);
     if (!first || !lessons.includes(first)) continue;
     if (from !== undefined) {
       const to = from + own.length - 1;
-      const whole = first.lines[1] < to || !first.number ? readOwn(text, year) : null;
-      if (whole && first.lines[1] <= to) put(first, to, whole);
+      if (first.lines[1] > to || (first.lines[1] === to && first.number)) continue;
+      const whole = lessonToText(data, lesson) === text ? lessonOf(data, id) : readOwn(text, data.year);
+      if (whole) put(first, to, whole);
       continue;
     }
     const to = goesOn(lines, first.lines[1], own);
-    const longer = to > first.lines[1] ? readOwn(lines.slice(first.lines[0], to + 1).join('\n'), year) : null;
+    const longer = to > first.lines[1] ? readOwn(lines.slice(first.lines[0], to + 1).join('\n'), data.year) : null;
     if (longer && isMoreOf(longer, first)) put(first, to, longer);
   }
   return lessons === reading.lessons ? page : { ...page, reading: { ...reading, lessons, leftOut } };
@@ -243,7 +247,7 @@ export interface OnPage {
 
 /** The lessons of a page as far as his choices know them. */
 export function lessonsOnPage(text: string, data: CommonplaceYear, choices: Choices, loaded: Loaded[] = []): OnPage[] {
-  const { reading } = asBrought(pageOf(text, data, data.year, choices), loaded, data.year);
+  const { reading } = asBrought(pageOf(text, data, data.year, choices), loaded, data);
   const keys = keysOf(reading.lessons);
   return reading.lessons.map((read, i) => ({ key: keys[i], text: keyText(read), read }));
 }
@@ -254,7 +258,7 @@ export function lessonsOnPage(text: string, data: CommonplaceYear, choices: Choi
 
 export function makePlan(text: string, data: CommonplaceYear, loaded: Loaded[] = [], choices: Choices = NO_CHOICES): Plan {
   let options = optionsFor(data, data.year, choices);
-  let page = asBrought(pageOf(text, data, data.year, choices), loaded, data.year);
+  let page = asBrought(pageOf(text, data, data.year, choices), loaded, data);
 
   // The first list in an empty note brings its year along.
   const listYear = page.reading.year ?? yearOfNumbers(page.reading, data.year);
@@ -277,7 +281,7 @@ export function makePlan(text: string, data: CommonplaceYear, loaded: Loaded[] =
 /** The same for lessons that were read already. */
 export function planReading(reading: Reading, text: string, data: CommonplaceYear, loaded: Loaded[] = [], choices: Choices = NO_CHOICES): Plan {
   const lines = cleanLines(text).map((l) => l.s);
-  const page = asBrought({ reading, block: (r) => lines.slice(r.lines[0], r.lines[1] + 1).join('\n'), asides: [], lines }, loaded, data.year);
+  const page = asBrought({ reading, block: (r) => lines.slice(r.lines[0], r.lines[1] + 1).join('\n'), asides: [], lines }, loaded, data);
   return { ...planPage(page, data, loaded, choices, optionsFor(data, data.year, choices)), year: data.year, yearFrom: null, whole: null };
 }
 
