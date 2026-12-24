@@ -12,6 +12,8 @@ import './preview.css'
 import App from '../src/App.tsx'
 import { parseMarkdown, serializeMarkdown } from '../src/lib/markdown'
 import { YearStore } from '../src/lib/store'
+import { putList, restingPage, writtenOn } from '../src/lib/whole-page'
+import { foldPage } from '../src/lib/year-page'
 import { DEMO_PASTE, demoYear } from '../src/sample/demo'
 
 interface Hot {
@@ -56,6 +58,14 @@ const showInBook = (number: string) => {
   setTimeout(() => document.querySelector(`article[aria-label="Lesson ${number}"]`)?.scrollIntoView({ block: 'center' }), 80)
 }
 
+/** The sample list below all that is on the page, as if it were pasted there. */
+function putSample(store: YearStore) {
+  const { data, draft } = store.getSnapshot()
+  const page = draft?.whole ? draft.text : restingPage(data)
+  const put = putList(page, [page.length, page.length], DEMO_PASTE, data)
+  if (put) store.setDraft(writtenOn(draft?.whole ? draft : null, put.text, data))
+}
+
 function Page({ store, onAgain }: { store: YearStore; onAgain: () => void }) {
   const [open, setOpen] = useState(false)
   const go = (then: () => void) => {
@@ -73,16 +83,22 @@ function Page({ store, onAgain }: { store: YearStore; onAgain: () => void }) {
       <App store={store} />
       {open && (
         <div className="pv-sheet" role="dialog" aria-label="What to try">
-          <h2>Five things to try</h2>
+          <h2>Six things to try</h2>
           <ol>
             <li>
-              <b>Paste a list.</b> Five lessons: three are new, one changes, one is there already.
-              <button type="button" onClick={() => go(() => { store.setDraft({ text: DEMO_PASTE }); press('a') })}>
+              <b>Write in your year.</b> The Write page shows every lesson as text. Change a word anywhere, or go on below the last one. Enter twice gives the next number.
+              <button type="button" onClick={() => go(() => press('a'))}>
+                Open the Write page
+              </button>
+            </li>
+            <li>
+              <b>Paste a list there.</b> It gets the form of your lessons and the next numbers. In this one three are new, one changes, one is there already.
+              <button type="button" onClick={() => go(() => { putSample(store); press('a') })}>
                 Put a sample list on the page
               </button>
             </li>
             <li>
-              <b>Change several together.</b> After adding them, all new lessons are selected: give them a theme, then press Undo.
+              <b>Change several together.</b> In the Table, select lessons and give them a theme, then press Undo.
               <button type="button" onClick={() => go(() => press('2'))}>
                 Open the Table
               </button>
@@ -105,14 +121,13 @@ function Page({ store, onAgain }: { store: YearStore; onAgain: () => void }) {
           </ol>
           <p>Your own old lists work too: paste one on the Write page. It stays in this window.</p>
 
-          <h2>New since you last looked</h2>
+          <h2>New in this copy (0.2.1)</h2>
           <ul>
-            <li><b>Every window saves by itself</b>, also for people, themes, books and the year. Undo takes it back.</li>
-            <li><b>On the phone</b> the Write page leads to Check first; nothing goes in before you have seen it.</li>
-            <li><b>Lists from WhatsApp, Kindle, spreadsheets and chats</b> are read with more care, in Arabic too. What is not understood is shown, never dropped.</li>
-            <li><b>A lesson you leave out</b> stays on the page, and stays left out until you take it.</li>
-            <li><b>The same note open on two devices:</b> what you wrote on each stays, also in the same text. This can’t be tried here, only in Standard Notes.</li>
-            <li><b>A note with a damaged line</b> opens whole. In the live version it can open empty.</li>
+            <li><b>Write opens on your whole year</b>, not on an empty page with an example. The next number waits at the end.</li>
+            <li><b>After adding you stay on the page</b> and can write on. “Show them in the Table” leads to what came in.</li>
+            <li><b>A list you pasted or corrected elsewhere</b> changes the lessons it has in another version, and adds the rest.</li>
+            <li><b>“Discard changes”</b> puts the page back to what the book says. Undo brings your changes back.</li>
+            <li><b>What you change in the Table or on another device</b> shows on the unfinished page too.</li>
           </ul>
 
           <h2>Four choices that are yours</h2>
@@ -135,7 +150,7 @@ function Page({ store, onAgain }: { store: YearStore; onAgain: () => void }) {
               <b>a)</b> “Who” and “From” everywhere. <b>b)</b> “Sources” and “References”, as before.
             </dd>
           </dl>
-          <p>Your live plugin has not changed. The new version goes out only when you say “deploy”.</p>
+          <p>Your live plugin is version 0.2.0. This one goes out only when you say “deploy”.</p>
           <button type="button" className="pv-again" onClick={onAgain}>
             Start over with the sample year
           </button>
@@ -156,7 +171,7 @@ function Preview({ note }: { note?: string }) {
   const [turn, setTurn] = useState(0)
   hot?.snapshot?.(() => {
     const { data, draft } = store.getSnapshot()
-    return { note: serializeMarkdown(draft ? { ...data, draft } : data) }
+    return { note: serializeMarkdown(draft ? { ...data, draft: foldPage(draft, data) } : data) }
   })
   return (
     <Page

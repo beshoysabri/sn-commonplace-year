@@ -23,7 +23,7 @@ const DEFAULT_SHORTCUTS: ShortcutGroup[] = [
     title: 'Create',
     items: [
       { keys: ['n'], description: 'New lesson' },
-      { keys: ['a'], description: 'Write or paste several lessons' },
+      { keys: ['a'], description: 'Write: the whole year as text' },
       { keys: ['s'], description: 'New person' },
       { keys: ['r'], description: 'New book' },
       { keys: ['t'], description: 'New theme' },
@@ -41,6 +41,13 @@ const DEFAULT_SHORTCUTS: ShortcutGroup[] = [
       { keys: ['f'], description: 'Star the lesson you are on' },
       { keys: ['Enter'], description: 'Open it' },
       { keys: ['Esc'], description: 'Close a window or the search' },
+    ],
+  },
+  {
+    title: 'On the Write page',
+    items: [
+      { keys: ['Enter', 'Enter'], description: 'After the last lesson: the next number' },
+      { keys: ['Ctrl', 'Enter'], description: 'Put what is new or changed into the book' },
     ],
   },
   {

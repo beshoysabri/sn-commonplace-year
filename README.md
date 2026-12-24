@@ -78,7 +78,7 @@ All three are made as you type them, wherever a name can go. Two spellings of on
 
 ### The Desk
 
-**Write** (`a`) is one page of text. Type, or paste a list as you have it: numbers or bullets, one paragraph for each quote, cells from a spreadsheet. Beside it stands what was understood, before anything is in the book:
+**Write** (`a`) shows the whole year as one page of text. Change any lesson where it stands, and go on below the last one: the next number waits there, and after a lesson `Enter` twice gives the one after it. Or paste a list as you have it: numbers or bullets, one paragraph for each quote, cells from a spreadsheet. Below your lessons it gets the same form as they have, with the next numbers. A list that has your own lessons in it, corrected in a chat or a spreadsheet, changes those lessons. Beside the page stands what was understood, before anything is in the book:
 
 - a lesson that is there already is found by its number and words, and only the difference is shown, word by word; in doubt it is a new one, with the lesson it is much like offered beside it;
 - what is added or changed starts ticked; taking something away never does: a missing line, a quote or a theme less, a shorter text;
@@ -86,11 +86,14 @@ All three are made as you type them, wherever a name can go. Two spellings of on
 - a number with only a theme, a name or a date changes just that in its lesson, for as many lessons as you like;
 - a name that looks like one you have, or like another one in the list, is asked about, not guessed;
 - what could not be used is said, on the card or below the lessons;
-- "Edit as text" brings lessons from the book back onto the page. Where the book was changed meanwhile, its words are shown and nothing is ticked; a lesson that was deleted there does not come back by itself.
+- a lesson that is taken off the page stays in the book, and is offered for deletion;
+- while the page is unfinished it goes along with the book: what is changed in the Table or on another device is changed on it too, below what you have written. Where both changed the same words nothing is ticked, and a lesson that was deleted there does not come back by itself.
 
-On a phone "Check" leads from the page to all this; nothing goes in before it was seen. Clearing the page, "Tidy the page", pasted cells and "Edit as text" can be undone like every other change; as long as something stands on the page, `Ctrl+Z` speaks of the page alone. A line that begins with `//` is a note to yourself and never goes into the book.
+"Edit as text", from a selection in the Table, puts only those lessons on a page of their own; so does emptying the page, for a list you want to look at by itself. "Bring in all lessons" makes it the whole year again.
 
-An unfinished page is kept in the note until you add it or clear it, and so is what you left out, unticked or answered (one line, `@choices:`). After adding, only what did not go in stays on it: the lessons you left out, until you take them, and changes that still wait for a tick or an answer. The text the Desk writes itself, and reads best:
+On a phone "Check" leads from the page to all this; nothing goes in before it was seen. "Discard changes", "Tidy the page", pasted lists and "Edit as text" can be undone like every other change; as long as the page is unfinished, `Ctrl+Z` speaks of the page alone. A line that begins with `//` is a note to yourself and never goes into the book.
+
+An unfinished page is kept in the note until you add it or discard it, and so is what you left out, unticked or answered (one line, `@choices:`). After adding you are still on it: it shows the year with what came in, and what did not go in stays unfinished there, the lessons you left out, until you take them, and changes that still wait for a tick or an answer. The text the Desk writes itself, and reads best:
 
 ```
 24#76 ★ A title
@@ -135,7 +138,9 @@ They work with the Arabic keyboard layout too, by the place of the key, and keep
 | Key | Action |
 |-----|--------|
 | `1`–`8` | Jump to view (Book, Desk, Quotes, Calendar, People, Themes, References, Insights) |
-| `a` | Write or paste several lessons |
+| `a` | Write: the whole year as text, to change and to go on with |
+| `Enter` `Enter` | On the Write page, after the last lesson: the next number |
+| `Ctrl+Enter` | On the Write page: what is new or changed goes into the book |
 | `n` | New lesson |
 | `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / redo; in a window, the last thing done there |
 | `s` / `r` / `t` | New person / book / theme |
@@ -165,7 +170,7 @@ In the Table: `Tab` comes in, arrows move, `Enter` or typing edits, `Tab` goes r
 ### Mobile Support
 
 - Responsive layout tested to iPhone 16 (420px) widths
-- The Table becomes a list of cards; the Write page fills the screen
+- The Table becomes a list of cards; the Write page fills the screen, and "Next: 24#77" leads to its end
 - Touch-friendly targets; bottom-sheet modals
 - People view stacks sidebar on top instead of side-by-side
 
@@ -318,7 +323,7 @@ The note body is a small, handwritten-style markdown grammar. Section separator 
     Four voices, one argument. The path is a verb, not a noun.
 ```
 
-By hand, put a name with a comma in it in `"quotes"`. An unfinished Write page is kept below the summary as `@draft:`, each of its lines behind `| `. What you jot down above `@commonplace:`, or anywhere between, is on the Write page the next time the note is opened.
+By hand, put a name with a comma in it in `"quotes"`. An unfinished Write page is kept below the summary as `@draft:`, each of its lines behind `| `; of lessons that were left alone it only says that they stand there, `// = 24#1 … 24#75`. What you jot down above `@commonplace:`, or anywhere between, is on the Write page the next time the note is opened.
 
 A copy of version 0.1 may still be open on another device, and it writes the whole note anew when a star is tapped there. What it would break or drop is therefore written so that it passes through:
 
