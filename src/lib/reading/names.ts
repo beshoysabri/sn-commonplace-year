@@ -362,7 +362,7 @@ export function nameLine(line: string, isKnown?: Knows, own = false): string | n
 }
 
 /** What may be an Arabic name behind a hyphen. */
-export const isClearArabic = (name: string) => isArabic(name) && words(name).length <= 6 && !SENTENCE_END.test(name) && !REMARK_AR.test(name);
+export const isClearArabic = (name: string) => isArabic(name) && words(name).length <= 6 && !SENTENCE_END.test(name) && !/[:：]/.test(name) && !REMARK_AR.test(name);
 
 /**
  * "- Aristotle" under a text: behind the hyphen stands a name and nothing

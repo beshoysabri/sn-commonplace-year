@@ -4,14 +4,15 @@ import { isMonth } from './dates';
 import { endOf } from './ends';
 import type { Above, Block } from './lesson';
 import { listAt, type List } from './lists';
-import { groupsOf, headingOf, isEmpty, kindOf, leave, loneLines, look, standsAbove, type Around, type Group, type Page } from './page';
+import { groupsOf, headingOf, isEmpty, kindOf, leave, look, standsAbove, type Around, type Group, type Page } from './page';
 import { paragraphs } from './paragraphs';
 import { isEscaped, opensQuote, readLabel, SENTENCE_END, unmark } from './text';
+import { namesInTurn } from './turns';
 import type { Line } from './types';
 
 /** Paragraphs and lists, one after the other. */
 export function soft(page: Page, lines: Line[], around: Around) {
-  let groups = groupsOf(lines);
+  let groups = groupsOf(namesInTurn(page, lines)).flatMap(atHeadings);
   if (groups.length === 0) return;
   // "I will add the others later", between the head of a list and its numbers.
   const aside = groups.length === 1 && !look(page, groups[0]).name && !listAt(page, groups, 0);
@@ -51,7 +52,6 @@ export function soft(page: Page, lines: Line[], around: Around) {
     waiting = [];
   };
   const daysAbove = standsAbove(groups.map((g) => kindOf(page, g)), 'date');
-  const over = linesAbove(page, groups);
   for (let i = 0; i < groups.length; ) {
     const list = listAt(page, groups, i);
     if (list) {
@@ -66,11 +66,10 @@ export function soft(page: Page, lines: Line[], around: Around) {
     const [first, ...rest] = groups[i];
     // "January 2026" right above a quotation is a heading too.
     const month = kind === 'month' || (rest.length > 0 && isMonth(first.s) && opensQuote(unmark(rest[0].s.trim())));
-    const alone = over.has(groups[i]);
-    const heading = (kind === 'date' && daysAbove) || month || alone || /^\s*#{1,6}\s/.test(first.s) ? headingOf(page, first) : null;
+    const heading = (kind === 'date' && daysAbove) || month || /^\s*#{1,6}\s/.test(first.s) ? headingOf(page, first) : null;
     if (heading) {
       flush(false);
-      section = kind === 'date' || month ? heading.above : heading.above.map((a) => unsureName(page, a, alone ? undefined : (rest[0] ?? groups[i + 1]?.[0])));
+      section = kind === 'date' || month ? heading.above : heading.above.map((a) => unsureName(page, a, rest[0] ?? groups[i + 1]?.[0]));
       if (section[0]?.gives.date) days.push(0);
       page.tops.push(...section);
       if (heading.left) leave(page, first);
@@ -85,18 +84,10 @@ export function soft(page: Page, lines: Line[], around: Around) {
   page.tops.push(...context.filter((a) => !around.context?.includes(a)));
 }
 
-/**
- * "Naguib Mahfouz", a blank line, "“Quote.”", a blank line, "Kahlil Gibran" …:
- * where a page begins with such a line and does not end with one, they stand
- * over what follows. Below the quotations they are found one by one.
- */
-function linesAbove(page: Page, groups: Group[]): Set<Group> {
-  const says = loneLines(page, groups);
-  const at = says.flatMap((x, i) => (x ? [i] : []));
-  if (at.length < 2 || at[0] !== 0 || says[says.length - 1] || at.some((i) => says[i + 1])) return new Set();
-  const quoted = at.every((i) => opensQuote(unmark(groups[i + 1][0].s.trim())));
-  const known = at.every((i) => says[i]!.who) && at.some((i) => page.options.isKnown?.(says[i]!.who![0]));
-  return new Set(quoted || known ? at.map((i) => groups[i]) : []);
+/** A Markdown heading begins something new, with or without a blank line above it. */
+function atHeadings(group: Group): Group[] {
+  const starts = group.flatMap((l, i) => (i > 0 && /^\s*#{1,6}\s+\S/.test(l.s) ? [i] : []));
+  return [0, ...starts].map((at, k) => group.slice(at, starts[k]));
 }
 
 /** "## Late Bloomers" above a paragraph looks like a name as well; above a quotation it is one. */

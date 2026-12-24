@@ -175,6 +175,38 @@ describe('where a list puts its names', () => {
     expect(lessons.map((l) => l.checks)).toEqual([['Taken as the name: Naguib Mahfouz'], []]);
   });
 
+  it('a colon points down, whatever stands above', () => {
+    expect(read(`${one}\n\nKahlil Gibran:\n\n${two}`)).toEqual([[one, undefined], [two, 'Kahlil Gibran']]);
+    expect(read(`${one}\nKahlil Gibran:\n${two}`)).toEqual([[one, undefined], [two, 'Kahlil Gibran']]);
+  });
+
+  it('a name that could be of the one above or below says so; behind a dash it is of the one above', () => {
+    const checks = (text: string) => readLessons(text, knownIn(year)).lessons.map((l) => [l.who?.join('; '), ...l.checks]);
+    expect(checks(`${one}\n\nKahlil Gibran\n\n${two}`)).toEqual([['Kahlil Gibran', 'Its name stands between two texts'], [undefined]]);
+    expect(checks(`${one}\nKahlil Gibran\n${two}`)).toEqual([['Kahlil Gibran', 'Its name stands between two texts'], [undefined]]);
+    expect(checks(`${one}\n\n— Kahlil Gibran\n\n${two}`)).toEqual([['Kahlil Gibran'], [undefined]]);
+  });
+
+  it('an item without a name keeps none; a paragraph without one asks', () => {
+    expect(read(`1. Naguib Mahfouz\n${one}\n2. ${two}\n3. Ahmed Shawqi\n${three}`)).toEqual([[one, 'Naguib Mahfouz'], [two, undefined], [three, 'Ahmed Shawqi']]);
+    expect(readLessons(`Kahlil Gibran\n${one}\n\n${two}\n\nAhmed Shawqi\n${three}`, knownIn(year)).lessons.map((l) => [l.who?.join('; '), l.checks[0]])).toEqual([
+      ['Kahlil Gibran', undefined],
+      ['Kahlil Gibran', 'Its heading stands further up: Kahlil Gibran'],
+      ['Ahmed Shawqi', 'Taken as the name: Ahmed Shawqi'],
+    ]);
+  });
+
+  it('a heading of Markdown ends the text above it without a blank line', () => {
+    expect(read(`${one}\n## Kahlil Gibran\n${two}`)).toEqual([[one, undefined], [two, 'Kahlil Gibran']]);
+  });
+
+  it('labels, days and hashtags stay with their lesson', () => {
+    expect(readLessons(`Naguib Mahfouz\n${one}\nThemes: wit\n\nKahlil Gibran\n${two}\n#peace`, knownIn(year)).lessons).toMatchObject([
+      { body: one, who: ['Naguib Mahfouz'], themes: ['wit'] },
+      { body: two, who: ['Kahlil Gibran'], themes: ['peace'] },
+    ]);
+  });
+
   it('single words above are themes, and short thoughts of his stay lessons', () => {
     expect(readLessons(`Patience\n\n${one}\n\nCourage\n\n${two}`, { year: 2026 }).lessons).toMatchObject([
       { body: one, themes: ['Patience'], checks: ['Taken as a theme: Patience'] },

@@ -7,6 +7,8 @@ export interface Line {
   n: number;
   /** Lines below it that were put together in this one. */
   with?: Line[];
+  /** What was made of it is a guess, in words. */
+  check?: string;
 }
 
 export interface Work {

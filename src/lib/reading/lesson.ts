@@ -92,7 +92,7 @@ export function readBlock(block: Block, options: ReadOptions): ReadLesson | null
     body: '',
     emptied: [],
     guessed: [],
-    checks: block.check ? [block.check] : [],
+    checks: [...(block.check ? [block.check] : []), ...block.lines.flatMap((l) => l.check ?? [])],
     lines: [0, 0],
   };
   let head = block.head?.s.trim() ?? '';

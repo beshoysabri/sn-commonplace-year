@@ -3,7 +3,7 @@ import { isTalk, type Heading } from './around';
 import { readDate } from './dates';
 import { see } from './lines';
 import { readMark, withoutMark, type Mark } from './marks';
-import { inlineName, nameLine } from './names';
+import { inlineName, looksLikeName, nameLine, readCredit } from './names';
 import { headingOf, isBareName, kindOf, look, standsAbove, type Group, type Page, type Said } from './page';
 import { isEscaped, opensQuote, readLabel, unmark, words } from './text';
 import type { Line } from './types';
@@ -150,6 +150,9 @@ function nameBelow(page: Page, groups: Group[], g: number): boolean {
   const [line, more] = groups[g];
   const above = groups[g - 1];
   if (more || !above || above.some((l) => readMark(l.s)) || readMark(groups[g + 1]?.[0].s ?? '')?.kind === 'bullet') return false;
+  // Where the page begins with such a bullet, they stand above their texts.
+  const top = groups[0].length === 1 ? readMark(groups[0][0].s) : null;
+  if (top?.kind === 'bullet' && looksLikeName(readCredit(unmark(top.text), page.options.isKnown).who[0] ?? '', page.options.isKnown)) return false;
   return !look(page, above).name && isBareName(page, readMark(line.s)!.text, above[above.length - 1].s);
 }
 

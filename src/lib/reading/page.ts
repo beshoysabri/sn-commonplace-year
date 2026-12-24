@@ -173,15 +173,6 @@ export function kindOf(page: Page, group: Group): GroupKind {
   return 'text';
 }
 
-/** What each line says that stands alone in a paragraph, without a dash or another mark: whose something is, or of what. Else null. */
-export const loneLines = (page: Page, groups: Group[]): Array<Above['gives'] | null> =>
-  groups.map((g) => {
-    const line = unmark(g[0].s.trim());
-    const marked = isEscaped(g[0].s) || /^[—―–~-]/.test(line) || /^\s*#{1,6}\s/.test(g[0].s) || !!readLabel(line);
-    const alone = g.length === 1 && !marked && words(line).length <= 5 && ['text', 'name'].includes(kindOf(page, g));
-    return alone ? (headingOf(page, g[0])?.above[0]?.gives ?? null) : null;
-  });
-
 /** "- Aristotle" under a text: a name and nothing else behind the bullet. */
 export const isBareName = (page: Page, name: string, above: string): boolean => isNameUnder(tagsBehind(unmark(name)).text, above, page.options);
 
@@ -228,7 +219,7 @@ export function habitsOf(lines: Line[], options: ReadOptions): Habits {
     const m = /^(.*\S)\s+(?:[—–―]+|--|-)\s+(\S.*)$/.exec(unmark(l.s));
     return m && words(m[1]).length > 1 && words(m[2]).length <= 5 && !SENTENCE_END.test(m[2]);
   });
-  const inBrackets = long.map((l) => nameIn(IN_BRACKETS.exec(unmark(l.s))?.[2] ?? '')).filter((name) => looksLikeName(name, isKnown));
+  const inBrackets = long.flatMap((l) => (/[)\]]\s*$/.test(l.s) ? nameIn(IN_BRACKETS.exec(unmark(l.s))?.[2] ?? '') : [])).filter((name) => looksLikeName(name, isKnown));
   const items = itemsOf(lines);
   const groups = items.filter((g) => words(g[0].s).length > 3);
   const below = groups.filter((g) => {

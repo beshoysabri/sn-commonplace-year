@@ -20,6 +20,8 @@ interface Seen {
   text: boolean;
   /** A name that stands above its quotation. */
   head?: boolean;
+  /** A name without a dash between two quotations, and the last one on the page has none: it may be of either. */
+  between?: boolean;
 }
 
 /** The lines of one lesson, and why they may be meant otherwise. */
@@ -66,6 +68,8 @@ export function see(page: Page, line: Line): Seen {
 /** "“Quote.” / Socrates / “Quote.” / Solon": a line of capitals between two quotations is a name. */
 function findNames(page: Page, seen: Seen[]) {
   const { isKnown } = page.options;
+  const end = seen[seen.length - 1];
+  const unsigned = !!end && end.opens && !end.inline;
   seen.forEach((x, i) => {
     // "Kahlil Gibran:" belongs to the quotation below it, and so does "Kahlil Gibran" in a list that writes its names there.
     const bare = unmark(x.s).replace(/\s*[:：]$/, '');
@@ -76,7 +80,7 @@ function findNames(page: Page, seen: Seen[]) {
     const above = unmark(seen[i - 1]?.s ?? '');
     if (!x.text || x.opens || x.inline || SENTENCE_END.test(x.s) || !isQuotation(above)) return;
     const name = readCredit(unmark(x.s), isKnown).who[0] ?? '';
-    if ((isKnown?.(name) || isOnlyName(name) || isArabicNameBeside(name, above)) && (!seen[i + 1]?.s || seen[i + 1].opens)) Object.assign(x, { name: true, text: false });
+    if ((isKnown?.(name) || isOnlyName(name) || isArabicNameBeside(name, above)) && (!seen[i + 1]?.s || seen[i + 1].opens)) Object.assign(x, { name: true, text: false, between: !!seen[i + 1]?.s && unsigned });
   });
 }
 
@@ -139,6 +143,7 @@ function byPattern(seen: Seen[]): Part[] {
     if (x.name || x.inline || x.front) {
       has.name = true;
       named.add(part);
+      if (x.between) part.check ??= 'Its name stands between two texts';
     }
     if (x.text) has.text = true;
   });
