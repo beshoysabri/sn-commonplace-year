@@ -188,6 +188,28 @@ describe('Edit as text', () => {
     expect(saved()!.lessons[2].body).toBe('Answer the message you have been avoiding. Kindly.');
   });
 
+  it('a lesson deleted on another device meanwhile does not come back by itself', async () => {
+    const { sn, user, desk, saved } = openApp(yearOf(YEAR));
+    await desk('Table');
+    await select(user, '26#2', '26#3');
+    const there = saved()!;
+    sn.openNote(serializeMarkdown({ ...there, lessons: there.lessons.filter((l) => l.number !== '26#3') }));
+    expect(await screen.findByText('deleted from the book')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Nothing to add' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Take it' }));
+    await user.click(await screen.findByRole('button', { name: 'Add 1 lesson' }));
+    expect(lessons(saved())).toEqual(lessons(yearOf(YEAR)));
+  });
+
+  it('in a locked note he is told so, and stays on the Table', async () => {
+    const app = openApp(yearOf(YEAR), { locked: true });
+    await app.desk('Table');
+    await select(app.user, '26#3');
+    expect(within(message()).getByText(/locked/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Your page')).toBeNull();
+    expect(app.sn.saves()).toHaveLength(0);
+  });
+
   it('remembers what was brought while he looks at another view', async () => {
     const { user, desk, saved, sn } = openApp(yearOf(YEAR));
     await desk('Table');

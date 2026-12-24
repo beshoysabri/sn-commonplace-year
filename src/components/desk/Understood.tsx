@@ -256,8 +256,10 @@ function Card({ data, item, names, choices, current, onChoose, onGoTo }: ItemCar
       else delete next[item.key];
       return { as: next };
     });
-  const kind = as === 'skip' ? 'left out' : left ? 'twice on the page' : item.kind === 'none' ? 'not used' : what === 'add' ? 'new' : what === 'change' ? 'changed' : 'as it is';
+  const kind = as === 'skip' ? 'left out' : item.deleted && left ? 'deleted from the book' : left ? 'twice on the page' : item.kind === 'none' ? 'not used' : what === 'add' ? 'new' : what === 'change' ? 'changed' : 'as it is';
   const number = item.number || '#';
+  // A theme or a date without a text can only go into the lesson of that number.
+  const hasText = !!(item.read.body || item.read.title || item.read.original);
 
   return (
     <article className={`cp-item ${current ? 'current' : ''} ${left ? 'off' : ''} ${drawn?.lesson.important ? 'starred' : ''}`} data-item={item.key}>
@@ -267,7 +269,7 @@ function Card({ data, item, names, choices, current, onChoose, onGoTo }: ItemCar
         </button>
         <span className="cp-item-kind">{kind}</span>
         <span className="cp-spacer" />
-        {!left && item.kind === 'changed' && (
+        {!left && item.kind === 'changed' && hasText && (
           <button type="button" className="cp-link" onClick={() => setAs(as === 'that' ? undefined : 'new')}>
             Add as new
           </button>
@@ -278,7 +280,7 @@ function Card({ data, item, names, choices, current, onChoose, onGoTo }: ItemCar
           </button>
         )}
         {item.kind !== 'none' && (
-          <button type="button" className="cp-link" onClick={() => setAs(item.twin ? (left ? 'new' : undefined) : left ? undefined : 'skip')}>
+          <button type="button" className="cp-link" onClick={() => setAs(item.twin || item.deleted ? (left ? 'new' : undefined) : left ? undefined : 'skip')}>
             {left ? 'Take it' : 'Leave out'}
           </button>
         )}

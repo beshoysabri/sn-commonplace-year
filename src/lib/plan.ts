@@ -10,7 +10,8 @@
  * of the book a text is, is decided in match.ts; what changes in it, in
  * compare.ts.
  */
-import { compareLesson, everyone, MOVED_ON, readAlike, type Change, type Loaded } from './compare';
+import { titleHere } from './apply';
+import { compareLesson, ELSEWHERE, everyone, MOVED_ON, readAlike, type Change, type Loaded } from './compare';
 import { splitSynthesis } from './fragments';
 import { isAside, lostWords, readAside, readOwn } from './lesson-text';
 import { parseMarkdown } from './markdown';
@@ -21,6 +22,7 @@ import { readLessons, type Line, type ReadLesson, type Reading, type ReadOptions
 import { cleanLines } from './reading/text';
 import { editDistance, probablySameName, textKey, words } from './similar';
 import type { Applied } from './apply';
+import type { Work } from './reading/types';
 import type { CommonplaceYear, Lesson, PageChoices, UUID } from '../types/commonplace';
 
 export { applyPlan, drawItem, linkNumbers, type Applied } from './apply';
@@ -40,6 +42,8 @@ export interface PlanItem {
   like: Lesson | null;
   /** The same words stand further up on the page: not taken unless he says so. */
   twin: boolean;
+  /** It was deleted from the book since it was brought here, and nothing in it was changed: not taken either. */
+  deleted: boolean;
   /** The number it has, or will get; empty while it is left out and has none. */
   number: string;
   changes: Change[];
@@ -98,10 +102,10 @@ export const tickKey = (item: Pick<PlanItem, 'key'>, field: Change['field']) => 
 export const tickOf = (item: Pick<PlanItem, 'key'>, change: Change) => tickKey(item, change.with ?? change.field);
 export const isTicked = (item: Pick<PlanItem, 'key'>, change: Change, choices: Choices) => !change.blocked && (choices.ticks[tickOf(item, change)] ?? change.on);
 
-/** Left out by him, or because the same words stand on the page already. */
-export function isLeftOut(item: Pick<PlanItem, 'key' | 'twin'>, choices: Choices): boolean {
+/** Left out by him, or because the same words stand on the page already, or were deleted from the book. */
+export function isLeftOut(item: Pick<PlanItem, 'key' | 'twin' | 'deleted'>, choices: Choices): boolean {
   const as = choices.as[item.key];
-  return as === 'skip' || (item.twin && as !== 'new');
+  return as === 'skip' || ((item.twin || item.deleted) && as !== 'new');
 }
 
 /** What happens to an item, with his choices. */
@@ -307,6 +311,8 @@ function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: 
   const { reading } = page;
   const answer = answers(data, choices);
   const brought = new Map(loaded.map((l) => [l.id, l]));
+  /** By the numbers they were brought under, whatever became of them since. */
+  const had = new Map(loaded.flatMap((l) => (l.number ? [[numberKey(l.number), l] as const] : [])));
   const keys = keysOf(reading.lessons);
   const sources = [...reading.lessons];
   const reads = sources.map(answer);
@@ -318,8 +324,8 @@ function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: 
       const number = numbers[i] ? numberKey(numbers[i]) : null;
       const known = !!number && there.has(number);
       return {
-        // A number of another year is no number here, unless the book has it.
-        number: known || (r.number && writtenNumber(r.number, data, !!choices.keepNumbers)) ? number : null,
+        // A number of another year is no number here, unless the book has it. Nor is one it was brought with, and that the book has taken from it since.
+        number: known || (r.number && writtenNumber(r.number, data, !!choices.keepNumbers) && had.get(number ?? '')?.id !== '') ? number : null,
         // A number without a text speaks of the lesson it belongs to.
         text: r.body || (known ? '' : keyText(r)),
         raw: withoutNumber(page.block(r), r.number),
@@ -339,7 +345,7 @@ function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: 
 
   const claimed = new Set<UUID>();
   const items = reads.map((r, i): PlanItem => {
-    const base = { key: keys[i], source: sources[i], read: r, twin: false, number: '', changes: [], asides: [], asks: [] };
+    const base = { key: keys[i], source: sources[i], read: r, twin: false, deleted: false, number: '', changes: [], asides: [], asks: [] };
     const as = choices.as[keys[i]];
     let lesson = pairs.lesson[i] === null ? null : data.lessons[pairs.lesson[i]];
     let like = pairs.like[i] === null ? null : data.lessons[pairs.like[i]];
@@ -350,7 +356,11 @@ function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: 
       return { ...base, ...judge(r, lesson), lesson, like: null, number: lesson.number };
     }
     const nothing = !keyText(r);
-    return { ...base, kind: nothing ? 'none' : 'new', lesson: null, like: like && !claimed.has(like.id) ? like : null, notes: [...r.checks] };
+    const then = r.number ? had.get(numberKey(r.number)) : undefined;
+    // Where only its number is remembered, one much like it may be it, under another number.
+    const isGone = !!then && !then.id && !nothing && (then.text !== then.number || !like);
+    const deleted = isGone && page.block(r).trim() === then.text.trim();
+    return { ...base, kind: nothing ? 'none' : 'new', deleted, lesson: null, like: like && !claimed.has(like.id) ? like : null, notes: [...(isGone && !deleted ? ['It was deleted from the book since'] : []), ...r.checks] };
   });
 
   /** A known lesson against its text: changed or not, and what of the text wasn't used. */
@@ -364,7 +374,7 @@ function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: 
   const reading2 = { ...reading, leftOut: placeAsides(page, items, reading.leftOut) };
   // One or two numbers that are taken are said on their cards; a whole list of them is said once.
   const ownCount = !pairs.believed && pairs.astray > 2;
-  giveNumbers(items, data, reading, choices, brought, pairs.believed, ownCount);
+  giveNumbers(items, data, reading, choices, { brought, had }, pairs.believed, ownCount);
   for (const item of items) {
     if (item.changes.some((c) => c.why === MOVED_ON && !(choices.ticks[tickOf(item, c)] ?? false))) item.notes.push('Both the page and the book were changed');
   }
@@ -373,10 +383,13 @@ function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: 
   for (const item of items) if (item.lesson && item.kind !== 'same' && item.changes.length === 0) item.kind = 'same';
 
   const onPage = new Set(items.flatMap((i) => [i.lesson?.id, choices.as[i.key] === 'new' ? i.like?.id : undefined]));
+  const standing = new Set(numbers.map((n) => n && numberKey(n)));
+  /** Another lesson has that number now: the one that was brought with it is still here. */
+  const isOther = (l: Loaded) => !!l.movedOn && !!l.number && standing.has(numberKey(l.number));
   return {
     items,
     gone: loaded.flatMap((l) => {
-      const lesson = onPage.has(l.id) ? null : data.lessons.find((x) => x.id === l.id);
+      const lesson = onPage.has(l.id) || isOther(l) ? null : data.lessons.find((x) => x.id === l.id);
       return lesson ? [lesson] : [];
     }),
     names,
@@ -494,17 +507,23 @@ function findTwins(items: PlanItem[], year: number, judge: (r: ReadLesson, lesso
 // Numbers
 // ---------------------------------------------------------------
 
+/** What was brought onto the page: by lesson, and by the number it had then. */
+interface Then {
+  brought: Map<UUID, Loaded>;
+  had: Map<string, Loaded>;
+}
+
 /**
  * Every lesson ends with a number of its own. First the lessons of the book
  * that are renumbered on the page move, as far as the way is free; what they
  * leave is free for the new ones, what they take is taken.
  */
-function giveNumbers(items: PlanItem[], data: CommonplaceYear, reading: Reading, choices: Choices, brought: Map<UUID, Loaded>, believed: boolean, ownCount: boolean) {
+function giveNumbers(items: PlanItem[], data: CommonplaceYear, reading: Reading, choices: Choices, then: Then, believed: boolean, ownCount: boolean) {
   const removed = new Set(choices.remove);
   const moves = new Map<UUID, { item: PlanItem; change: Change }>();
   for (const item of items) {
     if (!item.lesson || !item.read.number || moves.has(item.lesson.id)) continue;
-    const change = renumbered(item.lesson, item.read.number, data, choices, brought.get(item.lesson.id), believed);
+    const change = renumbered(item.lesson, item.read.number, data, choices, then, believed);
     if (!change) continue;
     item.changes.unshift(change);
     item.kind = 'changed';
@@ -581,9 +600,14 @@ function giveNumbers(items: PlanItem[], data: CommonplaceYear, reading: Reading,
 }
 
 /** A known lesson that stands on the page under another number. */
-function renumbered(lesson: Lesson, number: string, data: CommonplaceYear, choices: Choices, brought: Loaded | undefined, believed: boolean): Change | null {
+function renumbered(lesson: Lesson, number: string, data: CommonplaceYear, choices: Choices, { brought: all, had }: Then, believed: boolean): Change | null {
+  const brought = all.get(lesson.id);
   const after = writtenNumber(number, data, !!choices.keepNumbers || !!brought);
   if (!after || numberKey(after) === numberKey(lesson.number)) return null;
+  // It stands here under the number it was brought with: the book has given it another one since.
+  if (!brought && had.has(numberKey(after))) return null;
+  // What it was then isn't known any more, only that the book was changed.
+  if (brought?.movedOn) return { field: 'number', before: lesson.number, after, on: false, why: ELSEWHERE };
   const change = { field: 'number' as const, before: lesson.number, after };
   if (!brought) return believed ? { ...change, on: true } : null;
   const then = numberIn(brought.text);
@@ -595,9 +619,12 @@ function renumbered(lesson: Lesson, number: string, data: CommonplaceYear, choic
 // Names
 // ---------------------------------------------------------------
 
-/** Puts his answers in the place of the names he was asked about. */
+/** Puts his answers in the place of the names he was asked about, and says a book as this year knows it. */
 function answers(data: CommonplaceYear, choices: Choices): (r: ReadLesson) => ReadLesson {
-  if (!Object.values(choices.names).some(Boolean)) return (r) => r;
+  const titles = keysOfNames(data.references);
+  /** There may be two "Confessions": the second one has its author behind the title. */
+  const here = (w: Work): Work => (w.author && titles.has(textKey(w.title)) ? { ...w, title: titleHere(data, w) } : w);
+  if (!Object.values(choices.names).some(Boolean)) return (r) => (r.from?.some((w) => w.author) ? { ...r, from: r.from.map(here) } : r);
   const say = (kind: LinkKind) => (name: string) => {
     const answer = choices.names[nameKey(kind, name)];
     if (!answer) return name;
@@ -611,7 +638,7 @@ function answers(data: CommonplaceYear, choices: Choices): (r: ReadLesson) => Re
     ...(r.who ? { who: r.who.map(who) } : {}),
     ...(r.whoByQuote ? { whoByQuote: r.whoByQuote.map((s) => s.map(who)) } : {}),
     ...(r.also ? { also: r.also.map(who) } : {}),
-    ...(r.from ? { from: r.from.map((w) => ({ ...w, title: work(w.title), ...(w.author ? { author: who(w.author) } : {}) })) } : {}),
+    ...(r.from ? { from: r.from.map((w) => here({ ...w, title: work(w.title), ...(w.author ? { author: who(w.author) } : {}) })) } : {}),
   });
 }
 
@@ -689,7 +716,11 @@ function askNames(items: PlanItem[], data: CommonplaceYear, choices: Choices): N
         item.asks.push(f.key);
         if (said !== undefined || !item.lesson) continue;
         const asked = item.changes.filter((c) => QUESTION[kind]!.includes(c.field));
-        for (const c of asked.some((c) => c.with) ? item.changes.filter((c) => c.with || c.field === 'body') : asked) Object.assign(c, { on: false, why: c.why ?? 'Waits for your answer below' });
+        for (const c of asked.some((c) => c.moves) ? item.changes.filter((c) => c.with || c.field === 'body') : asked) {
+          // A quote more goes in without waiting for its name.
+          if (c.on && c.with && !c.moves) delete c.with;
+          Object.assign(c, { on: false, why: c.why ?? 'Waits for your answer below' });
+        }
       }
     }
   }

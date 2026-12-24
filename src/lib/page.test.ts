@@ -326,6 +326,9 @@ describe('Edit as text', () => {
     const loaded = loadedOn(draft, now, then);
     expect(loaded.map((l) => l.id)).toEqual([lesson(now, '26#40').id]);
     expect(makePlan(draft.text, now, loaded)).toMatchObject({ gone: [], items: [{ kind: 'same' }] });
+    // Also when hardly a word of it is left on the page.
+    const text = '26#28\nGive the bread away while it is warm.';
+    expect(makePlan(text, now, loadedOn({ ...draft, text }, now, then)).items[0]).toMatchObject({ kind: 'changed', number: '26#40', lesson: { number: '26#40' } });
   });
 
   it('after the note was opened again, says when a lesson has moved on', () => {
@@ -334,6 +337,85 @@ describe('Edit as text', () => {
     const now = { ...y, lessons: y.lessons.map((l) => (l.number === '26#23' ? { ...l, body: `${l.body} Kindly.`, updatedAt: later } : l)) };
     expect(loadedOn(draft, now, new Map())).toMatchObject([{ movedOn: true }]);
     expect(makePlan(draft.text, now, loadedOn(draft, now, new Map())).items[0].changes).toMatchObject([{ on: false, why: 'Changed on another device since' }]);
+  });
+});
+
+describe('a page of lessons that were brought in, when the book has moved on and the note was opened again', () => {
+  const later = new Date(Date.now() + 60_000).toISOString();
+  const number = (book: CommonplaceYear, from: number, by: number): CommonplaceYear => ({
+    ...book,
+    lessons: book.lessons.map((l) => (Number(l.number.slice(3)) >= from ? { ...l, number: `26#${String(Number(l.number.slice(3)) + by).padStart(2, '0')}`, updatedAt: later } : l)),
+  });
+  const open = (book: CommonplaceYear, now: CommonplaceYear, change: (t: string) => string, ...numbers: string[]) => {
+    const { draft } = bringOnto(null, book, numbers.map((n) => lesson(book, n)), new Map());
+    const text = change(draft.text);
+    return makePlan(text, now, loadedOn({ ...draft, text }, now, new Map()));
+  };
+  const ticked = (p: ReturnType<typeof makePlan>) => sayTally(tally(p, NO_CHOICES));
+
+  it('a number it got in the Table is not taken back', () => {
+    const now = number(y, 28, 12);
+    expect(open(y, now, (t) => t, '26#28')).toMatchObject({ gone: [], items: [{ kind: 'same', number: '26#40', changes: [] }] });
+    // What he did write on the page is offered, without the number.
+    expect(open(y, now, (t) => t.replace('will take it', 'will be glad to take it'), '26#28').items[0].changes.map((c) => c.field)).toEqual(['body']);
+    // Where it could also be another lesson, it is asked about; nobody says that it was deleted.
+    expect(open(y, now, (t) => t.replace('the last word', 'the last loaf'), '26#28').items[0]).toMatchObject({ kind: 'new', like: { number: '26#40' }, notes: [] });
+  });
+
+  it('nor when all of them moved on by one, and none of the others is called missing', () => {
+    const p = open(y, number(y, 5, 1), (t) => t, '26#05', '26#06');
+    expect(ticked(p)).toBe('Nothing to add');
+    expect(p.items.map((i) => i.number)).toEqual(['26#06', '26#07']);
+    expect(p.gone).toEqual([]);
+  });
+
+  it('a number he changed on the page is offered, ticked when nothing else happened', () => {
+    expect(open(y, y, (t) => t.replace('26#28', '26#40'), '26#28').items[0].changes).toMatchObject([{ field: 'number', after: '26#40', on: true }]);
+    const now = { ...y, lessons: y.lessons.map((l) => (l.number === '26#28' ? { ...l, reflection: 'From the phone.', updatedAt: later } : l)) };
+    expect(open(y, now, (t) => t.replace('26#28', '26#40'), '26#28').items[0].changes).toMatchObject([
+      { field: 'number', on: false, why: 'Changed on another device since' },
+      { field: 'reflection', on: false, why: 'No longer on the page' },
+    ]);
+  });
+});
+
+describe('a lesson that was deleted from the book while it stands on the page', () => {
+  const without = (n: string): CommonplaceYear => ({ ...y, lessons: y.lessons.filter((l) => l.number !== n) });
+  const then = new Map<string, string>();
+  beforeEach(() => then.clear());
+
+  it('is not brought back by itself', () => {
+    const { draft } = bringOnto(null, y, [lesson(y, '26#22'), lesson(y, '26#23')], then);
+    const now = without('26#23');
+    const loaded = loadedOn(draft, now, then);
+    const p = makePlan(draft.text, now, loaded);
+    expect(p.items[1]).toMatchObject({ kind: 'new', deleted: true, notes: [] });
+    expect(sayTally(tally(p, NO_CHOICES))).toBe('Nothing to add');
+    const take = choose({ as: { [p.items[1].key]: 'new' } });
+    const { data } = applyPlan(now, makePlan(draft.text, now, loaded, take), take);
+    expect(says(data, '26#23')).toEqual(says(y, '26#23'));
+    // Another lesson that is brought in meanwhile changes nothing about that.
+    const more = bringOnto(draft, now, [lesson(now, '26#04')], then);
+    expect(makePlan(more.draft.text, now, loadedOn(more.draft, now, then)).items.map((i) => [i.number, i.deleted])).toEqual([['26#22', false], ['26#23', true], ['26#04', false]]);
+  });
+
+  it('is offered, with a word about it, when he wrote in it, or when nobody knows', () => {
+    const { draft } = bringOnto(null, y, [lesson(y, '26#23')], then);
+    const now = without('26#23');
+    const text = draft.text.replace('the message', 'the letter');
+    for (const [page, known] of [[text, then], [draft.text, new Map<string, string>()]] as const) {
+      const p = makePlan(page, now, loadedOn({ ...draft, text: page }, now, known));
+      expect(p.items[0]).toMatchObject({ kind: 'new', number: '26#23', deleted: false, notes: ['It was deleted from the book since'] });
+      expect(sayTally(tally(p, NO_CHOICES))).toBe('Add 1 lesson');
+    }
+  });
+
+  it('is never taken for the one that has its number now', () => {
+    const { draft } = bringOnto(null, y, [lesson(y, '26#23')], then);
+    const now = { ...without('26#23'), lessons: without('26#23').lessons.map((l) => (l.number === '26#24' ? { ...l, number: '26#23' } : l)) };
+    const p = makePlan(draft.text, now, loadedOn(draft, now, then));
+    expect(p.items[0]).toMatchObject({ kind: 'new', lesson: null, deleted: true });
+    expect(p.gone).toEqual([]);
   });
 });
 

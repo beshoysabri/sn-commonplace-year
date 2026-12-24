@@ -55,6 +55,12 @@ export function writeWho(lesson: Pick<ReadLesson, 'who' | 'whoByQuote'>): string
   return (lesson.who ?? []).map(writeName).join('; ');
 }
 
+/** A place for the names of every quote. The note leaves the empty ones at the end out. */
+export function slotsOf({ body, whoByQuote = [] }: Pick<ReadLesson, 'body' | 'whoByQuote'>): string[][] {
+  const missing = splitSynthesis(body).length - whoByQuote.length;
+  return missing > 0 ? [...whoByQuote, ...Array.from({ length: missing }, (): string[] => [])] : whoByQuote;
+}
+
 const ASIDE = /^\s*\/\/(?:\s+|$)/;
 
 /** A line that belongs to no lesson, and says so itself. */
@@ -100,7 +106,7 @@ export function writeLesson(l: ReadLesson, year: number): string {
   out.push(`${l.number || '#'}${l.important ? ' ★' : ''}${inHead ? ` ${l.title}` : ''}`);
   if (l.title && !inHead) out.push(`Title: ${l.title}`);
   out.push(...body);
-  const who = writeWho(l);
+  const who = writeWho(l.whoByQuote ? { whoByQuote: slotsOf(l) } : l);
   // Without a text above it, a line behind a dash would be the text.
   if (who && !/^[?\s/]+$/.test(who)) out.push(body.length > 0 ? `— ${who}` : `Who: ${who}`);
   if (l.also?.length) out.push(`Also: ${joinItems(l.also, ';')}`);

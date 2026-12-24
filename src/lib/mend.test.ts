@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mend } from './mend';
+import { mend, mendEdited } from './mend';
 
 /** As a chat gives a text back: no stars, straight marks, no > in front, all on one line. */
 const flat = (s: string) =>
@@ -50,6 +50,26 @@ describe('only the changed words go into the lesson’s own text', () => {
     const own = 'First the thought.\nThen the deed.';
     expect(mend(own, own, 'First the thought.\nThen the word.\nThen the deed.')).toBe('First the thought.\nThen the word.\nThen the deed.');
     expect(mend(own, own, 'First the thought.\nThen the deed.\n\nAnd a day of rest.')).toBe('First the thought.\nThen the deed.\n\nAnd a day of rest.');
+  });
+
+  it('a new quote without marks gets none, where the others have theirs on the page', () => {
+    const own = '“That which is an obstacle helps us.” /\n“What does not kill me makes me stronger.”';
+    const page = '“What does not kill me makes me stronger.” /\n“That which is an obstacle helps us.” /\nSlow is smooth.';
+    expect(mend(own, own, page)).toBe(page);
+  });
+
+  it('a paragraph that begins behind new words is one', () => {
+    const own = 'I keep waiting for a map. The first step is the map.';
+    expect(mend(own, own, 'Not long ago I stood there.\n\nThe first step is the map.')).toBe('Not long ago I stood there.\n\nThe first step is the map.');
+    expect(mend('I read this one before every interview.', 'I read this one before every interview.', 'Quiet, at the window.\n\nbefore noon, mostly.')).toBe('Quiet, at the window.\n\nbefore noon, mostly.');
+  });
+
+  it('where he edited it himself, a line break more or less is a change, and the marks stay', () => {
+    const own = 'One *two* three. Four\n> five six.';
+    const seen = 'One two three. Four\nfive six.';
+    expect(mendEdited(own, seen, 'One two three.\nFour\nfive six.')).toBe('One *two* three.\nFour\n> five six.');
+    expect(mendEdited(own, seen, 'One two three. Four five six.')).toBe('One *two* three. Four five six.');
+    expect(mendEdited(own, seen, seen)).toBe(own);
   });
 
   it('a page that breaks its lines elsewhere brings no line breaks', () => {

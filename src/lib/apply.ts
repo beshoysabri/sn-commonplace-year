@@ -7,7 +7,7 @@ import { ensureNamed, entityName, insertByNumber, removeLessons, tidyNames, with
 import { isTicked, nameKey, NO_CHOICES, outcome, type Choices, type Plan, type PlanItem } from './plan';
 import type { ReadLesson, Work } from './reading';
 import { probablySameName, textKey } from './similar';
-import type { CommonplaceYear, Lesson, UUID } from '../types/commonplace';
+import type { CommonplaceYear, Lesson, Reference, UUID } from '../types/commonplace';
 
 export interface Applied {
   data: CommonplaceYear;
@@ -41,7 +41,8 @@ export function applyPlan(data: CommonplaceYear, plan: Plan, choices: Choices = 
       return id;
     });
 
-  const set = (l: Lesson, field: Change['field'], r: ReadLesson, after: string): Lesson => {
+  /** `was` is the lesson before anything of the page went into it. */
+  const set = (l: Lesson, field: Change['field'], r: ReadLesson, after: string, was: Lesson = l): Lesson => {
     switch (field) {
       case 'number':
         return { ...l, number: after };
@@ -52,7 +53,7 @@ export function applyPlan(data: CommonplaceYear, plan: Plan, choices: Choices = 
       case 'body':
         return withText(l, r.body);
       case 'who':
-        return withNames(l, r);
+        return withNames(l, r, was);
       case 'also': {
         const also = link('sources', r.also ?? []);
         const slots = l.bodyAttributions;
@@ -75,12 +76,12 @@ export function applyPlan(data: CommonplaceYear, plan: Plan, choices: Choices = 
     }
   };
 
-  /** The names as the page gives them. Those of the lesson as a whole stay when the page divides only the quotes. */
-  const withNames = (l: Lesson, r: ReadLesson): Lesson => {
+  /** The names as the page gives them. Those it had as a whole stay when the page divides only the quotes; the name of a quote that went doesn't become one of them. */
+  const withNames = (l: Lesson, r: ReadLesson, was: Lesson): Lesson => {
     const names = plainNames(r);
     if (!names.whoByQuote) return withSlots(l, [], link('sources', names.who ?? []));
     const slots = names.whoByQuote.map((s) => link('sources', s));
-    const whole = l.bodyAttributions ? alsoOf(l) : [];
+    const whole = was.bodyAttributions ? alsoOf(was) : [];
     // The names were counted against the text on the page; the lesson may have kept another one.
     return slots.length === splitSynthesis(l.body).length ? withSlots(l, slots, whole) : withSlots(l, [], [...slots.flat(), ...whole]);
   };
@@ -107,20 +108,21 @@ export function applyPlan(data: CommonplaceYear, plan: Plan, choices: Choices = 
       if (r.links?.length && !isRefused(item, 'links', choices)) links.push({ id: l.id, numbers: r.links });
       continue;
     }
-    let l = lessons.get(item.lesson!.id) ?? data.lessons.find((x) => x.id === item.lesson!.id);
-    if (!l) continue;
+    const was = lessons.get(item.lesson!.id) ?? data.lessons.find((x) => x.id === item.lesson!.id);
+    if (!was) continue;
+    let l = was;
     const ticked = item.changes.filter((c) => isTicked(item, c, choices));
     // The text first: names are matched to the quotes it has.
     if (ticked.some((c) => c.field === 'body')) {
       l = set(l, 'body', r, '');
-      // Names the page repeats unchanged stand at its quotes, not where the old ones went.
-      if (plainNames(r).whoByQuote && !item.changes.some((c) => c.field === 'who')) {
-        const placed = withNames(l, r);
+      if (speaksOf(r, 'who') && !item.changes.some((c) => c.field === 'who')) {
+        // Names the page repeats unchanged stand at its quotes, not where the old ones went; those it gives for the lesson as a whole stay so.
+        const placed = plainNames(r).whoByQuote ? withNames(l, r, was) : was.bodyAttributions ? l : withSlots(l, [], was.sourceIds);
         if (saidBy(placed) !== saidBy(l)) l = placed;
       }
     }
     for (const c of ticked) {
-      if (c.field !== 'body') l = set(l, c.field, r, c.after);
+      if (c.field !== 'body') l = set(l, c.field, r, c.after, was);
       if (c.field === 'links') links.push({ id: l.id, numbers: r.links ?? [] });
     }
     lessons.set(l.id, { ...l, updatedAt: at });
@@ -176,16 +178,23 @@ function withText(l: Lesson, body: string): Lesson {
 }
 
 /** A work is known by its title and author: there is more than one "Confessions". */
-function findWork(data: CommonplaceYear, work: Work): { data: CommonplaceYear; id: UUID } {
+function sameWork(data: CommonplaceYear, work: Work): { mine?: Reference; title: string } {
   const key = textKey(work.title);
   const same = data.references.filter((r) => r.title === work.title || textKey(r.title) === key);
   const mine = same.find((r) => !work.author || !r.author || probablySameName(r.author, work.author));
+  return { mine, title: mine || same.length === 0 ? work.title : `${work.title} (${work.author})` };
+}
+
+/** The title it has in this book, or will get. */
+export const titleHere = (data: CommonplaceYear, work: Work): string => sameWork(data, work).title;
+
+function findWork(data: CommonplaceYear, work: Work): { data: CommonplaceYear; id: UUID } {
+  const { mine, title } = sameWork(data, work);
   if (mine) {
     if (!work.author || mine.author) return { data, id: mine.id };
     const filled = { ...mine, author: work.author, ...(mine.year || !work.year ? {} : { year: work.year }) };
     return { data: { ...data, references: data.references.map((r) => (r === mine ? filled : r)) }, id: mine.id };
   }
-  const title = same.length > 0 ? `${work.title} (${work.author})` : work.title;
   const { data: next, ids } = ensureNamed(data, 'references', [title]);
   return {
     id: ids[0],

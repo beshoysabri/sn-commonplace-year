@@ -176,14 +176,18 @@ export function broughtTexts(store: object): Map<UUID, string> {
 /** The lessons that were brought onto the page, as they were then. */
 export function loadedOn(draft: Draft | null, data: CommonplaceYear, then: Map<UUID, string>): Loaded[] {
   const lessons = new Map(data.lessons.map((l) => [l.id, l]));
+  const deleted = [...then].filter(([id]) => !lessons.has(id)).map(([, text]) => text);
   const byNumber = new Map(data.lessons.map((l) => [numberKey(l.number), l]));
   const kept = new Map([...then].filter(([id]) => lessons.has(id)).map(([id, text]) => [numberKey(numberIn(text)), { id, text }]));
   return (draft?.loaded ?? []).flatMap((n): Loaded[] => {
     // The number it had then: in the Table it may have got another one since.
     const known = kept.get(numberKey(n));
-    if (known) return [known];
+    if (known) return [{ ...known, number: n }];
     const l = byNumber.get(numberKey(n));
-    return l ? [{ id: l.id, text: lessonToText(data, l), ...(draft!.since && l.updatedAt > draft!.since ? { movedOn: true } : {}) }] : [];
+    const text = deleted.find((t) => t === n || t.startsWith(`${n} `) || t.startsWith(`${n}\n`));
+    // Not in the book any more, or not under this number.
+    if (!l || text) return [{ id: '', text: text ?? n, number: n }];
+    return [{ id: l.id, text: lessonToText(data, l), number: n, ...(draft!.since && l.updatedAt > draft!.since ? { movedOn: true } : {}) }];
   });
 }
 
@@ -203,7 +207,7 @@ export function bringOnto(draft: Draft | null, data: CommonplaceYear, lessons: L
   const here = draft?.text.trimEnd() ?? '';
   const loadedNow = loadedOn(draft, data, then);
   // What is remembered of an earlier page would be compared with this one.
-  for (const id of [...then.keys()]) if (!loadedNow.some((l) => l.id === id)) then.delete(id);
+  for (const [id, text] of [...then]) if (!loadedNow.some((l) => l.id === id || l.text === text)) then.delete(id);
   const items = here ? makePlan(here, data, loadedNow, choicesOf(draft)).items : [];
   const lines = here ? here.split('\n') : [];
   const on = new Map(items.flatMap((i) => (i.lesson ?? i.like ? [[(i.lesson ?? i.like)!.id, i] as const] : [])));
@@ -289,7 +293,7 @@ function write(item: PlanItem, r: ReadLesson, number: string, year: number): str
 
 const signature = (plan: Plan) =>
   JSON.stringify([
-    plan.items.map((i) => [i.lesson?.id, i.like?.id, i.twin, i.number, i.changes.map((c) => [c.field, c.before, c.after, c.on]), i.asks]),
+    plan.items.map((i) => [i.lesson?.id, i.like?.id, i.twin, i.deleted, i.number, i.changes.map((c) => [c.field, c.before, c.after, c.on]), i.asks]),
     plan.gone.map((l) => l.id),
     plan.yearFrom,
   ]);
