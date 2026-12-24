@@ -99,7 +99,11 @@ Original (latin): …
 Reflection: …
 ```
 
-**Table** is the year in cells: type over a cell, copy and paste blocks from and to a spreadsheet, fill down, sort, choose columns. "Without a theme: 11" shows only those, with the cursor where the work is. Tick lessons to give them a name, a book, a theme or a date together; Replace changes words across the year. On a phone the same lessons are cards, filled with a tap.
+**Table** is the year in cells: type over a cell, copy and paste blocks from and to a spreadsheet, fill down, sort, choose columns. "Without a theme: 11" shows only those, with the cursor where the work is, and counts what is left. Tick lessons to give them a name, a book, a theme or a date together; Replace changes words across the year, and makes one name of two. On a phone the same lessons are cards, filled with a tap; on any touch screen "Select", or holding a finger on a lesson, chooses several.
+
+- What is marked or open stays with its lesson, whatever arrives from another device or moves in between. An open cell is saved while it is typed in, as one step to undo.
+- A text goes whole into one cell; only cells are spread over cells. In the empty last row a text is a new lesson, and a list goes onto the Write page to be looked at first.
+- A name is taken as it is typed, unless it begins one that is there. Several at once: commas between themes, `;` or ` / ` between people or books. A new name is announced.
 
 Every change is saved at once and can be undone (`Ctrl+Z`), except those that came from another device.
 
@@ -138,7 +142,7 @@ Each takes all lessons, the important ones, or the shareable ones. The text form
 | `Esc` | Close modal / clear search |
 | `?` | Shortcut overlay |
 
-In the Table: arrows move, `Enter` or typing edits, `Tab` goes right, `Shift` extends, `Ctrl+C` / `Ctrl+V` copy and paste, `Ctrl+D` fills down, `Ctrl+Enter` fills the whole selection, `Delete` clears, `Space` opens the lesson.
+In the Table: `Tab` comes in, arrows move, `Enter` or typing edits, `Tab` goes right, `Shift` extends, `Ctrl+C` / `Ctrl+V` copy and paste, `Ctrl+D` fills down, `Ctrl+Enter` fills the whole selection, `Delete` clears, `Space` opens the lesson, `F6` goes to the bar for the selected lessons and back, `Escape` lets go.
 
 ### Standard Notes Integration
 
@@ -322,6 +326,8 @@ src/
     Header.tsx  ChapterOpener.tsx  LessonBookEntry.tsx  OnThisDayBanner.tsx
     LessonWindow.tsx            # One lesson; saves by itself
     desk/                       # Desk, Write, Table, Cards, Picker, SelectionBar, Replace
+      Field.tsx  typing.ts      # The marked cell's field; what is typed, saved into its lesson
+      mark.ts  kinds.ts         # What is marked, by lesson and column; what a typed name means
     views/                      # Book, Quotes, Calendar, People, Themes, References, Insights
     SourceModal / ReferenceModal / ThemeModal / YearSummaryModal / ExportDialog
     PlainNote.tsx               # A note that is not a year is shown, not changed

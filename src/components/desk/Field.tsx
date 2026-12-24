@@ -52,6 +52,13 @@ export function Field({ column, name, text, open, typed, picks, silent, locked, 
   /** A word still being composed, in a cell whose names are picked. */
   const [word, setWord] = useState<string | null>(null);
   const shown = open ? (typed ?? text) : (word ?? waiting(column, text));
+  // The field holds its text itself, and is only corrected where it differs. Under React's `value`
+  // each letter also rewrites the element's content, and a theme that styles by `:has()`, as
+  // Levanta does, then goes through every cell of the table again.
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    if (el.value !== shown) el.value = shown;
+  });
   useGrow(ref, shown, open);
   useLayoutEffect(() => {
     const el = ref.current!;
@@ -74,7 +81,6 @@ export function Field({ column, name, text, open, typed, picks, silent, locked, 
         ref={ref}
         rows={1}
         className={open ? `cp-cell-editor cp-cell-editor-${column}` : 'cp-table-catcher'}
-        value={shown}
         readOnly={locked}
         dir="auto"
         enterKeyHint={PROSE.has(column) ? 'enter' : 'done'}
