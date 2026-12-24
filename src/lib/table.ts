@@ -385,7 +385,7 @@ export function readPaste(plain: string, html: string, column: ColumnId, data: C
     // A column alone goes where it is dropped, like any other.
     if (columns.length > 1) return { cells: cells[0].join() === labels.join() ? cells.slice(1) : cells, heading: labels, columns };
   }
-  const { header, columns } = findColumns(cells, { year: data.year });
+  const { header, columns } = findColumns(cells, knownIn(data));
   if (!header || columns.filter(Boolean).length < 2) return { cells };
   return { cells: cells.slice(1), heading: cells[0], columns: columns.map((c) => (c && OURS[c]) ?? null) };
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compareNumbers, nextNumber, numberDispenser, numberKey, readNumber, typedNumber } from './numbering';
+import { createEmptyYear } from './data';
 import { DEFAULT_SETTINGS } from '../types/commonplace';
 
 const year = (numbers: string[], numberFormat = 'YY#N') => ({
@@ -57,5 +58,13 @@ describe('lesson numbers', () => {
     expect([d.next(), d.next()]).toEqual(['24#6', '24#7']);
     expect(d.isTaken('24#06')).toBe(true);
     expect(d.isTaken('24#2')).toBe(false);
+  });
+});
+
+describe('a format with words in it', () => {
+  it('counts where it says so, not in the first letter of a word', () => {
+    const y = createEmptyYear(2026);
+    const first = (numberFormat: string) => nextNumber({ ...y, settings: { ...y.settings, numberFormat } });
+    expect(['No. N', 'Nr N', 'Lesson N', 'NNN', 'YYYY-NN', 'N/YY', 'YYN', 'NOTE'].map(first)).toEqual(['No. 1', 'Nr 1', 'Lesson 1', '001', '2026-01', '1/26', '261', '1OTE']);
   });
 });

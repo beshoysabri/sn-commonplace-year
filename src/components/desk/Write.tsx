@@ -1,5 +1,6 @@
 import { startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { NARROW, useMedia } from '../../lib/hooks';
+import { commandOf } from '../../lib/keys';
 import { CloseIcon, UndoIcon } from '../../lib/icons';
 import { broughtTexts, changePage, choicesOf, insertApart, isPageStep, leftAfterAdding, loadedOn, PAGE_STEPS, sayAdded, stepsOnPage, tidyPage, withText } from '../../lib/page';
 import { applyPlan, lessonsOnPage, makePlan, plural, sayApplied, sayChecks, sayTally, tally, toCheck, type Applied, type Check, type Choices, type Loaded, type Plan } from '../../lib/plan';
@@ -185,7 +186,7 @@ export function Write({ store, data, draft, locked, startAt, onDone, onClose }: 
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (!e.ctrlKey && !e.metaKey) return;
-    const key = e.key.toLowerCase();
+    const key = commandOf(e.nativeEvent).toLowerCase();
     if (e.key === 'Enter') {
       e.preventDefault();
       // On a phone nothing goes in before it was seen.

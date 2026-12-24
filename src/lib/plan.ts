@@ -18,6 +18,7 @@ import { pairUp, type BookLesson } from './match';
 import { lastIndex, numberDispenser, numberKey, numberWriter, readNumber } from './numbering';
 import { entityName, type Entity, type LinkKind } from './ops';
 import { knownIn, readLessons, type Line, type ReadLesson, type Reading, type ReadOptions } from './reading';
+import { ownNumbers } from './reading/numbers';
 import { cleanLines } from './reading/text';
 import { editDistance, probablySameName, textKey, words } from './similar';
 import type { Applied } from './apply';
@@ -353,14 +354,14 @@ function bookFor(data: CommonplaceYear, loaded: Loaded[]): BookLesson[] {
   const brought = new Map(loaded.map((l) => [l.id, l]));
   const book = data.lessons.map((l) => {
     const mine = brought.get(l.id);
-    return { number: numberKey(mine ? numberIn(mine.text) : l.number), text: l.body || (l.title ?? l.originalText ?? ''), open: !l.body, brought: !!mine };
+    return { number: numberKey(mine ? numberIn(mine.text, data) : l.number), text: l.body || (l.title ?? l.originalText ?? ''), open: !l.body, brought: !!mine };
   });
   books.set(data, { loaded, book });
   return book;
 }
 
 /** The number of a lesson as text: the first thing on its first line. */
-export const numberIn = (text: string) => /^\S*/.exec(text)![0];
+export const numberIn = (text: string, data: CommonplaceYear) => ownNumbers(data)?.(text.split('\n', 1)[0])?.key ?? /^\S*/.exec(text)![0];
 
 function withoutNumber(block: string, number?: string): string {
   const s = block.replace(/^\s*(?:[-*•]\s+)?/, '');
@@ -519,7 +520,7 @@ function renumbered(lesson: Lesson, number: string, data: CommonplaceYear, choic
   if (!after || numberKey(after) === numberKey(lesson.number)) return null;
   const change = { field: 'number' as const, before: lesson.number, after };
   if (!brought) return believed ? { ...change, on: true } : null;
-  const then = numberIn(brought.text);
+  const then = numberIn(brought.text, data);
   if (numberKey(after) === numberKey(then)) return null;
   return numberKey(then) === numberKey(lesson.number) ? { ...change, on: true } : { ...change, on: false, why: MOVED_ON };
 }

@@ -64,12 +64,16 @@ export function numberWriter(data: Numbered): (index: number) => string {
     const width = Math.max(0, ...padded.map((n) => n.width));
     return (index) => `${last.prefix}${String(index).padStart(width, '0')}`;
   }
-  const format = /N/.test(data.settings.numberFormat) ? data.settings.numberFormat : 'YY#N';
-  return (index) =>
-    format
-      .replace(/YYYY/g, String(data.year))
-      .replace(/YY/g, String(yy).padStart(2, '0'))
-      .replace(/N+/, (n) => String(index).padStart(n.length, '0'));
+  const format = (/N/.test(data.settings.numberFormat) ? data.settings.numberFormat : 'YY#N').replace(/YYYY/g, String(data.year)).replace(/YY/g, String(yy).padStart(2, '0'));
+  const [at, digits] = countIn(format);
+  return (index) => format.slice(0, at) + String(index).padStart(digits, '0') + format.slice(at + digits);
+}
+
+/** Where a format counts: in "No. N" that is the last one, not the first letter of a word. */
+function countIn(format: string): [at: number, digits: number] {
+  const all = [...format.matchAll(/N+/g)].map((m): [number, number] => [m.index, m[0].length]);
+  const alone = all.filter(([at, n]) => !/\p{L}/u.test(format[at - 1] ?? '') && !/\p{L}/u.test(format[at + n] ?? ''));
+  return (alone.length > 0 ? alone : all).at(-1)!;
 }
 
 /** The highest index this year uses, 0 when it has no lessons. */

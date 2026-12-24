@@ -162,7 +162,7 @@ export function broughtTexts(store: object): Map<UUID, string> {
 export function loadedOn(draft: Draft | null, data: CommonplaceYear, then: Map<UUID, string>): Loaded[] {
   const lessons = new Map(data.lessons.map((l) => [l.id, l]));
   const byNumber = new Map(data.lessons.map((l) => [numberKey(l.number), l]));
-  const kept = new Map([...then].filter(([id]) => lessons.has(id)).map(([id, text]) => [numberKey(numberIn(text)), { id, text }]));
+  const kept = new Map([...then].filter(([id]) => lessons.has(id)).map(([id, text]) => [numberKey(numberIn(text, data)), { id, text }]));
   return (draft?.loaded ?? []).flatMap((n): Loaded[] => {
     // The number it had then: in the Table it may have got another one since.
     const known = kept.get(numberKey(n));
@@ -223,7 +223,7 @@ export function bringOnto(draft: Draft | null, data: CommonplaceYear, lessons: L
   const text = below(above);
   if (fresh.length > 0) first.push(above ? above.split('\n').length + 1 : 0);
   for (const l of fresh) then.set(l.id, lessonToText(data, l));
-  const loaded = [...new Set([...(draft?.loaded ?? []), ...lessons.map((l) => numberIn(then.get(l.id)!))])];
+  const loaded = [...new Set([...(draft?.loaded ?? []), ...lessons.map((l) => numberIn(then.get(l.id)!, data))])];
   return {
     draft: { ...draft, text, ...(choices ? { choices } : {}), loaded, since: draft?.since ?? new Date().toISOString() },
     put: put + fresh.length,
