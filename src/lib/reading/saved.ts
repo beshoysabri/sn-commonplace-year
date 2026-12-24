@@ -42,25 +42,35 @@ interface Saved {
 export function readSaved(written: string[], first: number): Saved {
   const start = written.findIndex((s) => START.test(s));
   const whole = written[start].startsWith('@commonplace:');
-  // Of a whole year only what stands above it is no part of it; in a piece also people, books and themes between its lessons.
-  let inLesson = false;
-  const outside = written.map((s) => {
-    if (START.test(s)) inLesson = true;
-    else if (!whole && /^@[a-z]+:/i.test(s) && !FIELD.test(s)) inLesson = false;
-    return !inLesson;
-  });
-  const note = furtherIn(written.map((s, i) => (outside[i] ? '' : s)).slice(start)).join('\n');
+  const note = furtherIn(written.slice(start)).join('\n');
   const year = parseMarkdown(whole ? note : `@commonplace: year\n---\n---\n---\n---\n${note}`);
   const starts = written.flatMap((s, i) => (s.startsWith('@lesson:') ? [first + i] : []));
   return {
     ...(whole ? { year: year.year } : {}),
     head: whole ? { year: year.year, ...(year.theme ? { theme: year.theme } : {}) } : {},
-    leftOut: written.flatMap((s, i) => (outside[i] && s.trim() && s.trim() !== '---' ? [{ s, n: first + i }] : [])),
+    leftOut: written.flatMap((s, i) => (isLeftOut(s, i < start, whole) ? [{ s, n: first + i }] : [])),
     lessons: year.lessons.map((l, i) => ({
       ...lessonOf(year, l.id),
       lines: [starts[i] ?? first, (starts[i + 1] ?? first + written.length) - 1],
     })),
   };
+}
+
+/** A line above the first lesson of a piece, or a field that no lesson has. */
+const isLeftOut = (s: string, above: boolean, whole: boolean) =>
+  !!s.trim() && s.trim() !== '---' && (above || (!whole && /^\s*@[a-z]+:/i.test(s) && !START.test(s) && !FIELD.test(s.trim())));
+
+/** People, books and themes between the lessons of a piece are no part of them: each of their lines is listed. Of a whole year they are told in words. */
+export function withoutOthers(written: string[], first: number): { lessons: string[]; left: Line[] } {
+  const start = written.findIndex((s) => START.test(s));
+  if (written[start].startsWith('@commonplace:')) return { lessons: written, left: [] };
+  let inLesson = true;
+  const others = written.map((s, i) => {
+    if (START.test(s)) inLesson = true;
+    else if (i > start && /^@[a-z]+:/i.test(s) && !FIELD.test(s)) inLesson = false;
+    return !inLesson && !!s.trim() && s.trim() !== '---';
+  });
+  return { lessons: written.map((s, i) => (others[i] ? '' : s)), left: written.flatMap((s, i) => (others[i] ? [{ s, n: first + i }] : [])) };
 }
 
 /** Puts back the spaces in front of the lines of lessons that lost them. */
