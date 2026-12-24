@@ -171,6 +171,12 @@ export function readCredit(raw: string, isKnown?: Knows, isWork?: Knows): Credit
     return { ...whole(author), from: [{ title: titled[1].trim(), author }] };
   }
   const dropped: string[] = [];
+  // "Augustus (@augustus) March 14, 2024": the name of a post
+  const handle = /^(.*?\S)\s*\((@[\w.]+)\)\s*(.*)$/.exec(s);
+  if (handle) {
+    dropped.push([handle[2], handle[3]].filter(Boolean).join(', '));
+    s = handle[1];
+  }
   s = s.replace(LIFE_YEARS, (x) => {
     dropped.push(x.trim());
     return '';
@@ -308,7 +314,9 @@ export function inlineName(line: string, options: InlineOptions = {}): Inline | 
   const fromBook = /^(.*["”»])\s*(\(from ["“].+["”] by .+\))$/i.exec(line);
   if (fromBook) return { text: fromBook[1], credit: fromBook[2] };
 
-  const close = quoteEnd(line);
+  // The mark of a footnote stays with the quotation.
+  const end = quoteEnd(line);
+  const close = end > 0 ? end + (/^(?:\[\d+\]|[¹²³⁰⁴-⁹]+)/.exec(line.slice(end))?.[0].length ?? 0) : 0;
   if (close > 0) {
     const found = afterQuotation(line.slice(close).trim(), options);
     if (found) return { text: line.slice(0, close), ...found };

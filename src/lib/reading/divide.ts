@@ -17,7 +17,7 @@ import { findTables, readRows, type Table } from './cells';
 import { isMonth, readDate } from './dates';
 import { brokenByPage, readsAsTitle, type Above, type Block, type Habits } from './lesson';
 import { isFence, isLoneHash, isRule, readMark, readNumberLine, type Mark, type NumberLine } from './marks';
-import { inlineName, isHomely, isOnlyName, nameLine, readCredit } from './names';
+import { inlineName, isHomely, isOnlyName, nameInFront, nameLine, readCredit } from './names';
 import { isArabic, isOpenQuotation, isQuotation, isTagLine, opensQuote, readLabel, SENTENCE_END, tagsBehind, unmark, words, type Label } from './text';
 import type { Line, ReadLesson, ReadOptions, Split } from './types';
 
@@ -45,7 +45,7 @@ const leave = (page: Page, ...lines: Line[]) => void page.left.push(...lines);
 
 export function divide(lines: Line[], options: ReadOptions): Page {
   const page: Page = { options, found: [], left: [], habits: {}, tops: [] };
-  const own = lines.every((l) => blank(l) || /^\s*>/.test(l.s)) ? lines.map((l) => ({ ...l, s: l.s.replace(/^\s*> ?/, '') })) : lines;
+  const own = withoutWrapping(lines);
   if (options.split && options.split !== 'cells') {
     divideAs(options.split, page, listHead(page, own.map(withoutTabs)));
     return page;
@@ -62,7 +62,16 @@ export function divide(lines: Line[], options: ReadOptions): Page {
   return page;
 }
 
-const withoutTabs = (l: Line): Line => ({ ...l, s: l.s.replace(/\t/g, '  ') });
+/** A page that was copied as a quotation (">" in front of each line), or with Markdown's "\\" at the end of each. */
+function withoutWrapping(lines: Line[]): Line[] {
+  const own = lines.every((l) => blank(l) || /^\s*>/.test(l.s)) ? lines.map((l) => ({ ...l, s: l.s.replace(/^\s*> ?/, '') })) : lines;
+  const inside = own.filter((l, i) => !blank(l) && !blank(own[i + 1]));
+  const broken = inside.filter((l) => /[^\\]\\$/.test(l.s));
+  return broken.length > 2 && broken.length > inside.length * 0.6 ? own.map((l) => ({ ...l, s: l.s.replace(/([^\\])\\$/, '$1') })) : own;
+}
+
+/** Tabs in front of a line are indentation; inside it they are his. */
+const withoutTabs = (l: Line): Line => ({ ...l, s: l.s.replace(/^\s+/, (x) => x.replace(/\t/g, '  ')) });
 
 // ---------------------------------------------------------------
 // Cells and clippings, wherever they stand on the page
@@ -129,6 +138,8 @@ interface Around {
   outside?: boolean;
   /** Its last line stands right above a number, without a blank line. */
   attached?: boolean;
+  /** The numbers that follow are written our way: what stands above them was put there by him. */
+  own?: boolean;
   /** What to say about lessons that are found here. */
   check?: string;
   context?: Above[];
@@ -152,7 +163,7 @@ function mixed(page: Page, raw: Line[], around: Around) {
   const context = [...(around.context ?? []), ...book];
   // Labels right above the numbers hold for all of them.
   const top = pieces.length > 1 && !pieces[0].start ? pieces[0].lines.filter((l) => !blank(l)) : [];
-  if (top.length > 0 && top.every((l) => readLabel(l.s))) {
+  if (top.length > 0 && groupsOf(top).length === 1 && kindOf(page, top) === 'labels') {
     const read = top.map((l) => ({ line: l, above: readTopLabel(l, page.options) }));
     leave(page, ...read.filter((x) => !x.above).map((x) => x.line));
     const common = read.flatMap((x) => x.above ?? []);
@@ -176,6 +187,7 @@ function mixed(page: Page, raw: Line[], around: Around) {
       below: i < pieces.length - 1 || around.below,
       outside: fences > 0 && fences % 2 === 0,
       attached: next?.kind === 'number' && !blank(piece.lines[piece.lines.length - 1]),
+      own: next?.kind === 'number' && next.number.full && !next.number.bulleted,
     };
     if (start?.kind === 'number') {
       const { number } = start;
@@ -297,7 +309,12 @@ function habitsOf(lines: Line[], options: ReadOptions): Habits {
     return m && words(m[1]).length > 1 && words(m[2]).length <= 5 && !SENTENCE_END.test(m[2]);
   });
   const groups = groupsOf(lines).filter((g) => words(g[0].s).length > 3);
-  const below = groups.filter((g) => g.length > 1 && isOnlyName(readCredit(unmark(g[g.length - 1].s.trim()), options.isKnown).who[0] ?? ''));
+  const below = groups.filter((g) => {
+    if (g.length < 2) return false;
+    const last = unmark(g[g.length - 1].s.trim());
+    const short = isArabic(last) && !SENTENCE_END.test(last) && words(last).length <= 3 && words(last).length * 2 <= words(g[g.length - 2].s).length;
+    return short || isOnlyName(readCredit(last, options.isKnown).who[0] ?? '');
+  });
   return {
     ...(dashed.length > 1 && dashed.length >= long.length * 0.6 ? { dashed: true } : {}),
     ...(below.length > 1 && below.length >= groups.length * 0.6 ? { below: true } : {}),
@@ -341,8 +358,9 @@ function look(page: Page, lines: Line[]): Said {
   const said: Said = { text: false, name: false, labels: new Set(), quotation: false, open: false, colon: false };
   const body: string[] = [];
   for (const l of lines) {
-    if (blank(l)) continue;
     const s = l.s.replace(/^\s*(?:>\s?)+/, '').trim();
+    // A star alone says nothing yet.
+    if (!s || /^[★⭐☆🌟]\u{fe0f}?$/u.test(s)) continue;
     const label = isEscaped(s) ? null : readLabel(s);
     if (label && label.key !== 'text') {
       if (body.length > 0) said.labels.add(label.key);
@@ -357,7 +375,7 @@ function look(page: Page, lines: Line[]): Said {
     }
   }
   const all = body.join('\n');
-  return { ...said, text: body.length > 0, quotation: isQuotation(all), open: isOpenQuotation(all), colon: /[:：]$/.test(all) };
+  return { ...said, text: body.length > 0, quotation: isQuotation(all), open: isOpenQuotation(all) || /\s\/$/.test(all), colon: /[:：]$/.test(all) };
 }
 
 /** Marks that belong to the lesson above them: a name, themes, a date, a reflection. */
@@ -369,16 +387,16 @@ function kindOf(page: Page, group: Group): GroupKind {
   const [first] = lines;
   if (isEscaped(first)) return 'text';
   if (lines.length === 1) {
-    if (nameLine(tagsBehind(unmark(first)).text, isKnown)) return 'name';
+    if (nameLine(tagsBehind(unmark(first)).text, isKnown) || isKnown?.(unmark(first))) return 'name';
     if (readDate(first.replace(/^#+\s*/, ''), year)) return 'date';
     if (isMonth(first.replace(/^#+\s*/, '').replace(/[:：]$/, ''))) return 'month';
     if (readHead(first, year)) return 'year';
     if (/https?:\/\/\S+$/.test(first) && words(first).length <= 8 && !readLabel(first) && !opensQuote(first)) return 'url';
     if (/^#{1,6}\s+\S/.test(first)) return 'heading';
   }
-  const marks = lines.map((s) => !!readLabel(s) || isTagLine(s) || !!nameLine(tagsBehind(unmark(s)).text, isKnown));
-  if (marks.every(Boolean)) return 'labels';
   const label = readLabel(first);
+  const isMark = (s: string) => (readLabel(s) ? readLabel(s)!.key !== 'text' : isTagLine(s) || !!nameLine(tagsBehind(unmark(s)).text, isKnown));
+  if (lines.every(isMark)) return 'labels';
   if (label && (label.key === 'reflection' || label.key === 'original') && !look(page, group.slice(1)).name && lines.slice(1).every((s) => !readLabel(s))) return 'long';
   return 'text';
 }
@@ -389,17 +407,16 @@ function kindOf(page: Page, group: Group): GroupKind {
  * it needs.
  */
 function endOf(page: Page, block: Block, lines: Line[]): number {
-  const { textOf } = page.options;
   const groups = groupsOf(lines);
   const at = (g: Group) => lines.indexOf(g[0]);
   const before = (g: Group): Line[] => [...(block.head ? [block.head] : []), ...block.lines, ...lines.slice(0, at(g))];
-  const there = block.number ? textOf?.(block.number) : undefined;
+  const there = block.number ? page.options.inBook?.(block.number) : undefined;
   const indented = groups.length > 0 && /^\s/.test(groups[0][0].s);
   for (let i = 0; i < groups.length; i++) {
     const group = groups[i];
     if (i === 0 && at(group) === 0) continue;
     const said = look(page, before(group));
-    if (!said.text || said.open || isEscaped(group[0].s) || /^\s*>/.test(group[0].s)) continue;
+    if (!said.text || said.open || isEscaped(group[0].s) || /^\s*>/.test(group[0].s) || !/[\p{L}\p{N}]/u.test(group[0].s)) continue;
     // Under a bullet, what is indented belongs to it, and what is not doesn't.
     if (/^\s/.test(group[0].s) && (block.bulleted || indented)) continue;
     if (block.bulleted && indented) return at(group);
@@ -407,7 +424,7 @@ function endOf(page: Page, block: Block, lines: Line[]): number {
     if (kind === 'labels' ? !repeats(group, said) : kind === 'name' ? !said.name : kind === 'long' || (kind === 'date' && !said.labels.has('date'))) continue;
     if (kind !== 'text' && kind !== 'labels' && kind !== 'name' && kind !== 'long') return at(group);
     if (kind === 'labels' || (i === groups.length - 1 && isTalk(group, 'after'))) return at(group);
-    if (there !== undefined && wholeText(before(group), there)) return at(group);
+    if (there && isWhole(before(group), there)) return at(group);
     if (startsAnew(page, group, groups[i + 1], said)) return at(group);
   }
   return lines.length;
@@ -421,10 +438,17 @@ const repeats = (group: Group, said: Said) =>
   });
 
 /** The lesson of this number says exactly this in the book, so it ends here. */
-function wholeText(lines: Line[], there: string): boolean {
+function isWhole(lines: Line[], there: Pick<ReadLesson, 'body' | 'reflection' | 'original'>): boolean {
   const letters = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-  const said = letters(text(lines).filter((s) => !readLabel(s) && !nameLine(s.trim())).join(''));
-  return said.length > 0 && said.endsWith(letters(there));
+  const said = lines.filter((l) => !blank(l)).map((l) => ({ s: l.s, label: isEscaped(l.s) ? null : readLabel(l.s) }));
+  const last = said.map((x) => !!x.label).lastIndexOf(true);
+  const long = last < 0 ? null : said[last].label!;
+  if (long?.key === 'reflection' || long?.key === 'original') {
+    const whole = there[long.key];
+    return !!whole && letters([long.value, ...said.slice(last + 1).map((x) => x.s)].join('')) === letters(whole);
+  }
+  const body = letters(said.filter((x) => !x.label && !nameLine(x.s.trim())).map((x) => x.s).join(''));
+  return body.length > 0 && body.endsWith(letters(there.body));
 }
 
 function startsAnew(page: Page, group: Group, next: Group | undefined, said: Said): boolean {
@@ -607,8 +631,8 @@ function soft(page: Page, lines: Line[], around: Around) {
   let section: Above[] = [];
   let waiting: Group[] = [];
   let listed = !!around.above;
-  const flush = (below: boolean) => {
-    const here = { ...around, context: [...section, ...context], above: listed, below: below || around.below };
+  const flush = (list: boolean) => {
+    const here = { ...around, context: [...section, ...context], above: listed, below: list || (around.below && section.length === 0) };
     paragraphs(page, waiting, here, waiting.length === whole && !around.above && !around.below);
     waiting = [];
   };
@@ -627,8 +651,9 @@ function soft(page: Page, lines: Line[], around: Around) {
     const [first, ...rest] = groups[i];
     const heading = (kind === 'date' && daysAbove) || kind === 'month' || /^\s*#{1,6}\s/.test(first.s) ? headingOf(page, first) : null;
     if (heading && (kind === 'date' || kind === 'month' || /^\s*#/.test(first.s))) {
-      flush(true);
+      flush(false);
       section = heading.above;
+      page.tops.push(...section);
       if (heading.left) leave(page, first);
       if (rest.length > 0) groups[i] = rest;
       else i += 1;
@@ -638,7 +663,7 @@ function soft(page: Page, lines: Line[], around: Around) {
     i += 1;
   }
   flush(false);
-  for (const a of [...context]) if (!around.context?.includes(a)) page.tops.push(a);
+  page.tops.push(...context.filter((a) => !around.context?.includes(a)));
 }
 
 /**
@@ -715,34 +740,45 @@ interface Unit {
 
 function paragraphs(page: Page, groups: Group[], around: Around, alone: boolean) {
   const units = unitsOf(page, groups);
-  const plain = (u: Unit) => u.above.length === 0 && !look(page, u.lines).name && !opensQuote(unmark(u.lines[0].s.trim()));
-  // Among lessons that have names, one without a name is a lesson too.
-  const sure = units.some((u) => !plain(u)) || units.length > 1;
   units.forEach((unit, i) => {
-    const where = i === 0 && (around.below || units.length > 1) ? 'before' : i === units.length - 1 && (around.above || units.length > 1) ? 'after' : null;
-    const single = i === 0 && i === units.length - 1;
-    if (where && plain(unit) && isTalk(unit.lines, single && around.above ? 'around' : where)) {
+    const doubt = isPlain(page, unit) ? doubtAbout(page, units, i, around) : null;
+    if (doubt === 'no lesson') {
       leave(page, ...unit.lines);
       return;
     }
-    if (around.outside && plain(unit)) {
-      leave(page, ...unit.lines);
-      return;
-    }
-    const heading = single && around.below && !sure && unit.lines.length === 1;
-    if (heading && (around.attached || !SENTENCE_END.test(unit.lines[0].s)) && !around.above) {
-      leave(page, ...unit.lines);
-      return;
-    }
-    const check = unit.check ?? around.check ?? (plain(unit) && !sure && (around.above || around.below) ? 'It stands outside the list' : undefined);
     const { parts, byLine, guess } = partsOf(page, titled(page, unit.lines), alone && units.length === 1);
     const split: Split = byLine ? 'lines' : alone && units.length === 1 && parts.length === 1 ? 'one' : 'paragraphs';
+    const check = guess ?? unit.check ?? around.check ?? doubt;
     parts.forEach((lines, k) => {
       const above = k === 0 && unit.above.length > 0 ? [...unit.above, { s: '', n: unit.above[unit.above.length - 1].n }] : [];
-      const why = guess ?? check;
-      add(page, split, { lines: [...above, ...lines], context: around.context, ...(why ? { check: why } : {}) });
+      add(page, split, { lines: [...above, ...lines], context: around.context, ...(check ? { check } : {}) });
     });
   });
+}
+
+/** Neither a name nor a label nor a quotation: nothing shows that it is a lesson. */
+const isPlain = (page: Page, u: Unit) => u.above.length === 0 && !look(page, u.lines).name && !opensQuote(unmark(u.lines[0].s.trim())) && !u.lines.some((l) => readLabel(l.s));
+
+/**
+ * What a plain paragraph may be besides a lesson: the talk around a list, or
+ * a heading. In doubt it stays a lesson that says so, and his words are kept.
+ */
+function doubtAbout(page: Page, units: Unit[], i: number, around: Around): string | null {
+  const unit = units[i];
+  const [first, last] = [i === 0, i === units.length - 1];
+  const where = first && last ? (around.above && around.below ? 'around' : around.below ? 'before' : around.above ? 'after' : null) : first ? 'before' : last ? 'after' : null;
+  if (around.outside || (where && isTalk(unit.lines, where))) return 'no lesson';
+  const line = unit.lines.length === 1 && !isEscaped(unit.lines[0].s) ? unmark(unit.lines[0].s.trim()) : '';
+  const open = !!line && !SENTENCE_END.test(line);
+  if (units.length === 1) {
+    if (!around.above && !around.below) return null;
+    const heading = around.below && !around.above && !around.own && (open || around.attached);
+    return heading ? 'no lesson' : 'It stands outside the list';
+  }
+  const next = units[i + 1];
+  const whole = units.filter((u) => !isPlain(page, u) || SENTENCE_END.test(u.lines[u.lines.length - 1].s.trim())).length >= units.length / 2;
+  const short = open && words(line).length <= (isArabic(line) ? 2 : 6);
+  return short && whole && next && (!isPlain(page, next) || SENTENCE_END.test(next.lines[next.lines.length - 1].s.trim())) ? 'It may be a heading' : null;
 }
 
 /** Groups of lines with what belongs to them: a name below, labels above, the rest of an open quotation. */
@@ -762,7 +798,7 @@ function unitsOf(page: Page, groups: Group[]): Unit[] {
     if (last && waiting.length === 0 && isOpenQuotation(text(last.lines).join(' '))) {
       last.lines.push({ s: '', n: group[0].n - 1 }, ...group);
     } else if (kind === 'name') {
-      if (namesAbove) waiting.push({ s: `Who: ${nameLine(unmark(group[0].s.trim()), page.options.isKnown)}`, n: group[0].n });
+      if (namesAbove) waiting.push({ s: `Who: ${nameLine(unmark(group[0].s.trim()), page.options.isKnown) ?? unmark(group[0].s.trim())}`, n: group[0].n });
       else if (last && waiting.length === 0 && !look(page, last.lines).name) below();
       else leave(page, ...group);
     } else if (kind === 'labels' && !labelsAbove && last) {
@@ -822,12 +858,15 @@ interface Seen {
   name: boolean;
   inline: boolean;
   opens: boolean;
+  /** "Seneca: “…”" */
+  front: boolean;
   /** Neither a name nor a mark of any kind. */
   text: boolean;
 }
 
 function partsOf(page: Page, lines: Line[], alone: boolean): { parts: Line[][]; byLine: boolean; guess?: string } {
   const seen = lines.map((line) => see(page, line));
+  findNames(page, seen);
   const list = seen.filter((x) => x.s);
   const broken = brokenByPage(list.filter((x) => !x.name).map((x) => x.s));
   if (list.length > 1 && !broken && list.filter((x) => x.inline).length > 1) return { parts: byNames(seen), byLine: true };
@@ -839,7 +878,7 @@ function partsOf(page: Page, lines: Line[], alone: boolean): { parts: Line[][]; 
 
 function see(page: Page, line: Line): Seen {
   const s = line.s.replace(/^\s*(?:>\s?)+/, '').trim();
-  if (isEscaped(s)) return { line, s, label: null, name: false, inline: false, opens: false, text: true };
+  if (isEscaped(s)) return { line, s, label: null, name: false, inline: false, opens: false, front: false, text: true };
   const { text: said } = tagsBehind(unmark(s));
   const { isKnown, year } = page.options;
   const label = readLabel(s);
@@ -851,8 +890,19 @@ function see(page: Page, line: Line): Seen {
     name,
     inline: !label && !name && !!inlineName(said, { isKnown, ...page.habits }),
     opens: opensQuote(said),
+    front: !label && !!nameInFront(said, isKnown),
     text: !!s && !label && !name && !isTagLine(s) && !readDate(s, year),
   };
+}
+
+/** "“Quote.” / Socrates / “Quote.” / Solon": a line of capitals between two quotations is a name. */
+function findNames(page: Page, seen: Seen[]) {
+  const { isKnown } = page.options;
+  seen.forEach((x, i) => {
+    if (!x.text || x.opens || x.inline || SENTENCE_END.test(x.s) || !isQuotation(unmark(seen[i - 1]?.s ?? ''))) return;
+    const name = readCredit(unmark(x.s), isKnown).who[0] ?? '';
+    if ((isKnown?.(name) || isOnlyName(name)) && (!seen[i + 1]?.s || seen[i + 1].opens)) Object.assign(x, { name: true, text: false });
+  });
 }
 
 /** Each line that ends with a name ends a lesson; a verse goes on until its last line. */
@@ -887,6 +937,7 @@ function byPattern(seen: Seen[]): Line[][] {
     if (!has.text) return false;
     if (x.label) return (labelsFirst || x.label.key === 'text') && again(x) && (textAhead(i) || x.label.key === 'text');
     if (!x.text) return false;
+    if (x.front) return true;
     const own = x.opens || x.inline || nameAhead(i);
     if (has.name) return own;
     if (has.labels.size === 0 || has.long || labelsFirst) return false;
@@ -903,7 +954,7 @@ function byPattern(seen: Seen[]): Line[][] {
       has.long = has.text && (x.label.key === 'reflection' || x.label.key === 'original');
       if (x.label.key === 'text') has.text = true;
     }
-    if (x.name || x.inline) has.name = true;
+    if (x.name || x.inline || x.front) has.name = true;
     if (x.text) has.text = true;
   });
   return parts;

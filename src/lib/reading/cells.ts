@@ -352,8 +352,9 @@ function giveRoles(columns: Array<Column | null>, free: number[], values: string
   const known = (c: number, role: Role) => Math.max(share(values[c], (v) => !!knows[role]?.(v)), share(parts(c), (v) => !!knows[role]?.(v)));
   const looks = (c: number, role: Role) => {
     if (role === 'themes') return share(parts(c), (v) => /^\p{Ll}/u.test(v) && words(v).length <= 3 && !isHomely(v));
-    if (role === 'who') return share(values[c], (v) => isHomely(v) || (isOnlyName(v) && words(v).length > 1));
-    return share(values[c], (v) => /^\p{Lu}/u.test(v) && (!isOnlyName(v) || words(v).length === 1));
+    // One capitalised word may be either; two are rather somebody, and small words between them a title.
+    if (role === 'who') return share(values[c], (v) => isHomely(v) || isOnlyName(v)) - 0.25 * share(values[c], (v) => words(v).length === 1);
+    return share(values[c], (v) => /^\p{Lu}/u.test(v) && !isOnlyName(v)) + 0.7 * share(values[c], (v) => isOnlyName(v) && words(v).length === 1);
   };
   const wanted = ours ? free.map((c) => OUR_ORDER[c]) : null;
   if (wanted && !free.some((c) => ROLES.some((r) => r !== OUR_ORDER[c] && known(c, r) > 0.5 && known(c, OUR_ORDER[c] as Role) < 0.5))) {
@@ -384,34 +385,32 @@ function giveRoles(columns: Array<Column | null>, free: number[], values: string
 
 const WORDS: Partial<Record<Column, string>> = { who: 'Who', themes: 'Themes', from: 'From' };
 
-/** Rows as lessons, and the rows that say nothing about any. A second header begins a second table. */
-export function readRows(rows: Row[], options: ReadOptions): { lessons: ReadLesson[]; rest: Row[] } {
-  const lessons: ReadLesson[] = [];
-  const rest: Row[] = [];
+/** Rows as lessons. An empty cell under a column that is there means "empty". A second header begins a second table. */
+export function lessonsFromRows(rows: Row[], options: ReadOptions): ReadLesson[] {
   const starts = rows.flatMap((r, i) => (i === 0 || isHeader(r.cells) ? [i] : []));
-  starts.forEach((from, k) => {
+  return starts.flatMap((from, k) => {
     const part = rows.slice(from, starts[k + 1] ?? rows.length);
     const found = findColumns(part.map((r) => r.cells), options);
-    const table = tableOf(part, found, options);
-    let first = true;
-    for (const row of part.slice(found.header ? 1 : 0)) {
-      const lesson = lessonFromCells(row.cells, table, options);
-      if (!lesson) {
-        rest.push(row);
-        continue;
-      }
-      // Said once for the whole table.
-      if (first && found.guessed.length > 0) note(lesson, `The columns are a guess: ${found.guessed.map((c) => WORDS[c]).join(', ')}`);
-      first = false;
-      lessons.push({ ...lesson, lines: row.lines });
-    }
-    if (found.header && part.length === 1) rest.push(part[0]);
+    const table = tableOf(part, found);
+    const lessons = part.slice(found.header ? 1 : 0).map((row) => ({ ...lessonFromCells(row.cells, table, options), lines: row.lines }));
+    // Said once for the whole table, with what stands in its first row.
+    const says = found.guessed.flatMap((c) => {
+      const value = part.map((r) => (r.cells[found.columns.indexOf(c)] ?? '').trim()).find(Boolean);
+      return value ? [`“${value}” as ${WORDS[c]}`] : [];
+    });
+    if (says.length > 0) lessons[0].checks.push(`The columns are a guess: ${says.join(', ')}`);
+    return lessons;
   });
-  return { lessons, rest };
 }
 
-/** Rows as lessons. An empty cell under a column that is there means "empty". */
-export const lessonsFromRows = (rows: Row[], options: ReadOptions): ReadLesson[] => (rows.length === 0 ? [] : readRows(rows, options).lessons);
+/** Rows as lessons, and the rows that say nothing about any: no text, and no number to find one by. */
+export function readRows(rows: Row[], options: ReadOptions): { lessons: ReadLesson[]; rest: Row[] } {
+  const all = lessonsFromRows(rows, options);
+  const lessons = all.filter((l) => l.body || l.title || l.original || l.number);
+  const there = new Set(lessons.map((l) => l.lines[0]));
+  const headers = rows.length === 1 && isHeader(rows[0].cells) ? rows : [];
+  return { lessons, rest: [...headers, ...rows.filter((r) => !isHeader(r.cells) && !there.has(r.lines[0]))] };
+}
 
 interface TableOf {
   columns: Array<Column | null>;
@@ -422,8 +421,7 @@ interface TableOf {
   monthFirst: boolean;
 }
 
-function tableOf(rows: Row[], { columns, header }: Columns, options: ReadOptions): TableOf {
-  void options;
+function tableOf(rows: Row[], { columns, header }: Columns): TableOf {
   const names = header ? rows[0].cells.map((c) => c.trim()) : null;
   const at = columns.indexOf('original');
   const date = columns.indexOf('date');
@@ -436,20 +434,12 @@ function tableOf(rows: Row[], { columns, header }: Columns, options: ReadOptions
   };
 }
 
-function note(out: ReadLesson, check: string) {
-  out.checks.push(check);
-  out.unused = [...(out.unused ?? []), `Check: ${check}`];
-}
-
-function drop(out: ReadLesson, what: string) {
-  out.checks.push(`Not kept: ${what}`);
-  out.unused = [...(out.unused ?? []), `Not kept: ${what}`];
-}
+const drop = (out: ReadLesson, what: string) => void out.checks.push(`Not kept: ${what}`);
 
 /** Columns that may stand there twice ("Tags" and "Topic"): what they say is put together. */
 const JOINED: Partial<Record<Column, string>> = { who: '; ', themes: ', ', from: '; ', reflection: '\n\n' };
 
-function lessonFromCells(cells: string[], table: TableOf, options: ReadOptions): ReadLesson | null {
+function lessonFromCells(cells: string[], table: TableOf, options: ReadOptions): ReadLesson {
   const { columns, names } = table;
   const header = names !== null;
   const out: ReadLesson = { body: '', emptied: [], guessed: [], checks: [], lines: [0, 0] };
@@ -477,10 +467,7 @@ function lessonFromCells(cells: string[], table: TableOf, options: ReadOptions):
   take('date', (t) => {
     const date = readDate(t, options.year, true, table.monthFirst);
     if (date) out.date = date;
-    else {
-      out.checks.push(`“${t}” is not a date`);
-      out.unused = [...(out.unused ?? []), `Date: ${t}`];
-    }
+    else out.checks.push(`“${t}” is not a date`);
   });
   take('reflection', (t) => (out.reflection = t));
   take('original', (t) => (out.original = t));
@@ -489,11 +476,8 @@ function lessonFromCells(cells: string[], table: TableOf, options: ReadOptions):
   const language = value('language') || table.language;
   if (language && out.original) out.language = language;
   dropRest(out, cells, table);
-  return out.body || out.title || out.original || (out.number && saysMore(out, header)) ? out : null;
+  return out;
 }
-
-const saysMore = (out: ReadLesson, header: boolean) =>
-  header || !!(out.who?.length || out.whoByQuote || out.from || out.themes || out.date || out.reflection || out.checks.length);
 
 function takeWho(out: ReadLesson, text: string, columns: Array<Column | null>, options: ReadOptions) {
   // With a column for the work, a comma belongs to the name.
@@ -504,7 +488,7 @@ function takeWho(out: ReadLesson, text: string, columns: Array<Column | null>, o
   if (read.from.length > 0) out.from = read.from;
   if (read.mismatch) out.checks.push(read.mismatch);
   if (read.dropped.length > 0) drop(out, read.dropped.join(', '));
-  for (const title of read.unsure) note(out, `“${title}” is taken as the book`);
+  for (const title of read.unsure) out.checks.push(`Taken as the book: ${title}`);
 }
 
 /** Where no column is for names, they stand in the text. */

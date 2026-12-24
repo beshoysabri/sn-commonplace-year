@@ -52,10 +52,10 @@ export function readHeading(line: Line, options: ReadOptions, names = false): He
   if (options.isKnown?.(name)) return give(gives);
   if (SENTENCE_END.test(t)) return null;
   if (isOnlyName(name) && words(name).length > 1) return give(gives);
-  if (/^[\p{L}'’-]+$/u.test(t)) return names ? give({ who: [t] }, `“${t}” is taken as the name`) : give({ themes: [t] }, `“${t}” is taken as a theme`);
+  if (/^[\p{L}'’-]+$/u.test(t)) return names ? give({ who: [t] }, `Taken as the name: ${t}`) : give({ themes: [t] }, `Taken as a theme: ${t}`);
   // Arabic has no capitals to show a name.
   const somebody = isArabic(t) && words(t).length <= 3 && !/^(?:عن|في|من|على|إلى|مع)\s/u.test(t) && nameLine(`— ${t}`);
-  return somebody ? give({ who: [t] }, `“${t}” is taken as the name`) : null;
+  return somebody ? give({ who: [t] }, `Taken as the name: ${t}`) : null;
 }
 
 /** Labels that can hold for more than one lesson; a title or a reflection belongs to one. */

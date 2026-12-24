@@ -77,7 +77,7 @@ export interface Mark {
 }
 
 /** "o" and "§" are what is left of Word's bullets; a wide space follows them. */
-const BULLET = /^(\s*)([-*•▪▫◦‣⁃∙·+–●○■□▶►➢➤➔✓✔☐☑✅]|[o§](?=\s{2}))\s+(?:\[[ xX]\]\s+)?(\S.*)$/u;
+const BULLET = /^(\s*)([-*•▪▫◦‣⁃∙·+–●○■□▶►➢➤➔✓✔☐☑✅]|[o§](?=\t|\s{2}))\s+(?:\[[ xX]\]\s+)?(\S.*)$/u;
 const BOX = /^(\s*)(\[[ xX]\])\s+(\S.*)$/;
 /** "1. ", "1) ", "(1) ", "1- ", "1 - ", "1/ ", "1: ", "١- ", "### 1. ", "**1. On beginning**" */
 const NUMBERED = new RegExp(`^(\\s*)(#{1,6}\\s+|\\*\\*)?(\\()?(${DIGIT}{1,3})(\\s*)([.)/:–—-])(\\*\\*)?(\\s*)(\\S.*)$`, 'u');

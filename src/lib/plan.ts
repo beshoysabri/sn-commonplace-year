@@ -12,7 +12,7 @@ import { splitSynthesis } from './fragments';
 import { lessonToText, readOwn, writeDate, writeWho } from './lesson-text';
 import { lastIndex, numberDispenser, numberKey, numberWriter, readNumber } from './numbering';
 import { ensureNamed, insertByNumber, entityName, removeLessons, tidyNames, withBody, withField, withSlots, type Entity, type LinkKind } from './ops';
-import { readLessons, type Field, type ReadLesson, type Reading, type ReadOptions, type Work } from './reading';
+import { knownIn, readLessons, type Field, type ReadLesson, type Reading, type ReadOptions, type Work } from './reading';
 import { cleanLines } from './reading/text';
 import { fingerprint, holding, likeness, probablySameName, textKey, type Fingerprint } from './similar';
 import { createNewLesson } from './data';
@@ -105,9 +105,7 @@ export function outcome(item: PlanItem, choices: Choices): 'add' | 'change' | 'n
 // ---------------------------------------------------------------
 
 export function makePlan(text: string, data: CommonplaceYear, loaded: Loaded[] = [], choices: Choices = NO_CHOICES): Plan {
-  const people = new Set(data.sources.map((s) => textKey(s.name)));
-  const read = (year: number) =>
-    readLessons(text, { year, isKnown: (n) => people.has(textKey(n)), ...(choices.split ? { split: choices.split } : {}) });
+  const read = (year: number) => readLessons(text, { ...knownIn(data, year), ...(choices.split ? { split: choices.split } : {}) });
   let reading = read(data.year);
 
   // The first list in an empty note brings its year along.
@@ -308,7 +306,7 @@ function compare(
 
   // How the reader sees the lesson's own text. When it reads something into it
   // that isn't there (a name inside the text), both are read as written.
-  const seen = readLessons(own, { year }).lessons[0];
+  const seen = readLessons(own, knownIn(data)).lessons[0];
   const written = readOwn(own, year)!;
   const faithful = !!seen && TEXTS.every((f) => say(seen, f, year, true) === say(written, f, year, true));
   const literal = !!brought && !faithful && reading.split === 'numbers';

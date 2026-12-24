@@ -4,6 +4,8 @@
  * word: what has no place in a lesson is listed, or named in its `checks`.
  */
 import { parseMarkdown } from '../markdown';
+import { numberKey, readNumber } from '../numbering';
+import { textKey } from '../similar';
 import type { CommonplaceYear } from '../../types/commonplace';
 import { divide } from './divide';
 import { readBlock } from './lesson';
@@ -15,6 +17,26 @@ export { isDivider, isNumberLine } from './marks';
 export type { Field, Line, ReadLesson, ReadOptions, Reading, Split, Work } from './types';
 
 const blank = (l: Line) => !l.s.trim();
+
+/** What the reader can know of a year: its people, themes and books, and what each lesson says. */
+export function knownIn(data: CommonplaceYear, year = data.year): ReadOptions {
+  const knows = (names: string[]) => {
+    const keys = new Set(names.map((n) => textKey(n)).filter(Boolean));
+    return (name: string) => keys.has(textKey(name));
+  };
+  const lessons = new Map(data.lessons.map((l) => [numberKey(l.number), l]));
+  return {
+    year,
+    isKnown: knows(data.sources.map((s) => s.name)),
+    isTheme: knows(data.themes.map((t) => t.name)),
+    isWork: knows(data.references.map((r) => r.title)),
+    inBook: (number) => {
+      // "#7" is a place in some list; "24#7" is that lesson.
+      const l = (readNumber(number)?.yy ?? null) === null ? undefined : lessons.get(numberKey(number));
+      return l && { body: l.body, ...(l.reflection ? { reflection: l.reflection } : {}), ...(l.originalText ? { original: l.originalText } : {}) };
+    },
+  };
+}
 
 export function readLessons(raw: string, options: ReadOptions): Reading {
   const lines = cleanLines(raw);

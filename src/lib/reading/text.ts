@@ -96,7 +96,8 @@ export const isTagLine = (s: string): boolean => TAG_LINE.test(s);
 /** Hashtags at the end of a line are its themes; inside a sentence they are words. */
 export function tagsBehind(line: string): { text: string; tags: string[] } {
   const m = TAGS_BEHIND.exec(line);
-  return m && !isTagLine(line) ? { text: m[1], tags: tagsIn(m[2]) } : { text: line, tags: [] };
+  // "— #self" is a name, not a dash with a theme.
+  return m && /[\p{L}\p{N}]/u.test(m[1]) && !isTagLine(line) ? { text: m[1], tags: tagsIn(m[2]) } : { text: line, tags: [] };
 }
 
 // ---------------------------------------------------------------
@@ -117,8 +118,6 @@ export type LabelKey =
   | 'shareable'
   | 'text'
   | 'number'
-  | 'kept'
-  | 'check'
   | 'other';
 
 /**
@@ -142,9 +141,6 @@ const LABELS: Array<{ key: LabelKey; names: string; borrowed?: true }> = [
   { key: 'shareable', names: 'shareable' },
   { key: 'text', names: 'text|quote|quotation|النص|الاقتباس|المقولة' },
   { key: 'number', names: 'number|الرقم' },
-  // What the reader itself says about a lesson, when that is written onto the page.
-  { key: 'kept', names: 'not kept' },
-  { key: 'check', names: 'check', borrowed: true },
   { key: 'other', names: 'category|url|link|pages?|location|chapter|الصفحة|صفحة|الفصل', borrowed: true },
 ];
 const LABEL_LINES = LABELS.map(({ key, names, borrowed }) => ({

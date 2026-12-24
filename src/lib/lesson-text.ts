@@ -15,10 +15,10 @@
  */
 import { splitSynthesis } from './fragments';
 import { MONTHS_SHORT } from './dates';
-import { isDivider, isNumberLine, lessonOf, readLessons } from './reading';
-import { isTagLine, readBlock } from './reading/lesson';
-import { nameLine } from './reading/names';
-import { cleanLines, readDate, readLabel } from './reading/text';
+import { lessonOf, readLessons } from './reading';
+import { readBlock, readsAsTitle } from './reading/lesson';
+import { isPlainItem, isPlainName, markLines } from './reading/own';
+import { cleanLines } from './reading/text';
 import type { ReadLesson } from './reading/types';
 import type { CommonplaceYear, ISODate, Lesson, UUID } from '../types/commonplace';
 
@@ -31,19 +31,16 @@ export function writeDate(date: ISODate, year: number): string {
 
 /** Joins names so that `splitItems` finds the same ones again. */
 export function joinItems(items: string[], sign: ',' | ';'): string {
-  const unsafe = (s: string) => s.includes(sign) || s.startsWith('"') || s === '?' || (sign === ',' && /^#/.test(s));
   return items
     .map((s) => s.replace(/\s*[\r\n]+\s*/g, ' ').trim())
-    .map((s) => (unsafe(s) ? `"${s.replace(/"/g, '""')}"` : s))
+    .map((s) => (isPlainItem(s, sign) ? s : `"${s.replace(/"/g, '""')}"`))
     .join(`${sign} `);
 }
 
-/** A name that holds one of the signs of the name line is put in quotation marks. */
+/** A name that would not come back from the name line as it is, is put in quotation marks. */
 function writeName(name: string): string {
   const s = name.replace(/\s*[\r\n]+\s*/g, ' ').trim();
-  return /[;,\\]|\s\/|\/\s|^["?]|^\/|\/$|\sby\s|\(\s*(?:c\.\s*)?\d{3,4}|[،؛؟٠-٩*_]/i.test(s)
-    ? `"${s.replace(/"/g, '""')}"`
-    : s;
+  return isPlainName(s) ? s : `"${s.replace(/"/g, '""')}"`;
 }
 
 /** "Antonio Machado / Lao Tzu", or "Kabir; Rumi" for the lesson as a whole. */
@@ -54,23 +51,8 @@ export function writeWho(lesson: Pick<ReadLesson, 'who' | 'whoByQuote'>): string
   return (lesson.who ?? []).map(writeName).join('; ');
 }
 
-/** Lines that would be read as something else than text. */
-function isMark(line: string): boolean {
-  return (
-    line.startsWith('\\') ||
-    /^\s*[—―]/.test(line) ||
-    !!nameLine(line.trim()) ||
-    !!readLabel(line.trim()) ||
-    isNumberLine(line) ||
-    isDivider(line) ||
-    isTagLine(line.trim()) ||
-    /^@(?:lesson|commonplace):/.test(line) ||
-    !!readDate(line.trim(), 2000)
-  );
-}
-
 function writeText(text: string): string[] {
-  return cleanLines(text).map(({ s }) => (isMark(s) ? `\\${s}` : s));
+  return markLines(cleanLines(text).map((l) => l.s));
 }
 
 /** Text behind a label. On the label's own line it needs no mark; an indented verse starts below. */
@@ -83,8 +65,8 @@ function writeLong(label: string, text: string): string[] {
 export function writeLesson(l: ReadLesson, year: number): string {
   const out: string[] = [];
   const body = l.body.trim() ? writeText(l.body) : [];
-  // Words behind a number are its title only when a text follows.
-  const inHead = !!l.title && body.length > 0 && !/^(?:[★⭐☆*]|[.:)·])/u.test(l.title);
+  // Words behind a number are its title only when a text follows, and only when they don't read like one.
+  const inHead = !!l.title && body.length > 0 && !/^(?:[★⭐☆🌟*#]|[.:)·])/u.test(l.title) && readsAsTitle(l.title, true, () => true);
   out.push(`${l.number || '#'}${l.important ? ' ★' : ''}${inHead ? ` ${l.title}` : ''}`);
   if (l.title && !inHead) out.push(`Title: ${l.title}`);
   out.push(...body);

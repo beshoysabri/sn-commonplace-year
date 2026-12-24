@@ -95,6 +95,8 @@ export function readBlock(block: Block, options: ReadOptions): ReadLesson | null
   if (!saysSomething(out)) return null;
 
   for (const above of block.context ?? []) takeFromAbove(out, above);
+  out.checks = unique(out.checks);
+  out.guessed = unique(out.guessed);
   const used = [...(block.start ?? block.head ? [(block.start ?? block.head)!] : []), ...block.lines.filter((l) => l.s.trim())];
   if (used.length > 0) out.lines = [used[0].n, used[used.length - 1].n];
   return out;
@@ -142,10 +144,7 @@ const tidy = (lines: string[]) => lines.join('\n').replace(/\n{3,}/g, '\n\n').tr
 const trimmed = (lines: string[]) => lines.join('\n').replace(/^(?:[ \t]*\n)+/, '').replace(/\s+$/, '');
 
 /** Nothing goes without a word. */
-function drop(out: ReadLesson, what: string) {
-  out.checks.push(`Not kept: ${what}`);
-  out.unused = [...(out.unused ?? []), `Not kept: ${what}`];
-}
+const drop = (out: ReadLesson, what: string) => void out.checks.push(`Not kept: ${what}`);
 
 // ---------------------------------------------------------------
 // Labels
@@ -188,10 +187,8 @@ function takeLabel(out: ReadLesson, { key, value, detail }: Label, line: string,
     case 'date': {
       if (empty('date')) return {};
       const date = readDate(plain, options.year, true);
-      if (!date) {
-        out.checks.push(`“${plain}” is not a date`);
-        out.unused = [...(out.unused ?? []), `Date: ${plain}`];
-      } else if (!again(out.date && out.date !== date)) out.date = date;
+      if (!date) out.checks.push(`“${plain}” is not a date`);
+      else if (!again(out.date && out.date !== date)) out.date = date;
       return {};
     }
     case 'links':
@@ -213,14 +210,8 @@ function takeLabel(out: ReadLesson, { key, value, detail }: Label, line: string,
       if (!out.number && /^[\d٠-٩]/.test(plain)) out.number = western(plain).replace(/^#/, '');
       else if (plain) drop(out, withoutBullet(line));
       return {};
-    case 'check':
-      if (plain) {
-        out.checks.push(plain);
-        out.unused = [...(out.unused ?? []), `Check: ${plain}`];
-      }
-      return {};
     default:
-      if (plain) drop(out, key === 'kept' ? plain : withoutBullet(line));
+      if (plain) drop(out, withoutBullet(line));
       return {};
   }
 }
@@ -295,7 +286,7 @@ function setNames(out: ReadLesson, names: string, options: ReadOptions, strict =
 function takeCredit(out: ReadLesson, { from, dropped, unsure }: { from: Work[]; dropped: string[]; unsure: string[] }) {
   if (from.length > 0) out.from = [...(out.from ?? []), ...from];
   if (dropped.length > 0) drop(out, dropped.join(', '));
-  for (const title of unsure) out.checks.push(`“${title}” is taken as the book`);
+  for (const title of unsure) out.checks.push(`Taken as the book: ${title}`);
 }
 
 // ---------------------------------------------------------------
@@ -339,7 +330,7 @@ function readTolerant(out: ReadLesson, block: Block, head: string, options: Read
     const title = unmark(head);
     if (pieces.some(isText) && !out.title && readsAsTitle(title, block.own, options.isKnown)) out.title = title;
     else {
-      if (block.own && /[?؟]$/.test(title) && words(title).length <= 10 && pieces.some(isText)) out.checks.push(`“${title}” may be the title`);
+      if (block.own && /[?؟]$/.test(title) && words(title).length <= 10 && pieces.some(isText)) out.checks.push(`May be the title: ${title}`);
       pieces = [look({ s: head, n: block.head!.n }, block, options), ...pieces];
     }
   }
@@ -448,7 +439,7 @@ function starInFront(out: ReadLesson, pieces: Piece[], isText: (p: Piece) => boo
 function labelAsText(out: ReadLesson, pieces: Piece[], options: ReadOptions) {
   const named = pieces.some((p) => p.name);
   // Under the number of a lesson of the book, "Note: …" is what to change in it.
-  const known = !!out.number && options.textOf?.(out.number) !== undefined;
+  const known = !!out.number && options.inBook?.(out.number) !== undefined;
   const p = pieces.find(({ label: l }) => {
     if (!l?.value) return false;
     if (l.key === 'date') return !readDate(l.value, options.year, true);
@@ -499,7 +490,7 @@ const tagged = (out: ReadLesson, value: string): string[] => {
  * paragraph is its text only when it reads like the text the lesson has.
  */
 function goesOn(out: ReadLesson, below: Piece[], isText: (p: Piece) => boolean, options: ReadOptions): boolean {
-  const there = out.number ? options.textOf?.(out.number) : undefined;
+  const there = out.number ? options.inBook?.(out.number)?.body : undefined;
   if (there === undefined || below.some((p) => p.name)) return false;
   const known = new Set(words(there.toLowerCase()));
   const said = words(below.filter(isText).map((p) => p.s).join(' ').toLowerCase());
@@ -568,6 +559,12 @@ function readQuotes(out: ReadLesson, pieces: Piece[], block: Block, options: Rea
     out.checks.push(check);
   };
   const inlineOf = (p: Piece) => (p.escaped || !p.s ? null : inlineName(unmark(p.s), { isKnown, ...block.habits }));
+  // "24#17 / — my father": only the name of that lesson.
+  if (out.number && pieces.every((p) => !p.s || p.name)) {
+    const names = pieces.flatMap((p) => p.name ?? []);
+    if (names.length > 0) setNames(out, names.join('; '), options);
+    return [];
+  }
 
   pieces.forEach((p, i) => {
     if (!p.s || p.escaped) {
@@ -579,11 +576,11 @@ function readQuotes(out: ReadLesson, pieces: Piece[], block: Block, options: Rea
       if (quote.credit) next();
       quote.text.push(front.text);
       quote.credit = front.name;
-      if (front.guess) guess(`“${front.name}” is taken as the name`, 'who', 'body');
+      if (front.guess) guess(`Taken as the name: ${front.name}`, 'who', 'body');
       return;
     }
     const line = unmark(p.s);
-    if (p.name && quote.text.some(Boolean) && !quote.credit && !isDialogue(quote.text, pieces, i)) {
+    if (p.name && quote.text.some(Boolean) && !quote.credit && !isDialogue(pieces, i)) {
       quote.credit = p.name;
       return;
     }
@@ -604,9 +601,9 @@ function readQuotes(out: ReadLesson, pieces: Piece[], block: Block, options: Rea
     if (alone === 'above') quote.above = line.replace(/\s*[:：]$/, '');
     else if (alone === 'below') {
       quote.credit = line;
-      if (!isKnown?.(line)) guess(`“${line}” is taken as the name`, 'who', 'body');
+      if (!isKnown?.(line)) guess(`Taken as the name: ${line}`, 'who', 'body');
     } else {
-      if (alone === 'perhaps') out.checks.push(`“${line}” may be the name`);
+      if (alone === 'perhaps') out.checks.push(`May be the name: ${line}`);
       quote.text.push(line);
     }
   });
@@ -639,9 +636,9 @@ function nameAhead(pieces: Piece[], from: number, inlineOf: (p: Piece) => Inline
 }
 
 /** "— Are you lost? / — No, I am early.": the dash of a talk, not of a name. */
-function isDialogue(text: string[], pieces: Piece[], at: number): boolean {
-  const last = [...text].reverse().find(Boolean) ?? '';
-  if (!/^[—–―-]/.test(last)) return false;
+function isDialogue(pieces: Piece[], at: number): boolean {
+  const last = pieces.slice(0, at).reverse().find((p) => p.s);
+  if (!last || last.escaped || !/^[—–―-]/.test(last.s)) return false;
   return SENTENCE_END.test(pieces[at].name ?? '') || pieces.slice(at + 1).some((p) => p.s);
 }
 
@@ -680,14 +677,8 @@ function writeQuotes(out: ReadLesson, quotes: Quote[], options: ReadOptions) {
     .map((p) => p.body)
     .join(' /\n')
     .replace(/(["”])[ \t]*\/[ \t]*(["“])/g, '$1 / $2');
-  if (parts.length === 0) {
-    // "24#17 / — my father": only the name of that lesson.
-    const names = quotes.flatMap((q) => q.credit ?? []);
-    if (names.length > 0 && !out.body) setNames(out, names.join('; '), options);
-    return;
-  }
-  if (parts.length === 1) {
-    if (parts[0].credit) setNames(out, parts[0].credit, options);
+  if (parts.length < 2) {
+    if (parts[0]?.credit) setNames(out, parts[0].credit, options);
     return;
   }
   const slots = parts.flatMap(({ body, credit }) => {

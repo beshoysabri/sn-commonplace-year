@@ -52,14 +52,12 @@ export interface ReadLesson {
   emptied: Field[];
   /** Fields that were filled by a guess, not by a mark in the text. */
   guessed: Field[];
-  /** What to look at before trusting this reading, in words. */
-  checks: string[];
   /**
-   * What stood there and has no place in a lesson, as lines for the page:
-   * "Not kept: p. 28", "Date: 31 Apr". Written there, they are read as the
-   * same checks again, so that rewriting a page loses nothing.
+   * What to look at before trusting this reading, in words. What stood there
+   * and has no place in a lesson is named here: "Not kept: p. 28", "“31 Apr”
+   * is not a date".
    */
-  unused?: string[];
+  checks: string[];
   /** First and last line in the text. */
   lines: [number, number];
 }
@@ -98,6 +96,6 @@ export interface ReadOptions {
   /** The same for a theme, and for the title of a book. */
   isTheme?: (name: string) => boolean;
   isWork?: (title: string) => boolean;
-  /** The text of the lesson that has this number in the book: where it ends, a lesson of the page ends too. */
-  textOf?: (number: string) => string | undefined;
+  /** What the lesson of this number says in the book: where its last text ends, the lesson on the page ends too. */
+  inBook?: (number: string) => Pick<ReadLesson, 'body' | 'reflection' | 'original'> | undefined;
 }
