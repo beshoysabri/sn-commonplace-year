@@ -8,7 +8,7 @@ import type { YearStore } from '../../lib/store';
 import { COLUMNS, copyBlock } from '../../lib/table';
 import type { CommonplaceYear, UUID } from '../../types/commonplace';
 import { KIND_WORDS, lessonsWord, link } from './kinds';
-import { Picker } from './Picker';
+import { Picker, type PickerHandle } from './Picker';
 
 interface SelectionBarProps {
   ref?: React.Ref<HTMLDivElement>;
@@ -32,6 +32,7 @@ export function SelectionBar({ ref, store, data, ids, onClear, onBack, onEditAsT
   useHeight(bar, '--cp-bar');
   /** The button the names were opened with: they stand beside it, and it gets the keys back. */
   const opener = useRef<HTMLButtonElement | null>(null);
+  const picker = useRef<PickerHandle>(null);
   const narrow = useMedia(NARROW);
   const chosen = new Set(ids);
   const lessons = data.lessons.filter((l) => chosen.has(l.id));
@@ -68,7 +69,8 @@ export function SelectionBar({ ref, store, data, ids, onClear, onBack, onEditAsT
           aria-expanded={picking === kind}
           onClick={(e) => {
             opener.current = e.currentTarget;
-            setPicking(picking === kind ? null : kind);
+            if (picking === kind) picker.current?.leave();
+            else setPicking(kind);
           }}
         >
           {KIND_WORDS[kind].title}
@@ -90,6 +92,7 @@ export function SelectionBar({ ref, store, data, ids, onClear, onBack, onEditAsT
       </button>
       {picking && (
         <Picker
+          ref={picker}
           key={picking}
           kind={picking}
           data={data}

@@ -604,6 +604,7 @@
 .cp-replace-hits li { border-top: 1px solid var(--cp-border); padding: 5px 0; }
 .cp-replace-where { display: block; font-size: 0.75rem; color: var(--cp-muted); font-variant-numeric: tabular-nums; }
 .cp-replace-words { font-family: var(--font-serif); font-size: 0.9375rem; line-height: 1.5; unicode-bidi: plaintext; }
+.cp-replace-hits .cp-tick-line > span { min-width: 0; overflow-wrap: anywhere; }
 
 /* -------- Lesson window -------- */
 .cp-window { max-width: 720px; height: auto; }

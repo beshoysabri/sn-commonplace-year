@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CheckIcon, PlusIcon } from '../../lib/icons';
 import { useDismiss, useEvent, useMedia, NARROW } from '../../lib/hooks';
@@ -7,7 +7,13 @@ import { textKey } from '../../lib/similar';
 import { byUse, KIND_WORDS, namesTyped, offers } from './kinds';
 import type { CommonplaceYear, Lesson, UUID } from '../../types/commonplace';
 
+export interface PickerHandle {
+  /** Closes it, as a press beside it does. */
+  leave: () => void;
+}
+
 interface PickerProps {
+  ref?: React.Ref<PickerHandle>;
   kind: LinkKind;
   data: CommonplaceYear;
   /** The lessons it changes; it shows what all, some or none of them have. */
@@ -30,13 +36,15 @@ const keyOf = (e: Entity) => textKey(entityName(e)) || entityName(e);
  * name that is there; the line that Enter takes is always the marked one.
  * Going away takes it too, like every other cell; only Escape does not.
  */
-export function Picker({ kind, data, lessons, anchor, query = '', onPick, onClose }: PickerProps) {
+export function Picker({ ref, kind, data, lessons, anchor, query = '', onPick, onClose }: PickerProps) {
   const [text, setText] = useState(query);
   /** The line he went to with the arrow keys. */
   const [at, setAt] = useState<number | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  /** The name he found by typing and pressed: it stays in sight when the list is whole again. */
+  const pressed = useRef<string | null>(null);
   const narrow = useMedia(NARROW);
   const touch = useMedia('(pointer: coarse)');
   const id = useId();
@@ -84,12 +92,13 @@ export function Picker({ kind, data, lessons, anchor, query = '', onPick, onClos
     setText('');
     setAt(null);
   };
-  /** Going away: what stands in the field is meant. */
+  /** Going away: what stands in the field is meant, or the line he went to with it. */
   const leave = useEvent(() => {
-    if (typed.length > 0) onPick(typed, true);
+    if (typed.length > 0) onPick(options[current].names, true);
     onClose();
   });
   useDismiss(box, (by) => (by === 'press' ? leave() : onClose()));
+  useImperativeHandle(ref, () => ({ leave }), [leave]);
 
   useLayoutEffect(() => {
     // On a touch screen the names are tapped; the keyboard comes up for him who taps the field.
@@ -136,6 +145,12 @@ export function Picker({ kind, data, lessons, anchor, query = '', onPick, onClos
   useEffect(() => {
     if (at !== null) list.current?.querySelector('.at')?.scrollIntoView({ block: 'nearest' });
   }, [at]);
+  useLayoutEffect(() => {
+    if (text || !pressed.current) return;
+    const i = options.findIndex((o) => o.key === pressed.current);
+    pressed.current = null;
+    list.current?.children[i]?.scrollIntoView({ block: 'nearest' });
+  }, [text, options]);
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     e.stopPropagation();
@@ -203,7 +218,10 @@ export function Picker({ kind, data, lessons, anchor, query = '', onPick, onClos
               onPointerDown={(ev) => ev.preventDefault()}
               onClick={() => {
                 onPick(o.names, !all);
-                if (o.fresh || several) setText('');
+                // The letters were there to find it. Left standing, they would be a name of their own when he goes.
+                if (text) pressed.current = o.key;
+                setText('');
+                setAt(null);
               }}
             >
               <span className="cp-picker-tick">{o.fresh || several ? <PlusIcon size={12} /> : all ? <CheckIcon size={12} /> : n > 0 ? '–' : ''}</span>

@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { serializeMarkdown } from '../../lib/markdown';
 import { openApp, yearOf } from '../../test/openApp';
 import { NARROW } from '../../lib/hooks';
 
@@ -195,6 +196,33 @@ describe('filling in what is missing', () => {
     press(undo());
     expect(saved()!.lessons[1].reflection).toBeUndefined();
     expect(within(card(2)).getByRole('textbox')).toHaveValue('');
+  });
+
+  it('makes no name for nobody: the lesson was deleted elsewhere, or another note is open by now', async () => {
+    const { user, store, sn } = await fill('theme');
+    const made = () => store.getSnapshot().data.themes.map((t) => t.name);
+    const year = store.getSnapshot().data;
+    await user.type(within(card(5)).getByRole('textbox'), 'hope');
+    sn.openNote(serializeMarkdown({ ...year, lessons: year.lessons.filter((l) => l.number !== '26#5') }));
+    expect(screen.getByText('26#5 was deleted on another device. “hope” was not saved.')).toBeInTheDocument();
+    expect(made()).not.toContain('hope');
+    await user.type(within(card(6)).getByRole('textbox'), 'patience');
+    sn.openNote(serializeMarkdown(yearOf('26#1\nAnother book.')), { uuid: 'note-2' });
+    expect(screen.getByText('The last words typed in the other note were not saved.')).toBeInTheDocument();
+    expect(made()).toEqual([]);
+    expect(sn.saves()).toHaveLength(0);
+  });
+
+  it('offers the new name also where many sound like it', async () => {
+    const people = ['Annie Dillard', 'Hannah Arendt', 'Joanna Macy', 'Susannah York', 'Thomas Mann', 'Johannes Kepler', 'Yann Martel'];
+    const { user, desk, saved } = openApp(yearOf(`${LESSONS}\n— ${people.join('; ')}`));
+    await desk('Table');
+    await user.click(screen.getByRole('button', { name: /Without a name/ }));
+    await user.type(within(card(5)).getByRole('textbox'), 'Ann');
+    const chips = () => [...card(5).querySelectorAll('.cp-chip')].map((b) => b.textContent);
+    expect([chips()[0], chips().length, chips().at(-1)]).toEqual(['Annie Dillard', 6, 'New person: Ann']);
+    await user.click(within(card(5)).getByRole('button', { name: 'New person: Ann' }));
+    expect(names(saved(), 4)).toEqual(['Ann']);
   });
 
   it('is not offered in a locked note', async () => {

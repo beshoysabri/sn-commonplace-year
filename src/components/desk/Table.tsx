@@ -457,8 +457,10 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
       if (down.rows.length < 2) return;
       const n = down.rows.length - 1;
       store.change(`Fill ${n} rows`, (y) => fillDown(y, down), n > 1 ? { toast: `Filled down ${n} rows.` } : {});
-    } else if (ctrl || e.altKey) return;
-    else if (e.key === 'ArrowUp') step(-1, 0);
+    } else if (ctrl || e.altKey) {
+      // In the unseen field these would take a word away.
+      if (e.key === 'Backspace' || e.key === 'Delete') e.preventDefault();
+    } else if (e.key === 'ArrowUp') step(-1, 0);
     else if (e.key === 'ArrowDown') step(1, 0);
     else if (e.key === 'ArrowLeft') step(0, -1);
     else if (e.key === 'ArrowRight') step(0, 1);

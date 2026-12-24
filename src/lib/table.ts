@@ -300,6 +300,9 @@ export interface Copied {
   html: string;
 }
 
+/** Without this Excel makes a row of its own out of every line in a cell. */
+const ONE_CELL = '<style>br { mso-data-placement: same-cell; }</style>';
+
 /**
  * Cells for the clipboard: with tabs for text, as a table for spreadsheets. The
  * table says which columns it holds, for when it comes back. A single cell is
@@ -319,7 +322,7 @@ export function copyBlock(data: CommonplaceYear, { rows, columns }: Block, heade
   if (cells.length === 1 && columns.length === 1) return { text: cells[0][0], html: `<span ${ours}>${safe(cells[0][0])}</span>` };
   return {
     text: cells.map((r) => r.map(wrap).join('\t')).join('\n'),
-    html: `<table ${ours}>${cells.map((r) => `<tr>${r.map((c) => `<td>${safe(c)}</td>`).join('')}</tr>`).join('')}</table>`,
+    html: `${ONE_CELL}<table ${ours}>${cells.map((r) => `<tr>${r.map((c) => `<td>${safe(c)}</td>`).join('')}</tr>`).join('')}</table>`,
   };
 }
 
@@ -340,7 +343,10 @@ export function readClipboard(text: string, table: string[][] | null, column: Co
   const rows = !prose && text.includes('\t') ? rowsFromText(text.replace(/\n$/, '')) : [];
   if (looksLikeCells(rows)) return rows.map((r) => r.cells);
   const plain = normalizeBreaks(text).replace(/\n+$/, '');
-  return LONG.has(column) ? [[plain]] : plain.split('\n').map((l) => [l.replace(LIST_MARK, '')]);
+  if (LONG.has(column)) return [[plain]];
+  // Between paragraphs stands an empty line. That is no cell, and empties none.
+  const paragraphs = prose || !/\S[^\n]*\n[^\n]*\S/.test(plain);
+  return plain.split('\n').filter((l) => !paragraphs || l.trim()).map((l) => [l.replace(LIST_MARK, '')]);
 }
 
 /**

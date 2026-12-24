@@ -382,6 +382,30 @@ describe('what is marked', () => {
     expect(cell(2, TEXT)).toHaveTextContent('Leave ten minutes earlier.');
   });
 
+  it('with a mouse there is no word about a finger, and what is missing can be asked for again', async () => {
+    const app = await openTable(Array.from({ length: 12 }, (_, i) => `26#${i + 1}\nThought number ${i + 1}.`).join('\n\n'));
+    const line = () => document.querySelector('.cp-desk-line')!.textContent;
+    await app.user.type(screen.getByPlaceholderText('Search lessons…'), 'number 1');
+    await app.user.click(screen.getByRole('button', { name: 'Select all 4' }));
+    for (const n of [10, 11, 12]) await app.user.click(screen.getByRole('checkbox', { name: `Select 26#${n}` }));
+    expect(screen.getByRole('toolbar')).toHaveTextContent('1 lesson');
+    expect(line()).not.toContain('Hold');
+    await click(app, 0, TEXT);
+    await app.user.keyboard('{Escape}');
+    expect(screen.queryByRole('toolbar')).toBeNull();
+    await app.user.clear(screen.getByPlaceholderText('Search lessons…'));
+    expect(line()).toContain('Without a theme: 12');
+  });
+
+  it('counts only the lessons that are still there', async () => {
+    const app = await openTable();
+    await click(app, 1, THEMES);
+    await app.user.keyboard('{Shift>}{ArrowDown}{ArrowDown}{/Shift}{Enter}calm');
+    app.arrives(without('26#3'));
+    await app.user.keyboard('{Enter}');
+    expect(screen.getByText('“calm”, a new theme, on 2 lessons.')).toBeInTheDocument();
+  });
+
   it('a range of ticks starts at the lesson that was ticked, wherever it stands now', async () => {
     const app = await openTable();
     await app.user.click(screen.getByRole('checkbox', { name: 'Select 26#2' }));
@@ -501,6 +525,15 @@ describe('the keys', () => {
     expect(lesson(app.saved(), '26#3')!.date).toBe('2026-05-09');
     fireEvent.keyDown(document.activeElement!, { key: 'ئ', code: 'KeyZ', ctrlKey: true });
     expect(lesson(app.saved(), '26#3')!.date).toBe('2026-03-03');
+  });
+
+  it('Ctrl+Backspace takes no word out of a cell that is only marked', async () => {
+    const app = await openTable();
+    await click(app, 2, TEXT);
+    for (const init of [{ key: 'Backspace', ctrlKey: true }, { key: 'Backspace', altKey: true }, { key: 'Delete', ctrlKey: true }]) {
+      expect(fireEvent.keyDown(document.activeElement!, init), JSON.stringify(init)).toBe(false);
+    }
+    expect(editor()).toBeNull();
   });
 
   it('a line break in an open cell is typed like any other sign', async () => {
@@ -725,6 +758,29 @@ describe('picking names', () => {
     expect(app.saved()!.themes.map((t) => t.name)).not.toContain('nothing');
   });
 
+  it('a name that is pressed takes the place of the letters he found it with', async () => {
+    const app = await openTable(`${YEAR}\nThemes: simplicity, writing`);
+    const press = (name: string) => app.user.click(screen.getByRole('option', { name }));
+    await click(app, 3, THEMES);
+    await app.user.keyboard('it');
+    expect(offered()).toEqual(['New theme: it', 'simplicity', 'writing']);
+    await press('simplicity');
+    expect(input()).toHaveValue('');
+    await click(app, 5, TEXT);
+    await click(app, 1, THEMES);
+    await app.user.keyboard('ri');
+    await press('writing');
+    await app.user.keyboard('{Enter}');
+    // Taken away in the same way it stays away.
+    await click(app, 0, THEMES);
+    await app.user.keyboard('path');
+    await press('path');
+    await click(app, 5, TEXT);
+    const y = app.saved()!;
+    expect(['26#4', '26#2', '26#1'].map((n) => themes(y, lesson(y, n)!))).toEqual([['simplicity'], ['work', 'writing'], []]);
+    expect(y.themes.map((t) => t.name)).not.toContain('it');
+  });
+
   it('the arrow keys choose a name for Enter, and Space ticks it', async () => {
     const app = await openTable();
     await click(app, 3, THEMES);
@@ -749,6 +805,23 @@ describe('picking names', () => {
     await app.user.keyboard('🌱,{Escape}');
     const y = app.saved()!;
     expect([themes(y, lesson(y, '26#3')!), themes(y, lesson(y, '26#6')!)]).toEqual([['work', '🌿', '🌱'], ['🌱']]);
+  });
+
+  it('going away takes the line that is marked, also by the button that opened the list', async () => {
+    const app = await openTable(`${YEAR}\nThemes: simplicity, writing`);
+    await click(app, 3, THEMES);
+    await app.user.keyboard('it{ArrowDown}');
+    expect(first()).toBe('simplicity');
+    await click(app, 1, THEMES);
+    await app.user.keyboard('{Shift>}{ArrowDown}{/Shift}');
+    const button = within(screen.getByRole('toolbar')).getByRole('button', { name: 'Themes' });
+    await app.user.click(button);
+    await app.user.keyboard('calm');
+    await app.user.click(button);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const y = app.saved()!;
+    expect(['26#2', '26#3', '26#4'].map((n) => themes(y, lesson(y, n)!))).toEqual([['work', 'calm'], ['work', 'calm'], ['simplicity']]);
+    expect(document.activeElement).toHaveAccessibleName('Themes, 26#3, work, calm');
   });
 
   it('begin a lesson in the empty last row', async () => {
