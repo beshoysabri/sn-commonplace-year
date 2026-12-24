@@ -274,9 +274,10 @@ export class YearStore {
       return;
     }
     const { data: now, draft: page } = this.state;
-    const base = baseOf(this.versions, read.signs) ?? this.versions[0];
-    const was = this.answers < SOME_ANSWERS ? base : { year: NOTHING, draft: null };
-    const theirs = adoptIdentity(now, read.data, base.year, this.everything);
+    // Without a version that both had, what is missing in one of them may never have been there: all of it stays.
+    const base = baseOf(this.versions, read.signs);
+    const was = base && this.answers < SOME_ANSWERS ? base : { year: NOTHING, draft: null };
+    const theirs = adoptIdentity(now, read.data, base?.year, this.everything);
     const clashes: Clash[] = [];
     const data = now === was.year ? theirs : settleNumbers(mergeYears(was.year, now, theirs, 'later', (c) => clashes.push(c)), theirs);
     // Version 0.1 on another device can't clear the page. If it is missing there, or older, that copy lost it.
@@ -292,7 +293,7 @@ export class YearStore {
     if (ours && waiting) this.saveSoon();
     else if (ours && (this.answers += 1) <= MOST_ANSWERS) this.saveSoon(QUIET + Math.random() * 10_000);
     else if (this.timer) clearTimeout(this.timer);
-    this.tellClashes(clashes);
+    if (was === base) this.tellClashes(clashes);
   }
 
   /** Whether this is a version from before, and nobody has written on it since. */

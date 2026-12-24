@@ -160,6 +160,27 @@ describe('one note on two devices', () => {
     }
   });
 
+  it('a copy of version 0.1 that slept since long before takes nothing away when it wakes', () => {
+    const { server, d } = share(createSampleYear(2023), 1);
+    const asleep = new OldDevice(server);
+    d[0].change(add('23#6', 'Written meanwhile.'));
+    d[0].change(edit('23#1', { reflection: 'Thought meanwhile.' }));
+    d[0].sync();
+    // The note is closed, and opened again days later.
+    const again = new NewDevice(server);
+    devices.push(again);
+    wait(86_400_000);
+    asleep.change((y) => ({ ...y, lessons: y.lessons.map((l) => (l.number === '23#5' ? { ...l, important: true, updatedAt: new Date().toISOString() } : l)) }));
+    asleep.sync(true);
+    again.sync();
+    expect(numbers(again.year)).toEqual(['23#1', '23#2', '23#3', '23#4', '23#5', '23#6']);
+    expect(lesson(again.year, '23#1').reflection).toBe('Thought meanwhile.');
+    expect(lesson(again.year, '23#5').important).toBe(true);
+    expect(again.store.getSnapshot().toast).toBeNull();
+    settle([again, asleep]);
+    expect(numbers(asleep.year)).toEqual(numbers(again.year));
+  });
+
   it('two editors that keep changing the same words come to rest', () => {
     const { d } = share(createSampleYear(2023));
     d.forEach((x, i) => x.change(edit('23#1', { reflection: `Version ${i}.` })));
