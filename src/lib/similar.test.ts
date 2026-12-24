@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { editDistance, fingerprint, likeness, probablySameName, textKey } from './similar';
+import { editDistance, fingerprint, fold, likeness, probablySameName, textKey } from './similar';
 
 const like = (a: string, b: string) => likeness(fingerprint(a), fingerprint(b));
 
@@ -9,6 +9,17 @@ describe('textKey', () => {
     expect(textKey('Søren Kierkegaard')).toBe(textKey('Soren Kierkegaard'));
     expect(textKey('الصَّبْرُ مِفْتَاحُ الفَرَج')).toBe(textKey('الصبر مفتاح الفرج'));
     expect(textKey('أحمد')).toBe(textKey('احمد'));
+  });
+});
+
+describe('fold', () => {
+  it('finds a text however it was typed', () => {
+    expect(fold('Don’t')).toBe(fold("don't"));
+    expect(fold('الطَّرِيقُ')).toBe('الطريق');
+    expect(fold('الطـــريق')).toBe('الطريق');
+    expect(fold('مصطفى')).toBe(fold('مصطفي'));
+    expect(fold('الحكمة')).toBe(fold('الحكمه'));
+    expect(fold('“Path”')).toBe('"path"');
   });
 });
 

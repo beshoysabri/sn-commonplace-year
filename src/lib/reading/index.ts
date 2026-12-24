@@ -252,7 +252,9 @@ export function lessonOf(year: CommonplaceYear, id: string): ReadLesson {
     ...(l.reflection ? { reflection: l.reflection } : {}),
     ...(l.originalText ? { original: l.originalText } : {}),
     ...(l.originalLanguage ? { language: l.originalLanguage } : {}),
-    ...(l.linkedLessonIds.length > 0 ? { links: names(l.linkedLessonIds, numbers) } : {}),
+    ...(l.linkedLessonIds.length > 0 || l.linkedElsewhere?.length
+      ? { links: [...names(l.linkedLessonIds, numbers), ...(l.linkedElsewhere ?? [])] }
+      : {}),
     shareable: l.visibility === 'shareable',
     emptied: [],
     guessed: [],

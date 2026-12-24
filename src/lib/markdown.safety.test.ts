@@ -156,6 +156,47 @@ describe('a reload never changes the year', () => {
     expect(back.references[0]).toMatchObject({ title: 'Letters [vol:2]', author: 'Seneca [the Younger]' });
   });
 
+  it('keeps lines divided by the marks web pages use', () => {
+    const y = yearWith((y) => {
+      y.lessons.push(createNewLesson('24#1', { title: `One${String.fromCodePoint(0x2028)}two`, body: `a${String.fromCodePoint(0x2029)}b` }));
+    });
+    expect(read(reload(y), '24#1')).toMatchObject({ title: 'One two', body: 'a\nb' });
+  });
+
+  it('keeps a link to a lesson in another note', () => {
+    const y = yearWith((y) => {
+      y.lessons.push(createNewLesson('24#1', { body: 'One.' }), createNewLesson('24#2', { body: 'Two.' }));
+      y.lessons[0].linkedLessonIds = [y.lessons[1].id];
+      y.lessons[0].linkedElsewhere = ['23#11'];
+    });
+    const back = reload(y);
+    expect(back.lessons[0].linkedElsewhere).toEqual(['23#11']);
+    expect(back.lessons[0].linkedLessonIds).toEqual([back.lessons[1].id]);
+    expect(serializeMarkdown(y)).toContain('@linkedLessons: 24#2, 23#11');
+  });
+
+  it('finds the year below something jotted at the top of the note, and keeps the jotting', () => {
+    const y = yearWith((y) => {
+      y.lessons.push(createNewLesson('24#1', { body: 'One.' }));
+    });
+    const back = parseMarkdown(`“A thought on the train.”\n\n${serializeMarkdown(y)}`);
+    expect(back.lessons).toHaveLength(1);
+    expect(back.draft?.text).toBe('“A thought on the train.”');
+  });
+
+  it('keeps unfinished text of any kind, and what it was started from', () => {
+    const text = '  — Kabir\n\n---\n@year: 1999\n@lesson: 24#9\n\nLast line.\n';
+    const y = yearWith((y) => {
+      y.draft = { text, loaded: ['24#1', '24#2'], since: '2024-03-01T10:00:00.000Z' };
+      y.lessons.push(createNewLesson('24#1', { body: 'One.' }));
+    });
+    const saved = serializeMarkdown(y);
+    expect(parseMarkdown(saved).draft).toEqual(y.draft);
+    expect(parseMarkdown(saved)).toMatchObject({ year: 2024, lessons: [{ number: '24#1' }] });
+    // Version 0.1 cut the file at every line that is only dashes, indented or not.
+    expect(saved.split('\n').filter((l) => l.trim() === '---')).toHaveLength(4);
+  });
+
   it('saves the same text again after a reload (so opening a note is never a change)', () => {
     const y = yearWith((y) => {
       const king = createNewSource('Martin Luther King, Jr.', { notes: 'a\n---\nb' });

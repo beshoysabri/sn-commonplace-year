@@ -6,6 +6,8 @@ import type {
   Theme,
 } from '../types/commonplace';
 
+import { fold } from './similar';
+
 export interface SearchResult {
   lessons: Lesson[];
   sources: Source[];
@@ -14,7 +16,7 @@ export interface SearchResult {
 }
 
 function norm(s: string | undefined): string {
-  return (s ?? '').toLowerCase();
+  return fold(s ?? '');
 }
 
 export function filterLessons(
@@ -22,13 +24,11 @@ export function filterLessons(
   data: CommonplaceYear,
   query: string,
 ): Lesson[] {
-  const q = query.trim().toLowerCase();
+  const q = fold(query.trim());
   if (!q) return lessons;
-  const sourceName = new Map(data.sources.map((s) => [s.id, s.name.toLowerCase()]));
-  const themeName = new Map(data.themes.map((t) => [t.id, t.name.toLowerCase()]));
-  const refTitle = new Map(
-    data.references.map((r) => [r.id, r.title.toLowerCase()]),
-  );
+  const sourceName = new Map(data.sources.map((s) => [s.id, fold(s.name)]));
+  const themeName = new Map(data.themes.map((t) => [t.id, fold(t.name)]));
+  const refTitle = new Map(data.references.map((r) => [r.id, fold(r.title)]));
   return lessons.filter((l) => {
     if (norm(l.title).includes(q)) return true;
     if (norm(l.body).includes(q)) return true;
@@ -52,7 +52,7 @@ export function searchAll(
   data: CommonplaceYear,
   query: string,
 ): SearchResult {
-  const q = query.trim().toLowerCase();
+  const q = fold(query.trim());
   if (!q) {
     return {
       lessons: data.lessons,

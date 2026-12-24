@@ -2,13 +2,13 @@
  * The app's state: the open note's year, saving it, undo, and what arrives
  * from other devices.
  *
- * Saving rules: only after a change made by the user, 300 ms after the last
- * one, sent at once when the editor loses focus or the page hides (Standard
- * Notes may be about to open another note); never on load, never into a
- * locked note. Each save names its note.
+ * On a phone, Back removes the editor without telling it. So a change is
+ * saved the moment it is made; only typing waits, and never longer than a
+ * third of a second. Nothing is saved on load or into a locked note, and each
+ * save names its note.
  */
 import { createEmptyYear } from './data';
-import { adoptIdentity, mergeYears } from './identity';
+import { adoptIdentity, mergeYears, sameContent, settleNumbers } from './identity';
 import { parseMarkdown, serializeMarkdown } from './markdown';
 import type { BridgeState, StandardNotesBridge } from './sn-bridge';
 import type { CommonplaceYear, Draft } from '../types/commonplace';
@@ -26,11 +26,13 @@ export interface StoreState {
   kind: NoteKind;
   noteId: string | null;
   data: CommonplaceYear;
-  /** Unfinished text of the Desk; saved in the note, not part of undo. */
+  /** Unfinished text of the Desk; kept in the note. */
   draft: Draft | null;
   otherText: string;
   locked: boolean;
-  /** What Undo and Redo would do, for their tooltips; null when they can't. */
+  /** A change could not be handed to Standard Notes yet. */
+  unsaved: boolean;
+  /** What Undo and Redo would take back; null when there is nothing. */
   undo: string | null;
   redo: string | null;
   toast: Toast | null;
@@ -45,17 +47,23 @@ export interface Standalone {
 }
 
 export interface ChangeOptions {
-  /** A message with an Undo button. */
+  /** A message with an Undo button that takes back exactly this change. */
   toast?: string;
+  /** Changes with the same key, one after the other, are one step: typing. */
+  key?: string;
+  /** The Desk's unfinished text after the change; Undo brings it back. */
+  draft?: Draft | null;
 }
 
 interface Step {
   label: string;
   before: CommonplaceYear;
   after: CommonplaceYear;
+  key?: string;
+  draft?: { before: Draft | null; after: Draft | null };
 }
 
-const SAVE_DELAY = 300;
+const TYPING_DELAY = 300;
 const MAX_STEPS = 100;
 
 export class YearStore {
@@ -63,9 +71,8 @@ export class YearStore {
   private listeners = new Set<() => void>();
   private readonly bridge: StandardNotesBridge | null;
   private readonly standalone: Standalone | null;
-  /** The note's text and year as last read or saved. */
-  private savedText = '';
-  private saved: CommonplaceYear;
+  /** The note as last read or saved. */
+  private saved: { text: string; year: CommonplaceYear; draft: Draft | null };
   private dirty = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private past: Step[] = [];
@@ -76,17 +83,18 @@ export class YearStore {
   constructor(bridge: StandardNotesBridge | null, standalone: Standalone | null = null) {
     this.bridge = bridge;
     this.standalone = standalone;
-    const { draft, ...data } = standalone
+    const { draft = null, ...data } = standalone
       ? standalone.load()
       : createEmptyYear(new Date().getFullYear());
-    this.saved = data;
+    this.saved = { text: '', year: data, draft };
     this.state = {
       kind: bridge ? 'loading' : 'year',
       noteId: null,
       data,
-      draft: draft ?? null,
+      draft,
       otherText: '',
       locked: false,
+      unsaved: false,
       undo: null,
       redo: null,
       toast: null,
@@ -130,6 +138,11 @@ export class YearStore {
     this.listeners.forEach((l) => l());
   }
 
+  /** The note's text as it stands, for showing it when nothing else works. */
+  noteText(): string {
+    return this.saved.text;
+  }
+
   // ---------------------------------------------------------------
   // Standard Notes
   // ---------------------------------------------------------------
@@ -140,26 +153,28 @@ export class YearStore {
   }
 
   private onBridge(b: BridgeState) {
-    if (b.componentData !== this.state.prefs) this.set({ prefs: b.componentData });
+    if (b.registered && b.componentData !== this.state.prefs) this.set({ prefs: b.componentData });
     const note = b.note;
     if (!note) return;
     if (note.uuid !== this.state.noteId) {
       this.flush();
+      const lost = this.dirty && this.state.kind === 'year';
       this.load(note.uuid, note.text, note.locked);
+      if (lost) this.toast('The last change in the other note was not saved.');
       return;
     }
     if (note.locked !== this.state.locked) this.set({ locked: note.locked });
-    if (note.text !== this.savedText) this.receive(note.text);
+    if (note.text !== this.saved.text) this.receive(note.text);
   }
 
   private load(noteId: string, text: string, locked: boolean) {
-    this.savedText = text;
+    if (this.timer) clearTimeout(this.timer);
     this.dirty = false;
     this.past = [];
     this.future = [];
     const read = readNote(text);
-    this.saved = read.data;
-    this.set({ ...read, noteId, locked, undo: null, redo: null, toast: null });
+    this.saved = { text, year: read.data, draft: read.draft };
+    this.set({ ...read, noteId, locked, unsaved: false, undo: null, redo: null, toast: null });
   }
 
   /** The open note was changed on another device. */
@@ -170,24 +185,21 @@ export class YearStore {
       return;
     }
     const theirs = adoptIdentity(this.state.data, read.data);
-    const data = this.dirty ? mergeYears(this.saved, this.state.data, theirs) : theirs;
-    this.saved = theirs;
-    this.savedText = text;
-    // A step back would take their change away too.
-    this.past = [];
-    this.future = [];
-    this.set({
-      data,
-      draft: this.dirty ? this.state.draft : (read.draft ?? this.state.draft),
-      undo: null,
-      redo: null,
-    });
+    const data = this.dirty
+      ? settleNumbers(mergeYears(this.saved.year, this.state.data, theirs), theirs)
+      : theirs;
+    const draft = mergeDrafts(this.saved.draft, this.state.draft, read.draft);
+    this.saved = { text, year: theirs, draft: read.draft };
+    // Undo stays: it is applied to what is there now (see `revert`).
+    this.set({ data, draft });
+    if (!sameContent({ draft }, { draft: read.draft })) this.dirty = true;
+    if (this.dirty) this.saveSoon();
   }
 
-  private scheduleSave() {
+  private saveSoon() {
     this.dirty = true;
     if (this.timer) clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.flush(), this.bridge ? SAVE_DELAY : 0);
+    this.timer = setTimeout(() => this.flush(), TYPING_DELAY);
   }
 
   /** Saves now if anything is waiting. */
@@ -195,24 +207,23 @@ export class YearStore {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     if (!this.dirty || this.state.kind !== 'year') return;
-    this.dirty = false;
     const { data, draft, noteId } = this.state;
     const text = serializeMarkdown(draft ? { ...data, draft } : data);
-    if (text === this.savedText) return;
-    if (!this.bridge) {
-      this.savedText = text;
-      this.standalone?.save(text);
+    if (text === this.saved.text) {
+      this.dirty = false;
       return;
     }
     // Recorded first: the bridge reports the save back at once, and that must
     // not look like a change from another device.
-    const before = { text: this.savedText, year: this.saved };
-    this.savedText = text;
-    this.saved = data;
-    if (!noteId || !this.bridge.save(noteId, text, previewOf(data))) {
-      this.savedText = before.text;
-      this.saved = before.year;
+    const before = this.saved;
+    this.saved = { text, year: data, draft };
+    this.dirty = false;
+    if (!this.bridge) this.standalone?.save(text);
+    else if (!noteId || !this.bridge.save(noteId, text, previewOf(data))) {
+      this.saved = before;
+      this.dirty = true;
     }
+    if (this.dirty !== this.state.unsaved) this.set({ unsaved: this.dirty });
   }
 
   // ---------------------------------------------------------------
@@ -226,19 +237,32 @@ export class YearStore {
   change(
     label: string,
     update: CommonplaceYear | ((data: CommonplaceYear) => CommonplaceYear),
-    { toast }: ChangeOptions = {},
+    { toast, key, draft }: ChangeOptions = {},
   ): boolean {
     if (this.state.kind !== 'year' || this.refuse()) return false;
     const before = this.state.data;
     const next = typeof update === 'function' ? update(before) : update;
-    if (next === before) return false;
-    const after = { ...next, updatedAt: new Date().toISOString() };
-    this.past.push({ label, before, after });
-    if (this.past.length > MAX_STEPS) this.past.shift();
+    const drafts = draft === undefined ? undefined : { before: this.state.draft, after: draft };
+    if (next === before && !drafts) return false;
+    const after = next === before ? before : { ...next, updatedAt: new Date().toISOString() };
+    const last = this.past[this.past.length - 1];
+    let step: Step;
+    if (key && last?.key === key && last.after === before) {
+      step = { ...last, label, after };
+      this.past[this.past.length - 1] = step;
+    } else {
+      step = { label, before, after, ...(key ? { key } : {}), ...(drafts ? { draft: drafts } : {}) };
+      this.past.push(step);
+      if (this.past.length > MAX_STEPS) this.past.shift();
+    }
     this.future = [];
-    this.set({ data: after, undo: label, redo: null });
-    this.scheduleSave();
-    if (toast) this.toast(toast, { label: 'Undo', run: () => this.undo() });
+    this.set({ data: after, ...(drafts ? { draft: drafts.after } : {}), undo: label, redo: null });
+    if (key) this.saveSoon();
+    else {
+      this.dirty = true;
+      this.flush();
+    }
+    if (toast) this.toast(toast, { label: 'Undo', run: () => this.undoStep(step) });
     return true;
   }
 
@@ -246,39 +270,76 @@ export class YearStore {
     if (this.past.length === 0 || this.refuse()) return;
     const step = this.past.pop()!;
     this.future.push(step);
-    this.step(step.before);
+    this.revert(step, step.after, step.before, step.draft && [step.draft.after, step.draft.before]);
+    this.toast(`Undone: ${lowerFirst(step.label)}`, { label: 'Redo', run: () => this.redo() });
   }
 
   redo() {
     if (this.future.length === 0 || this.refuse()) return;
     const step = this.future.pop()!;
     this.past.push(step);
-    this.step(step.after);
+    this.revert(step, step.before, step.after, step.draft && [step.draft.before, step.draft.after]);
+    this.dismissToast(this.state.toast?.id ?? 0);
   }
 
-  private step(data: CommonplaceYear) {
-    const last = (steps: Step[]) => steps[steps.length - 1]?.label ?? null;
-    this.set({ data, undo: last(this.past), redo: last(this.future), toast: null });
-    this.scheduleSave();
+  /** The Undo button of a message: takes back that change, whatever was done since. */
+  private undoStep(step: Step) {
+    const at = this.past.indexOf(step);
+    if (at < 0) return;
+    if (at === this.past.length - 1) {
+      this.undo();
+      return;
+    }
+    if (this.refuse()) return;
+    this.past.splice(at, 1);
+    const before = this.state.data;
+    this.revert(step, step.after, step.before);
+    this.past.push({ label: `Undo: ${lowerFirst(step.label)}`, before, after: this.state.data });
+    this.set({ undo: this.past[this.past.length - 1].label });
+    this.toast(`Undone: ${lowerFirst(step.label)}`);
+  }
+
+  /**
+   * Goes from one state of a step to the other. When the year has moved on
+   * since (another device, other changes), only what the step did is taken back.
+   */
+  private revert(
+    step: Step,
+    from: CommonplaceYear,
+    to: CommonplaceYear,
+    draft?: [Draft | null, Draft | null],
+  ) {
+    void step;
+    const now = this.state.data;
+    const data = now === from ? to : mergeYears(from, to, now);
+    const label = (steps: Step[]) => steps[steps.length - 1]?.label ?? null;
+    this.set({
+      data,
+      ...(draft ? { draft: mergeDrafts(draft[0], draft[1], this.state.draft) } : {}),
+      undo: label(this.past),
+      redo: label(this.future),
+    });
+    this.dirty = true;
+    this.flush();
   }
 
   /** Keeps the Desk's unfinished text in the note. */
   setDraft(draft: Draft | null) {
-    if (this.state.locked) return;
-    this.set({ draft });
-    this.scheduleSave();
+    if (this.state.kind !== 'year' || this.refuse()) return;
+    this.set({ draft: draft?.text.trim() ? draft : null });
+    this.saveSoon();
   }
 
-  /** Makes a year out of a note that isn't one, keeping its text as a draft or in the summary. */
+  /** Makes a year out of a note that isn't one. Nothing is saved before the first change. */
   start(data: CommonplaceYear, draft: Draft | null) {
     if (this.refuse()) return;
-    this.saved = data;
-    this.set({ kind: 'year', data, draft, otherText: '' });
+    this.saved = { ...this.saved, year: data, draft };
+    this.set({ kind: 'year', data, draft });
   }
 
   private refuse(): boolean {
     if (!this.state.locked) return false;
-    this.toast('This note is locked in Standard Notes. Unlock it to make changes.');
+    this.toast('This note is locked. You can read it, not change it.');
     return true;
   }
 
@@ -288,7 +349,7 @@ export class YearStore {
 
   toast(text: string, action?: Toast['action']) {
     this.toasts += 1;
-    this.set({ toast: { id: this.toasts, text, action } });
+    this.set({ toast: { id: this.toasts, text, ...(action ? { action } : {}) } });
   }
 
   dismissToast(id: number) {
@@ -304,15 +365,33 @@ export class YearStore {
   }
 }
 
+const lowerFirst = (s: string) => (/^\p{Lu}\p{Ll}/u.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
+
+/** Cleared on one side means cleared; text typed on both sides is kept, one after the other. */
+function mergeDrafts(was: Draft | null, mine: Draft | null, theirs: Draft | null): Draft | null {
+  const same = (a: Draft | null, b: Draft | null) => (a?.text ?? '') === (b?.text ?? '');
+  if (same(mine, was) || same(mine, theirs)) return theirs;
+  if (same(theirs, was)) return mine;
+  if (!mine || !theirs) return mine ?? theirs;
+  if (mine.text.includes(theirs.text)) return mine;
+  if (theirs.text.includes(mine.text)) return theirs;
+  const loaded = [...new Set([...(mine.loaded ?? []), ...(theirs.loaded ?? [])])];
+  return {
+    text: `${mine.text.trimEnd()}\n\n${theirs.text}`,
+    ...(loaded.length > 0 ? { loaded } : {}),
+    ...(mine.since ?? theirs.since ? { since: mine.since ?? theirs.since } : {}),
+  };
+}
+
 function readNote(text: string): Pick<StoreState, 'kind' | 'data' | 'draft' | 'otherText'> {
   if (!text.trim()) {
     return { kind: 'year', data: createEmptyYear(new Date().getFullYear()), draft: null, otherText: '' };
   }
-  const { rawFallback, draft, ...data } = parseMarkdown(text);
+  const { rawFallback, draft = null, ...data } = parseMarkdown(text);
   return {
     kind: rawFallback === undefined ? 'year' : 'other',
     data,
-    draft: draft ?? null,
+    draft,
     otherText: rawFallback ?? '',
   };
 }
@@ -322,8 +401,8 @@ export function previewOf(data: CommonplaceYear): string {
   const count = data.lessons.length;
   const flat = (s: string) => s.replace(/\s+/g, ' ').trim();
   const last = data.lessons[count - 1];
-  const words = flat(data.summary || (last ? last.title || last.body : ''));
+  const said = flat(data.summary || (last ? last.title || last.body : ''));
   const lessons = count === 0 ? '' : `${count} lesson${count === 1 ? '' : 's'}`;
-  const line = [lessons, words].filter(Boolean).join(' · ');
+  const line = [lessons, said].filter(Boolean).join(' · ');
   return line.length > 90 ? `${line.slice(0, 89).trimEnd()}…` : line;
 }

@@ -1,4 +1,5 @@
 import { v4 as uuid } from 'uuid';
+import { normalizeBreaks } from './reading/text';
 import type {
   CommonplaceYear,
   CommonplaceSettings,
@@ -38,6 +39,11 @@ const SECTION_SEPARATOR = '---';
 
 const BODY_INDENT = '    ';
 const FIELD_INDENT = '  ';
+/**
+ * Unfinished text is anything at all, dashed lines included. The bar keeps
+ * versions up to 0.1 from taking its lines for the file's own.
+ */
+const DRAFT_INDENT = '  | ';
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -50,7 +56,7 @@ function nowIso(): string {
 
 /** Names, titles and attribute values are single-line fields. */
 function oneLine(value: string): string {
-  return value.replace(/\s*[\r\n]+\s*/g, ' ').trim();
+  return normalizeBreaks(value).replace(/\s*\n+\s*/g, ' ').trim();
 }
 
 function escapeBrackets(value: string): string {
@@ -238,13 +244,22 @@ function parseMetadataSection(lines: string[]): MetadataResult {
       i = next;
       continue;
     }
-    // `@draft: add` or `@draft: text 24#1, 24#2`, then the unfinished text.
-    const draftLine = /^@draft: (add|text)(?: (.*))?$/.exec(line);
-    if (draftLine) {
+    // `@draft: 24#1, 24#2 [since:…]`, then the unfinished text of the Desk.
+    if (line.startsWith('@draft:')) {
       const { block, next } = takeBlock(lines, i + 1);
-      const mode = draftLine[1] as Draft['mode'];
-      const text = readBlock(block, FIELD_INDENT);
-      if (text) draft = mode === 'text' ? { mode, text, scope: parseList(draftLine[2]) } : { mode, text };
+      const head = parseEntityHeader(line, 'draft');
+      const loaded = parseList(head?.identifier);
+      const text = block
+        .filter((l) => l.startsWith(DRAFT_INDENT.trimEnd()))
+        .map((l) => l.slice(DRAFT_INDENT.length))
+        .join('\n');
+      if (text.trim()) {
+        draft = {
+          text,
+          ...(loaded.length > 0 ? { loaded } : {}),
+          ...(head?.attrs.since ? { since: head.attrs.since } : {}),
+        };
+      }
       i = next;
       continue;
     }
@@ -323,9 +338,9 @@ function readBlock(lines: string[], indent: string): string {
 }
 
 function indentBlock(text: string, indent: string): string {
-  return text
+  return normalizeBreaks(text)
     .replace(/\s+$/, '')
-    .split(/\r?\n/)
+    .split('\n')
     .map((l) => (l.trim().length > 0 ? indent + l : ''))
     .join('\n');
 }
@@ -768,6 +783,7 @@ function resolveLessonRefs(
     const linkedLessonIds = a.linkedLessonNumbers
       .map((n) => numberToId.get(n))
       .filter((id): id is string => !!id);
+    const linkedElsewhere = a.linkedLessonNumbers.filter((n) => !numberToId.has(n));
 
     const createdAt = a.createdAt ?? nowIso();
     const updatedAt = a.updatedAt ?? createdAt;
@@ -791,6 +807,7 @@ function resolveLessonRefs(
     if (a.originalLanguage) lesson.originalLanguage = a.originalLanguage;
     if (a.reflection) lesson.reflection = a.reflection;
     if (bodyAttributions) lesson.bodyAttributions = bodyAttributions;
+    if (linkedElsewhere.length > 0) lesson.linkedElsewhere = linkedElsewhere;
 
     return lesson;
   });
@@ -801,14 +818,12 @@ function resolveLessonRefs(
 // ---------------------------------------------------------------
 
 export function parseMarkdown(raw: string): CommonplaceYear {
-  const trimmed = raw.trimStart();
+  // The year may start below something jotted at the top of the note.
+  const start = raw.search(/^[ \t]*@commonplace:/m);
+  if (start < 0) return legacyFallback(raw);
+  const above = raw.slice(0, start).trim();
 
-  // Legacy fallback: not our format.
-  if (!trimmed.startsWith('@commonplace:')) {
-    return legacyFallback(raw);
-  }
-
-  const sections = splitSections(raw);
+  const sections = splitSections(raw.slice(start));
   const meta = parseMetadataSection(sections[0] ?? []);
   const themes = parseThemesSection(sections[1] ?? []);
   const sources = parseSourcesSection(sections[2] ?? []);
@@ -834,6 +849,7 @@ export function parseMarkdown(raw: string): CommonplaceYear {
   if (meta.theme) year.theme = meta.theme;
   if (meta.summary) year.summary = meta.summary;
   if (meta.draft) year.draft = meta.draft;
+  if (above) year.draft = { ...year.draft, text: [above, year.draft?.text].filter(Boolean).join('\n\n') };
 
   return year;
 }
@@ -889,10 +905,11 @@ export function serializeMarkdown(data: CommonplaceYear): string {
   }
 
   if (data.draft?.text.trim()) {
-    const scope = data.draft.scope?.length ? ` ${formatList(data.draft.scope)}` : '';
+    const { text, loaded = [], since } = data.draft;
+    const head = [formatList(loaded), formatAttr('since', since)].filter(Boolean).join(' ');
     out.push('');
-    out.push(`@draft: ${data.draft.mode}${scope}`);
-    out.push(indentBlock(data.draft.text, FIELD_INDENT));
+    out.push(`@draft:${head ? ` ${head}` : ''}`);
+    for (const l of normalizeBreaks(text).split('\n')) out.push(`${DRAFT_INDENT}${l}`);
   }
 
   out.push('');
@@ -985,7 +1002,7 @@ export function serializeMarkdown(data: CommonplaceYear): string {
       }
     }
     if (l.originalText?.trim()) {
-      if (/[\r\n]/.test(l.originalText.trim())) {
+      if (normalizeBreaks(l.originalText.trim()).includes('\n')) {
         out.push(`${FIELD_INDENT}@original:`);
         out.push(indentBlock(l.originalText, BODY_INDENT));
       } else {
@@ -995,13 +1012,14 @@ export function serializeMarkdown(data: CommonplaceYear): string {
     if (l.originalLanguage) {
       out.push(`${FIELD_INDENT}@originalLanguage: ${oneLine(l.originalLanguage)}`);
     }
-    if (l.linkedLessonIds.length > 0) {
-      const linkedNumbers = l.linkedLessonIds
+    const linkedNumbers = [
+      ...l.linkedLessonIds
         .map((id) => numberById.get(id))
-        .filter((n): n is string => !!n);
-      if (linkedNumbers.length > 0) {
-        out.push(`${FIELD_INDENT}@linkedLessons: ${formatList(linkedNumbers)}`);
-      }
+        .filter((n): n is string => !!n),
+      ...(l.linkedElsewhere ?? []),
+    ];
+    if (linkedNumbers.length > 0) {
+      out.push(`${FIELD_INDENT}@linkedLessons: ${formatList(linkedNumbers)}`);
     }
     out.push(`${FIELD_INDENT}@visibility: ${l.visibility}`);
     out.push(`${FIELD_INDENT}@createdAt: ${l.createdAt}`);

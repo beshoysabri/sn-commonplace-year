@@ -77,6 +77,8 @@ export interface Lesson {
   referenceIds: UUID[];
   reflection?: string;
   linkedLessonIds: UUID[];
+  /** Numbers of linked lessons that are not in this note, such as last year's. */
+  linkedElsewhere?: string[];
   visibility: Visibility;
   createdAt: ISODateTime;
   updatedAt: ISODateTime;
@@ -138,12 +140,12 @@ export interface CommonplaceYear {
   rawFallback?: string;
 }
 
-/** 'add' is text to turn into new lessons; 'text' is existing lessons being edited as text. */
 export interface Draft {
-  mode: 'add' | 'text';
   text: string;
-  /** For 'text': the numbers of the lessons the text started from. */
-  scope?: string[];
+  /** Numbers of the lessons that were brought onto the page to be edited. */
+  loaded?: string[];
+  /** When they were: a lesson changed after that has moved on without the page. */
+  since?: ISODateTime;
 }
 
 export const DEFAULT_SETTINGS: CommonplaceSettings = {

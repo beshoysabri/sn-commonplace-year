@@ -45,19 +45,28 @@ describe('YearStore inside Standard Notes', () => {
     expect(sn.saves()).toEqual([]);
   });
 
-  it('saves a change once, 300 ms after the last one, with a line for the notes list', () => {
+  it('saves a change at once, with a line for the notes list', () => {
     open();
     store.change('Star', star('23#1'));
+    expect(sn.saves()).toHaveLength(1);
+    expect(lesson(parseMarkdown(sn.saves()[0].text), '23#1').important).toBe(true);
+    expect(sn.saves()[0].preview).toMatch(/^5 lessons · A year spent learning/);
+  });
+
+  it('saves typing 300 ms after the last key, as one step to undo', () => {
+    open();
+    const type = (title: string) =>
+      store.change('Edit 23#1', (y) => ({ ...y, lessons: y.lessons.map((l) => (l.number === '23#1' ? { ...l, title } : l)) }), { key: 'window-1' });
+    type('B');
     vi.advanceTimersByTime(200);
-    store.change('Star', star('23#5'));
+    type('Be');
     vi.advanceTimersByTime(299);
     expect(sn.saves()).toHaveLength(0);
     vi.advanceTimersByTime(1);
     expect(sn.saves()).toHaveLength(1);
-    const saved = parseMarkdown(sn.saves()[0].text);
-    expect(lesson(saved, '23#1').important).toBe(true);
-    expect(lesson(saved, '23#5').important).toBe(true);
-    expect(sn.saves()[0].preview).toMatch(/^5 lessons · A year spent learning/);
+    store.undo();
+    expect(lesson(store.getSnapshot().data, '23#1').title).toBeUndefined();
+    expect(store.getSnapshot().undo).toBeNull();
   });
 
   it('never writes an edit made before the note arrived over the note', () => {
@@ -72,16 +81,17 @@ describe('YearStore inside Standard Notes', () => {
 
   it('never writes one note’s text into another', () => {
     open(NOTE, { uuid: 'note-a' });
-    store.change('Star', star('23#1'));
+    store.setDraft({ text: 'Typed a moment ago.' });
     sn.openNote(serializeMarkdown(createSampleYear(2024)), { uuid: 'note-b' });
     vi.advanceTimersByTime(1000);
-    expect(sn.saves().filter((s) => s.uuid === 'note-b')).toEqual([]);
-    expect(store.getSnapshot()).toMatchObject({ noteId: 'note-b', undo: null });
+    expect(sn.saves()).toEqual([]);
+    expect(store.getSnapshot()).toMatchObject({ noteId: 'note-b', undo: null, draft: null });
+    expect(store.getSnapshot().toast?.text).toMatch(/was not saved/);
   });
 
   it('sends a waiting save when the editor loses focus, before the next note opens', () => {
     open(NOTE, { uuid: 'note-a' });
-    store.change('Star', star('23#1'));
+    store.setDraft({ text: 'Typed a moment ago.' });
     window.dispatchEvent(new Event('blur'));
     expect(sn.saves()).toHaveLength(1);
     expect(sn.saves()[0].uuid).toBe('note-a');
@@ -97,12 +107,12 @@ describe('YearStore inside Standard Notes', () => {
 
   it('starts a year from a plain note, keeping its text as a draft until something is changed', () => {
     open('- 23#1 some old list');
-    store.start({ ...createSampleYear(2023), lessons: [] }, { mode: 'add', text: '- 23#1 some old list' });
+    store.start({ ...createSampleYear(2023), lessons: [] }, { text: '- 23#1 some old list' });
     vi.advanceTimersByTime(1000);
     expect(sn.saves()).toEqual([]);
     store.change('Add', add('23#1', 'x'));
     vi.advanceTimersByTime(1000);
-    expect(parseMarkdown(sn.saves()[0].text).draft).toEqual({ mode: 'add', text: '- 23#1 some old list' });
+    expect(parseMarkdown(sn.saves()[0].text).draft).toEqual({ text: '- 23#1 some old list' });
   });
 
   it('leaves a locked note alone and says why', () => {
@@ -120,7 +130,8 @@ describe('YearStore inside Standard Notes', () => {
     store.change('Add 23#6', add('23#6', 'New.'));
     expect(store.getSnapshot()).toMatchObject({ undo: 'Add 23#6', redo: null });
     store.undo();
-    expect(store.getSnapshot()).toMatchObject({ undo: 'Star 23#1', redo: 'Add 23#6', toast: null });
+    expect(store.getSnapshot()).toMatchObject({ undo: 'Star 23#1', redo: 'Add 23#6' });
+    expect(store.getSnapshot().toast?.text).toBe('Undone: add 23#6');
     store.undo();
     expect(lesson(store.getSnapshot().data, '23#1').important).toBe(false);
     store.redo();
@@ -155,7 +166,7 @@ describe('YearStore inside Standard Notes', () => {
 
     it('keeps an unsaved change made here and saves both', () => {
       open();
-      store.change('Star', star('23#1'));
+      store.change('Star', star('23#1'), { key: 'typing' });
       elsewhere(add('23#6', 'From the phone.'));
       vi.advanceTimersByTime(300);
       const saved = parseMarkdown(sn.saves().at(-1)!.text);
@@ -163,12 +174,24 @@ describe('YearStore inside Standard Notes', () => {
       expect(lesson(saved, '23#6').body).toBe('From the phone.');
     });
 
-    it('starts undo afresh, so undo can’t take their change away', () => {
+    it('undo still works, and takes back only what was done here', () => {
       open();
-      store.change('Star', star('23#1'));
-      vi.advanceTimersByTime(300);
-      elsewhere(add('23#6', 'From the phone.'));
-      expect(store.getSnapshot().undo).toBeNull();
+      store.change('Delete 23#4', (y) => ({ ...y, lessons: y.lessons.filter((l) => l.number !== '23#4') }), { toast: 'Deleted' });
+      sn.openNote(serializeMarkdown(add('23#6', 'From the phone.')(parseMarkdown(sn.saves()[0].text))));
+      store.undo();
+      const numbers = store.getSnapshot().data.lessons.map((l) => l.number);
+      expect(numbers).toEqual(['23#1', '23#2', '23#3', '23#4', '23#5', '23#6']);
+      expect(parseMarkdown(sn.saves().at(-1)!.text).lessons.map((l) => l.number)).toEqual(numbers);
+    });
+
+    it('unfinished text: cleared there is cleared here, typed on both sides is kept', () => {
+      const withDraft = (text?: string) => (y: CommonplaceYear) => (text ? { ...y, draft: { text } } : { ...y, draft: undefined });
+      open(serializeMarkdown(withDraft('Twelve quotes.')(createSampleYear(2023))));
+      elsewhere(withDraft());
+      expect(store.getSnapshot().draft).toBeNull();
+      store.setDraft({ text: 'Typed here.' });
+      elsewhere(withDraft('Typed there.'));
+      expect(store.getSnapshot().draft?.text).toBe('Typed here.\n\nTyped there.');
     });
 
     it('ignores the echo of a sync', () => {
@@ -179,12 +202,45 @@ describe('YearStore inside Standard Notes', () => {
     });
   });
 
+  it('the Undo button of a message takes back that change, not the last one', () => {
+    open();
+    store.change('Delete 23#4', (y) => ({ ...y, lessons: y.lessons.filter((l) => l.number !== '23#4') }), { toast: '1 lesson deleted' });
+    const undo = store.getSnapshot().toast!.action!;
+    store.change('Star 23#1', star('23#1'));
+    undo.run();
+    const { data } = store.getSnapshot();
+    expect(data.lessons.map((l) => l.number)).toEqual(['23#1', '23#2', '23#3', '23#4', '23#5']);
+    expect(lesson(data, '23#1').important).toBe(true);
+  });
+
+  it('undoing an Add gives the text back, together with what was typed since', () => {
+    open();
+    store.setDraft({ text: '24 quotes' });
+    store.change('Add 1 lesson', add('23#6', 'New.'), { draft: null });
+    expect(store.getSnapshot().draft).toBeNull();
+    store.undo();
+    expect(store.getSnapshot().draft).toEqual({ text: '24 quotes' });
+    store.redo();
+    expect(store.getSnapshot().draft).toBeNull();
+  });
+
+  it('says so when a change could not be saved, and tries again', () => {
+    open();
+    const save = vi.spyOn(sn.bridge, 'save').mockReturnValueOnce(false);
+    store.change('Star', star('23#1'));
+    expect(store.getSnapshot().unsaved).toBe(true);
+    store.flush();
+    expect(store.getSnapshot().unsaved).toBe(false);
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(sn.saves()).toHaveLength(1);
+  });
+
   it('keeps unfinished text in the note, and forgets it when cleared', () => {
     open();
-    store.setDraft({ mode: 'add', text: '"One."\n\n---\n@year: 1999\n  — Kabir' });
+    store.setDraft({ text: '"One."\n\n---\n@year: 1999\n  — Kabir' });
     vi.advanceTimersByTime(300);
     const saved = sn.saves()[0].text;
-    expect(parseMarkdown(saved).draft).toEqual({ mode: 'add', text: '"One."\n\n---\n@year: 1999\n  — Kabir' });
+    expect(parseMarkdown(saved).draft).toEqual({ text: '"One."\n\n---\n@year: 1999\n  — Kabir' });
     expect(parseMarkdown(saved).lessons).toHaveLength(5);
     expect(store.getSnapshot().undo).toBeNull();
     store.setDraft(null);

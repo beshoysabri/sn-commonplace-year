@@ -9,15 +9,25 @@ const WORD =
 
 const LETTERS: Record<string, string> = { ø: 'o', æ: 'ae', œ: 'oe', ß: 'ss', đ: 'd', ł: 'l', ı: 'i' };
 
-/** Lower-case words without accents, vowel marks, quotes or punctuation. */
-export function words(text: string): string[] {
-  const plain = text
+/**
+ * Text as it is searched: lower case, without accents, vowel marks and
+ * stretched letters, one kind of quotation mark and of alef, yeh and heh.
+ */
+export function fold(text: string): string {
+  return text
     .normalize('NFKD')
-    .replace(/\p{M}+/gu, '')
+    .replace(/[\p{M}ـ]+/gu, '')
     .toLowerCase()
     .replace(/[øæœßđłı]/g, (c) => LETTERS[c])
-    .replace(/['’‘ʼ`]/g, '');
-  return plain.match(WORD) ?? [];
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/[’‘ʼ`]/g, "'")
+    .replace(/[“”„«»]/g, '"');
+}
+
+/** The words of a text, without quotes or punctuation. */
+export function words(text: string): string[] {
+  return fold(text).replace(/'/g, '').match(WORD) ?? [];
 }
 
 /** Two texts with the same key say the same thing. */
