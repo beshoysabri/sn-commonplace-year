@@ -1,4 +1,5 @@
 /** A saved year, or a piece of one, among whatever else stands on a page. */
+import { splitSynthesis } from '../fragments';
 import { parseMarkdown } from '../markdown';
 import type { CommonplaceYear } from '../../types/commonplace';
 import type { Line, ReadLesson, Reading } from './types';
@@ -96,7 +97,9 @@ export function lessonOf(year: CommonplaceYear, id: string): ReadLesson {
   const works = new Map(year.references.map((r) => [r.id, r]));
   const numbers = new Map(year.lessons.map((x) => [x.id, x.number]));
   const names = (ids: string[], from: Map<string, string>) => ids.flatMap((x) => from.get(x) ?? []);
-  const slots = l.bodyAttributions?.some((s) => s.length > 0) ? l.bodyAttributions : null;
+  // The note names nobody for the last quotes when nobody said them; here each quote has its place.
+  const given = l.bodyAttributions?.some((s) => s.length > 0) ? l.bodyAttributions : null;
+  const slots = given && Array.from({ length: Math.max(given.length, splitSynthesis(l.body).length) }, (_, i) => given[i] ?? []);
   const placed = new Set(slots?.flat());
   const also = slots ? names(l.sourceIds.filter((x) => !placed.has(x)), people) : [];
   return {

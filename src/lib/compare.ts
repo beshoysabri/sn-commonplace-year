@@ -341,7 +341,9 @@ function comparePasted(r: ReadLesson, lesson: Lesson, own: Own, data: Commonplac
   const read = { ...is };
   const value = (x: ReadLesson, field: Part) => valueOf(x, field, year, false);
   const asBefore = isDividedOtherwise(is, own.written) ? SHARED : [];
-  const isSame = (field: Part) => value(is, field).key === value(book, field).key || hasSameNames(field, is, book, false) || asBefore.includes(field);
+  // Our own text says a lesson as it is written, also what the reader would see otherwise in somebody's list.
+  const isWritten = (field: Part) => isText(field) && value(is, field).key === value(own.written, field).key;
+  const isSame = (field: Part) => value(is, field).key === value(book, field).key || isWritten(field) || hasSameNames(field, is, book, false) || asBefore.includes(field);
 
   const changes: Change[] = [];
   const inOne = standsInOne(is);

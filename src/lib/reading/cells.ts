@@ -361,9 +361,14 @@ export interface Columns {
   guessed: Column[];
 }
 
+/** Only a lesson has these: its number, or the moment it was written down. */
+const VALUE = /^\d{4}-\d\d-\d\dT\d\d:\d\d/;
+
 /** A row that holds nothing but names of columns. */
 function isHeader(row: string[]): boolean {
   const cells = row.map((c) => c.trim()).filter(Boolean);
+  // "26#25 … no … shareable" is a short lesson, though two of its cells could name a column.
+  if (cells.some((c) => LESSON_NUMBER.test(western(c)) || VALUE.test(c))) return false;
   const named = cells.map((c) => columnNamed(c) ?? (LANGUAGE.test(c) ? 'original' : null));
   const known = named.filter(Boolean).length;
   if (named.includes('body') && known > 1) return true;

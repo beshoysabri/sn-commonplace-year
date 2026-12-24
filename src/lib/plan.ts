@@ -280,11 +280,12 @@ export function makePlan(text: string, data: CommonplaceYear, loaded: Loaded[] =
     const taken = choices.takeYear ?? data.lessons.length === 0;
     const { theme } = page.reading;
     yearFrom = { year: listYear, ...(theme ? { theme } : {}), taken };
+    // "28 Dec" on a list of 2026 is a day of 2026, in whatever book it goes.
+    page = pageOf(text, data, listYear, choices);
     if (taken) {
       year = listYear;
       options = optionsFor(data, year, choices);
-      page = pageOf(text, data, year, choices);
-    }
+    } else page = asBrought(page, loaded, data);
   }
   const inYear = year === data.year ? data : { ...data, year };
   return { ...planPage(page, inYear, loaded, choices, options), year, yearFrom, whole: wholeYear(text, data, yearFrom) };
