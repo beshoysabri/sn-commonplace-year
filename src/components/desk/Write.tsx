@@ -2,14 +2,14 @@ import { startTransition, useCallback, useDeferredValue, useEffect, useLayoutEff
 import { insertText, NARROW, placeIn, useMedia, useText } from '../../lib/hooks';
 import { commandOf } from '../../lib/keys';
 import { CloseIcon, UndoIcon } from '../../lib/icons';
-import { broughtTexts, changePage, choicesOf, insertApart, isClearing, isPageStep, leftAfterAdding, loadedOn, sayAdded, stepsOnPage, tidyPage, withText } from '../../lib/page';
+import { broughtTexts, changePage, choicesOf, insertApart, isClearing, isPageStep, leftAfterAdding, loadedOn, sayAdded, stepsOnPage, tidyPage } from '../../lib/page';
 import { applyPlan, lessonsOnPage, makePlan, NO_CHOICES, plural, sayApplied, sayChecks, sayTally, tally, toCheck, type Applied, type Check, type Choices, type Loaded, type Plan } from '../../lib/plan';
 import { looksLikeCells, rowsFromHtml, rowsFromText } from '../../lib/reading/cells';
 import { withHeadings } from '../../lib/reading/headings';
 import { normalizeBreaks } from '../../lib/reading/text';
 import type { YearStore } from '../../lib/store';
 import { cellsToText } from '../../lib/table';
-import { asRead, loadedOnWhole, nextOnPage, numberBelow, restingPage, saysTheYear, startPage, waitsAt, wholeAfterAdding, withNext, withoutWaiting } from '../../lib/whole-page';
+import { asRead, loadedOnWhole, nextOnPage, numberBelow, restingPage, waitsAt, wholeAfterAdding, withNext, withoutWaiting, writtenOn } from '../../lib/whole-page';
 import type { CommonplaceYear, Draft } from '../../types/commonplace';
 import { ErrorBoundary } from '../ErrorBoundary';
 import { Understood, type Choose } from './Understood';
@@ -77,15 +77,12 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
 
   useText(page, text);
 
-  /** The unfinished page once this stands on it. None when it says what the book says, or nothing. */
+  /** The unfinished page once this stands on it: the one there was, or the whole year; on an emptied page only this. */
   const pageWith = (clean: string): Draft | null => {
     const { noteId, draft: now } = store.getSnapshot();
-    if (!clean.trim()) return null;
     const last = emptied.get(store);
     const back = last && last.noteId === noteId && last.draft.text === clean ? last.draft : null;
-    const from = now ?? back ?? (bare ? null : startPage(data));
-    if ((!from || from.whole) && data.lessons.length > 0 && saysTheYear(clean, data)) return null;
-    return withText(from, clean, data);
+    return writtenOn(now ?? back ?? (bare ? { text: '' } : null), clean, data);
   };
   const type = (value: string) => {
     const clean = normalizeBreaks(value);
@@ -141,7 +138,7 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
     if (!latest) return;
     const applied = applyPlan(data, latest, choices);
     if (applied.data === data) return;
-    const next = whole ? wholeAfterAdding(latest, choices, applied.data) : leftAfterAdding(draft, latest, choices, data);
+    const next = draft?.whole ? wholeAfterAdding(draft, latest, choices, data, applied.data) : leftAfterAdding(draft, latest, choices, data);
     stay();
     if (!store.change(sayApplied(applied), applied.data, { toast: sayAdded(applied, latest, choices), draft: next })) return;
     setSide('page');

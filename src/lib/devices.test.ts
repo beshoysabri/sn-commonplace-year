@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEmptyYear, createNewLesson, createNewReference, createSampleYear } from './data';
 import { parseMarkdown, serializeMarkdown } from './markdown';
-import { nextNumber } from './numbering';
+import { insertByNumber, nextNumber } from './numbering';
 import { ensureNamed, removeLessons, renumber, updateLessons } from './ops';
+import { choicesOf } from './page';
+import { applyPlan, makePlan } from './plan';
+import { asRead, loadedOnWhole, restingPage, wholeAfterAdding, withNext, wordsOn, writtenOn } from './whole-page';
 import { NewDevice, OldDevice, Server, type Device } from '../test/devices';
 import * as old from '../test/markdown-0.1.11';
 import { seeded, type Random } from '../test/random';
@@ -547,5 +550,117 @@ describe('random days with two or three devices', () => {
       // A star that the old copy put on an old text can be overwritten by its own next arrival, not by us.
       void stars;
     }
+  });
+
+  describe('with the whole year on the page', () => {
+    /** More of them by hand: DAYS=2000 npx vitest run src/lib/devices.test.ts */
+    const DAYS = Number(process.env.DAYS ?? 25);
+    /** As the Desk does it: he writes, and presses the button. */
+    const write = ({ store }: NewDevice, change: (text: string, y: CommonplaceYear) => string) => {
+      const { data, draft } = store.getSnapshot();
+      store.setDraft(writtenOn(draft, change(draft?.text ?? restingPage(data), data), data));
+    };
+    const press = ({ store }: NewDevice) => {
+      const { data, draft } = store.getSnapshot();
+      if (!draft) return;
+      const plan = makePlan(asRead(draft.text, data, choicesOf(draft)), data, loadedOnWhole(draft, data), choicesOf(draft));
+      const applied = applyPlan(data, plan, choicesOf(draft));
+      if (applied.data !== data) store.change('Add', applied.data, { draft: wholeAfterAdding(draft, plan, choicesOf(draft), data, applied.data) });
+    };
+    const more = (words: string) => (text: string, y: CommonplaceYear) => `${withNext(text, y)}${words}`;
+    /** Everybody sees the same, and so does whoever opens the note next. */
+    const agree = (server: Server, d: NewDevice[], seed: number) => {
+      const [first, ...rest] = [...d, new NewDevice(server)].map(({ store }) => {
+        const { data, draft } = store.getSnapshot();
+        store.dispose();
+        return { lessons: says(data), page: wordsOn(draft, data), whole: draft?.whole };
+      });
+      for (const other of rest) expect(other, `seed ${seed}`).toEqual(first);
+      return first;
+    };
+    const count = (text: string, words: string) => text.split(words).length - 1;
+    /** No two of them are alike, or one would be taken for a correction of the other. */
+    const sentence = (n: number) => {
+      const word = (k: number) => [...String((k * 99_991) % 1_000_003).padStart(6, '0')].map((c) => ['ba', 'ke', 'li', 'mo', 'nu', 'ra', 'se', 'ti', 'vo', 'zu'][Number(c)]).join('');
+      return `Of ${word(n * 7 + 1)} and ${word(n * 7 + 2)} and ${word(n * 7 + 3)}.`;
+    };
+
+    it('nothing anyone wrote is missing, on the page or in the book, and nothing stands on it twice', () => {
+      for (let seed = 1; seed <= DAYS; seed++) {
+        const r = seeded(seed);
+        const { server, d } = share(small(), 2);
+        // A page that is added on both, while they are apart, is there twice, and nobody can know. So only one of them does it.
+        const adds = r.pick(d);
+        const typed = new Set<string>();
+        let n = 0;
+        run(r, {
+          all: d,
+          year: (x) => (x as NewDevice).year,
+          step: (x) => {
+            const here = x as NewDevice;
+            n += 1;
+            const what = r.int(6);
+            const words = sentence(n);
+            if (what < 2) {
+              typed.add(words);
+              write(here, more(words));
+            } else if (what === 2) {
+              // A line more below a lesson that is in the book, whoever has it on the page already.
+              const some = r.pick(here.year.lessons);
+              write(here, (text) => (text.includes(some.body) ? (typed.add(words), text.replace(some.body, `${some.body}\n${words}`)) : text));
+            } else if (what === 3) {
+              if (here === adds) press(here);
+            } else if (what === 4) {
+              typed.add(words);
+              here.change((y) => insertByNumber(y, [createNewLesson(nextNumber(y), { body: words })]));
+            } else {
+              const some = r.pick(here.year.lessons);
+              here.change((y) => updateLessons(y, [some.id], (l) => ({ ...l, important: !l.important })));
+            }
+          },
+        }, 40);
+        const { lessons, page, whole } = agree(server, d, seed);
+        const book = lessons.map((l) => l.body).join('\n');
+        for (const words of typed) {
+          expect(`${book}\n${page}`, `seed ${seed}`).toContain(words);
+          expect(count(book, words), `seed ${seed}: ${words} twice in the book`).toBeLessThan(2);
+          expect(count(page, words), `seed ${seed}: ${words} twice on the page`).toBeLessThan(2);
+        }
+        // An unfinished page has all lessons, each once.
+        if (page) expect([whole, ...lessons.map((l) => count(page, l.body.split('\n')[0]))], `seed ${seed}`).toEqual([true, ...lessons.map(() => 1)]);
+      }
+    });
+
+    it('also when lessons are taken off, changes discarded and undone, and the book is changed all the time', () => {
+      for (let seed = 1; seed <= DAYS; seed++) {
+        const r = seeded(seed);
+        const { server, d } = share(small(), 2 + r.int(2));
+        let n = 0;
+        run(r, {
+          all: d,
+          year: (x) => (x as NewDevice).year,
+          step: (x) => {
+            const here = x as NewDevice;
+            const { store, year } = here;
+            n += 1;
+            const some = r.pick(year.lessons);
+            const what = r.int(14);
+            const words = sentence(n);
+            if (what < 3 || !some) write(here, more(words));
+            else if (what < 5) write(here, (text) => text.replace(some.body, `${some.body} ${words}`));
+            else if (what === 5) write(here, (text) => text.split('\n\n').filter((p) => !p.includes(some.body)).join('\n\n') || text);
+            else if (what === 6) press(here);
+            else if (what === 7) store.change('Discard', (y) => y, { draft: null });
+            else if (what === 8) store.undo();
+            else if (what === 9) store.redo();
+            else if (what === 10) here.change((y) => insertByNumber(y, [createNewLesson(nextNumber(y), { body: words })]));
+            else if (what === 11) here.change((y) => removeLessons(y, [some.id]));
+            else if (what === 12) here.change((y) => renumber(y, [...y.lessons].sort((a, b) => (a.body < b.body ? -1 : 1)).map((l) => l.id)));
+            else here.change((y) => updateLessons(y, [some.id], (l) => ({ ...l, reflection: words })));
+          },
+        }, 60);
+        agree(server, d, seed);
+      }
+    });
   });
 });

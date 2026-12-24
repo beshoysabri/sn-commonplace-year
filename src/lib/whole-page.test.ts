@@ -190,6 +190,18 @@ describe('the book changes while the page is unfinished', () => {
     expect(waits.text.endsWith('From the phone.\n\n26#5\n')).toBe(true);
   });
 
+  it('a lesson that he has changed here gets the number that it has there now, unless he gave it one', () => {
+    const later = { ...YEAR, lessons: YEAR.lessons.map((l) => ({ ...l, number: { '26#1': '26#12', '26#2': '26#1', '26#3': '26#3' }[l.number]! })) };
+    const next = followBook(page, YEAR, later)!;
+    expect(next.text.startsWith('26#12 ★\nWho does not thank for less')).toBe(true);
+    expect(next.loaded).toEqual(['26#12', '26#1', '26#3']);
+    expect(button(next, later)).toBe('Add 1 and change 1');
+    expect(planOf(next, later).items[0].changes).toMatchObject([{ field: 'body', on: true }]);
+    const his = followBook(write(YEAR, (t) => t.replace('26#1 ★', '26#10 ★')), YEAR, later)!;
+    expect(his.text.startsWith('26#10 ★\n')).toBe(true);
+    expect(planOf(his, later).items[0].changes).toMatchObject([{ field: 'number', before: '26#12', after: '26#10', on: true }]);
+  });
+
   it('one that he changed here and that was deleted there is not brought back without a word', () => {
     const later = drop(YEAR, '26#1');
     const next = followBook(page, YEAR, later)!;
@@ -207,8 +219,14 @@ describe('the book changes while the page is unfinished', () => {
     // Also when he wrote it in his own way: it is not put there a second time.
     const own = write(YEAR, (t) => `${t}\n\n26#4 - Bread is a slow teacher.\n\n26#5\nSalt.`);
     const next = followBook(own, YEAR, later)!;
-    expect(next.text).toBe(own.text);
+    expect(next.text).toBe(`${LIST}${NEW}\n\n26#5\nSalt.`);
     expect(button(next, later)).toBe('Add 1 lesson');
+    // And when it has another number there, because that one was taken.
+    const other = add(add(YEAR, '26#4', 'From the phone.'), '26#5', 'Bread is a slow teacher.');
+    expect(followBook(write(YEAR, (t) => t + NEW), YEAR, other)).toBeNull();
+    // Out of a list without numbers of its own nothing is taken: the rest of it would be read differently.
+    const list = write(YEAR, (t) => `${t}\n\n- Bread is a slow teacher.\n- Salt remembers the sea.`);
+    expect(button(followBook(list, YEAR, later)!, later)).toBe('Add 1 lesson');
   });
 
   it('a lesson he took off the page stays off, unless he brings it back', () => {
@@ -254,7 +272,7 @@ describe('after adding', () => {
   const added = (d: Draft, y: CommonplaceYear, choices: Choices = NO_CHOICES) => {
     const plan = makePlan(withoutWaiting(d.text, y), y, loadedOnWhole(d, y), choices);
     const { data } = applyPlan(y, plan, choices);
-    return { data, page: wholeAfterAdding(plan, choices, data) };
+    return { data, page: wholeAfterAdding(d, plan, choices, y, data) };
   };
 
   it('nothing is left, and the page is the year with it', () => {
@@ -275,6 +293,24 @@ describe('after adding', () => {
     expect(next.names).toMatchObject([{ name: 'Thoreau' }]);
     expect(Object.values(page!.choices!.as!)).toEqual(['skip']);
     expect(says(data, '26#2').who).toEqual(['Henry David Thoreau']);
+  });
+});
+
+describe('a change that waits because the book was changed elsewhere', () => {
+  it('waits on after the rest was added, and takes nothing away unasked', () => {
+    const page = { ...write(YEAR, (t) => `${t.replace('26#3\nAnswer', '26#3\nAlways answer')}${NEW}`), since: '2026-01-02T00:00:00.000Z' };
+    const later = edit(YEAR, '26#3', { body: 'Answer the message you have been avoiding, today.' });
+    const d = followBook(page, YEAR, later)!;
+    const plan = planOf(d, later);
+    expect(plan.items[2].changes).toMatchObject([{ on: false, why: 'The book has changed since' }]);
+    const { data } = applyPlan(later, plan, NO_CHOICES);
+    expect(data.lessons).toHaveLength(4);
+    const left = wholeAfterAdding(d, plan, NO_CHOICES, later, data)!;
+    expect(left.text).toContain('Always answer');
+    expect(planOf(left, data).items[2].changes).toMatchObject([{ on: false, why: 'The book has changed since' }]);
+    // Also when the note is opened anew: then it is only known that it was changed since.
+    const again = completePage(unfoldPage({ ...foldPage(left, data), loaded: [...left.loaded!] }, data), data);
+    expect(planOf(again, data).items[2].changes).toMatchObject([{ on: false }]);
   });
 });
 
