@@ -167,6 +167,7 @@ function mixed(page: Page, raw: Line[], around: Around) {
         bulleted: number.full && number.bulleted,
         keepBreaks: number.full,
         context,
+        ...(here.open ? { habits: { ...page.habits, thoughts: true } } : {}),
       };
       withRest(page, 'numbers', block, piece.lines, next?.kind === 'number' ? { ...here, check: withoutNumber(here.under!) } : here);
     } else if (start?.kind === 'message') {

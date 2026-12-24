@@ -3996,7 +3996,7 @@
   },
   {
     "name": "numbers-each-with-a-thought-below-its-labels",
-    "text": "26#30\n“While we are postponing, life speeds by.”\n— Seneca\nThemes: time\n\nI thought about this all day.\n\n26#31\n“Work is love made visible.”\n— Kahlil Gibran\nThemes: work\n\nCalled my brother.\n\n26#32\n“Make haste slowly.”\n— Augustus\nThemes: time\n\nI ran for the bus.",
+    "text": "26#30\n“While we are postponing, life speeds by.”\n— Seneca\nThemes: time\n\nI thought about this all day.\n\n26#31\n“Let there be spaces in your togetherness.”\n— Kahlil Gibran\nThemes: love\n\nCalled my brother.\n\n26#32\n“Know thyself.”\n— Pausanias\nThemes: self\n\nEasier on paper.",
     "expect": {
       "lessons": [
         {
@@ -4011,26 +4011,26 @@
           "reflection": "I thought about this all day."
         },
         {
-          "body": "“Work is love made visible.”",
+          "body": "“Let there be spaces in your togetherness.”",
           "number": "26#31",
           "who": [
             "Kahlil Gibran"
           ],
           "themes": [
-            "work"
+            "love"
           ],
           "reflection": "Called my brother."
         },
         {
-          "body": "“Make haste slowly.”",
+          "body": "“Know thyself.”",
           "number": "26#32",
           "who": [
-            "Augustus"
+            "Pausanias"
           ],
           "themes": [
-            "time"
+            "self"
           ],
-          "reflection": "I ran for the bus."
+          "reflection": "Easier on paper."
         }
       ]
     }

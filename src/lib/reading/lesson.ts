@@ -75,6 +75,8 @@ export interface Block {
 export interface Habits {
   dashed?: boolean;
   below?: boolean;
+  /** Below the name of most of its lessons stands a thought of his. */
+  thoughts?: boolean;
 }
 
 const STAR = /^(?:★|⭐\u{fe0f}?|🌟|☆|\*(?=\s|$))\s*/u;
@@ -719,7 +721,7 @@ function readQuotes(out: ReadLesson, pieces: Piece[], block: Block, options: Rea
   if (quotes.length > 1 && pieces.some((p) => p.quoted) && quotes.some((q) => q.credit && /\S\n\n+\S/.test(q.text.join('\n')))) {
     guess('Its paragraphs may be quotes of their own', 'who');
   }
-  if (thought.some(Boolean) && standsApart(pieces, thought)) {
+  if (!block.habits?.thoughts && thought.some(Boolean) && standsApart(pieces, thought)) {
     // Where the lesson has none in the book yet, nothing is lost by it.
     guess('The words below the name are taken as the reflection', ...(block.there && !block.there.reflection ? [] : ['reflection' as const]));
   }

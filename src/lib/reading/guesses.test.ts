@@ -77,6 +77,20 @@ describe('what is a guess says so', () => {
     expect(checks('Write to him every week.\nKarim Adel')).toEqual([['May be the name: Karim Adel']]);
   });
 
+  it('a thought below the name of each lesson is no guess; one alone is', () => {
+    const page = (n: number) => Array.from({ length: n }, (_, i) => `26#4${i}\n“Quote ${i}.”\n— Kabir\n\nI thought of it.`).join('\n\n');
+    expect(checks(page(3))).toEqual([[], [], []]);
+    expect(read(page(3)).lessons.map((l) => [l.reflection, l.guessed])).toEqual(Array.from({ length: 3 }, () => ['I thought of it.', []]));
+    expect(checks(page(1))).toEqual([['The words below the name are taken as the reflection']]);
+  });
+
+  it('in a lesson of the book without a reflection nothing is lost by the guess, so it is only said', () => {
+    const [a] = read('26#06\nOur life is frittered away by details.\n— Henry David Thoreau\n\nI counted my shirts.', known).lessons;
+    expect(a).toMatchObject({ reflection: 'I counted my shirts.', guessed: [], checks: ['The words below the name are taken as the reflection'] });
+    const [b] = read('26#07\nSimplify.\n\nAnd simplify once more.\n— Henry David Thoreau\n\nI counted my shirts.', known).lessons;
+    expect(b).toMatchObject({ reflection: 'I counted my shirts.', guessed: ['reflection'] });
+  });
+
   it('nothing to say where the marks are plain', () => {
     expect(checks('26#40 ★ On haste\n“Festina lente.”\n— Augustus\nThemes: time\nReflection: I run for every bus.')).toEqual([[]]);
     expect(checks('“Festina lente.” — Augustus\n\n“Know thyself.” — Pausanias\n\nReply before lunch.')).toEqual([[], [], []]);
