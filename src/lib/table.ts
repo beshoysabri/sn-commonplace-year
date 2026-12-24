@@ -8,8 +8,8 @@ import { numberKey } from './numbering';
 import { ensureNamed, insertByNumber, tidyNames, updateLessons, withBody, withField, withSlots } from './ops';
 import { createNewLesson } from './data';
 import { numberDispenser } from './numbering';
-import { lessonOf } from './reading';
-import { findColumns, lessonsFromRows, LESSON_NUMBER, rowsFromText, looksLikeCells, type Row } from './reading/cells';
+import { knownIn, lessonOf } from './reading';
+import { findColumns, isLessonNumber, lessonsFromRows, rowsFromText, looksLikeCells, type Row } from './reading/cells';
 import { readWorks } from './reading/lesson';
 import { readWho } from './reading/names';
 import { isYes, normalizeBreaks, readDate, splitItems, western } from './reading/text';
@@ -224,10 +224,11 @@ export function readClipboard(text: string, table: string[][] | null, column: Co
 /** Rows that carry lesson numbers are matched by them, never by where they are dropped. */
 export function hasNumbers(rows: string[][], data: CommonplaceYear): boolean {
   if (rows.length === 0 || Math.max(...rows.map((r) => r.length)) < 2) return false;
-  const { columns, header } = findColumns(rows, { year: data.year });
+  const known = knownIn(data);
+  const { columns, header } = findColumns(rows, known);
   if (header) return columns.includes('number');
   const at = columns.indexOf('number');
-  return at >= 0 && rows.every((r) => LESSON_NUMBER.test((r[at] ?? '').trim()));
+  return at >= 0 && rows.every((r) => isLessonNumber(r[at] ?? '', known));
 }
 
 export interface Pasted {
@@ -304,7 +305,7 @@ export function cellsToText(rows: string[][], data: CommonplaceYear): string | n
   const list: Row[] = rows.map((cells, i) => ({ cells, lines: [i, i] }));
   if (!looksLikeCells(list)) return null;
   const known = new Map(data.lessons.map((l) => [numberKey(l.number), l]));
-  const lessons = lessonsFromRows(list, { year: data.year });
+  const lessons = lessonsFromRows(list, knownIn(data));
   if (lessons.length === 0) return null;
   const LABEL = { who: 'Who', from: 'From', themes: 'Themes', date: 'Date', title: 'Title', reflection: 'Reflection', original: 'Original' } as const;
   return lessons

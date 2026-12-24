@@ -1,4 +1,5 @@
 import type { ISODate } from '../../types/commonplace';
+import type { OwnNumber } from './numbers';
 
 /** A line of the text, and where it stands in it. */
 export interface Line {
@@ -32,6 +33,7 @@ export interface ReadLesson {
   number?: string;
   title?: string;
   important?: boolean;
+  /** Empty for "24#07" with only a theme or a name: that lesson, and only these fields. */
   body: string;
   /** Names for the lesson as a whole… */
   who?: string[];
@@ -47,11 +49,20 @@ export interface ReadLesson {
   language?: string;
   links?: string[];
   shareable?: boolean;
+  /**
+   * What stood above several lessons and not in this one: a heading, labels on
+   * top. It is in the fields above as well.
+   */
+  inherited?: Pick<ReadLesson, 'who' | 'from' | 'themes' | 'date'>;
   /** Labels that stand there without a value: "Themes:". */
   emptied: Field[];
   /** Fields that were filled by a guess, not by a mark in the text. */
   guessed: Field[];
-  /** What to look at before trusting this reading, in words. */
+  /**
+   * What to look at before trusting this reading, in words. What stood there
+   * and has no place in a lesson is named here: "Not kept: p. 28", "“31 Apr”
+   * is not a date".
+   */
   checks: string[];
   /** First and last line in the text. */
   lines: [number, number];
@@ -75,9 +86,14 @@ export interface Reading {
   lessons: ReadLesson[];
   /** Lines that ended up in no lesson. */
   leftOut: Line[];
-  /** How the text was divided. */
+  /** How the text was divided: by numbers when any lesson was, else the way that made the most lessons. */
   split: Split;
+  /** All the ways, in the order of the page: it may hold several kinds of lists. */
+  splits: Split[];
 }
+
+/** What a lesson says in the book. */
+export type InBook = Pick<ReadLesson, 'body' | 'reflection' | 'original'>;
 
 export interface ReadOptions {
   /** The note's year, for dates written without one. */
@@ -86,4 +102,11 @@ export interface ReadOptions {
   split?: Split;
   /** Whether a name (with its comma) is somebody the year already knows. */
   isKnown?: (name: string) => boolean;
+  /** The same for a theme, and for the title of a book. */
+  isTheme?: (name: string) => boolean;
+  isWork?: (title: string) => boolean;
+  /** Finds a number that is written the way this year writes its own: "26-1", "Lesson 1". */
+  ownNumber?: OwnNumber;
+  /** What the lesson of this number says in the book: where its last text ends, the lesson on the page ends too. */
+  inBook?: (number: string) => InBook | undefined;
 }

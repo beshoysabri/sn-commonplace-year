@@ -15,10 +15,11 @@
  */
 import { splitSynthesis } from './fragments';
 import { MONTHS_SHORT } from './dates';
-import { isDivider, isNumberLine, lessonOf, readLessons } from './reading';
-import { isTagLine, readBlock } from './reading/lesson';
-import { nameLine } from './reading/names';
-import { cleanLines, readDate, readLabel } from './reading/text';
+import { lessonOf, readLessons } from './reading';
+import { readBlock, readsAsTitle } from './reading/lesson';
+import { ownNumbers, readNumberLine, type OwnNumber } from './reading/numbers';
+import { isPlainItem, isPlainName, markLines } from './reading/own';
+import { cleanLines } from './reading/text';
 import type { ReadLesson } from './reading/types';
 import type { CommonplaceYear, ISODate, Lesson, UUID } from '../types/commonplace';
 
@@ -31,19 +32,16 @@ export function writeDate(date: ISODate, year: number): string {
 
 /** Joins names so that `splitItems` finds the same ones again. */
 export function joinItems(items: string[], sign: ',' | ';'): string {
-  const unsafe = (s: string) => s.includes(sign) || s.startsWith('"') || s === '?' || (sign === ',' && /^#/.test(s));
   return items
     .map((s) => s.replace(/\s*[\r\n]+\s*/g, ' ').trim())
-    .map((s) => (unsafe(s) ? `"${s.replace(/"/g, '""')}"` : s))
+    .map((s) => (isPlainItem(s, sign) ? s : `"${s.replace(/"/g, '""')}"`))
     .join(`${sign} `);
 }
 
-/** A name that holds one of the signs of the name line is put in quotation marks. */
+/** A name that would not come back from the name line as it is, is put in quotation marks. */
 function writeName(name: string): string {
   const s = name.replace(/\s*[\r\n]+\s*/g, ' ').trim();
-  return /[;,\\]|\s\/|\/\s|^["?]|^\/|\/$|\sby\s|\(\s*(?:c\.\s*)?\d{3,4}|[،؛؟٠-٩*_]/i.test(s)
-    ? `"${s.replace(/"/g, '""')}"`
-    : s;
+  return isPlainName(s) ? s : `"${s.replace(/"/g, '""')}"`;
 }
 
 /** "Antonio Machado / Lao Tzu", or "Kabir; Rumi" for the lesson as a whole. */
@@ -54,38 +52,25 @@ export function writeWho(lesson: Pick<ReadLesson, 'who' | 'whoByQuote'>): string
   return (lesson.who ?? []).map(writeName).join('; ');
 }
 
-/** Lines that would be read as something else than text. */
-function isMark(line: string): boolean {
-  return (
-    line.startsWith('\\') ||
-    /^\s*[—―]/.test(line) ||
-    !!nameLine(line.trim()) ||
-    !!readLabel(line.trim()) ||
-    isNumberLine(line) ||
-    isDivider(line) ||
-    isTagLine(line.trim()) ||
-    /^@(?:lesson|commonplace):/.test(line) ||
-    !!readDate(line.trim(), 2000)
-  );
-}
-
-function writeText(text: string): string[] {
-  return cleanLines(text).map(({ s }) => (isMark(s) ? `\\${s}` : s));
+function writeText(text: string, own?: OwnNumber): string[] {
+  return markLines(cleanLines(text).map((l) => l.s), own);
 }
 
 /** Text behind a label. On the label's own line it needs no mark; an indented verse starts below. */
-function writeLong(label: string, text: string): string[] {
-  const lines = writeText(text.replace(/^(?:[ \t]*\n)+/, ''));
+function writeLong(label: string, text: string, own?: OwnNumber): string[] {
+  const lines = writeText(text.replace(/^(?:[ \t]*\n)+/, ''), own);
   if (/^\s/.test(lines[0])) return [`${label}:`, ...lines];
   return [`${label}: ${cleanLines(text.trimStart())[0].s}`, ...lines.slice(1)];
 }
 
-export function writeLesson(l: ReadLesson, year: number): string {
+export function writeLesson(l: ReadLesson, year: number, own?: OwnNumber): string {
   const out: string[] = [];
-  const body = l.body.trim() ? writeText(l.body) : [];
-  // Words behind a number are its title only when a text follows.
-  const inHead = !!l.title && body.length > 0 && !/^(?:[★⭐☆*]|[.:)·])/u.test(l.title);
-  out.push(`${l.number || '#'}${l.important ? ' ★' : ''}${inHead ? ` ${l.title}` : ''}`);
+  const body = l.body.trim() ? writeText(l.body, own) : [];
+  const number = `${l.number || '#'}${l.important ? ' ★' : ''}`;
+  // Words behind a number are its title only when a text follows, and only when they don't read like one.
+  const inHead =
+    !!l.title && body.length > 0 && !/^(?:[★⭐☆🌟*#]|[.:)·])/u.test(l.title) && readsAsTitle(l.title, true, () => true) && readNumberLine(`${number} ${l.title}`, own)?.head === (l.important ? `★ ${l.title}` : l.title);
+  out.push(`${number}${inHead ? ` ${l.title}` : ''}`);
   if (l.title && !inHead) out.push(`Title: ${l.title}`);
   out.push(...body);
   const who = writeWho(l);
@@ -94,15 +79,15 @@ export function writeLesson(l: ReadLesson, year: number): string {
   if (l.themes?.length) out.push(`Themes: ${joinItems(l.themes, ',')}`);
   if (l.from?.length) out.push(`From: ${joinItems(l.from.map((w) => w.title), ';')}`);
   if (l.date) out.push(`Date: ${writeDate(l.date, year)}`);
-  if (l.original) out.push(...writeLong(`Original${l.language ? ` (${l.language.replace(/[()]/g, '')})` : ''}`, l.original));
-  if (l.reflection) out.push(...writeLong('Reflection', l.reflection));
+  if (l.original) out.push(...writeLong(`Original${l.language ? ` (${l.language.replace(/[()]/g, '')})` : ''}`, l.original, own));
+  if (l.reflection) out.push(...writeLong('Reflection', l.reflection, own));
   if (l.links?.length) out.push(`See also: ${joinItems(l.links, ',')}`);
   if (l.shareable) out.push('Shareable: yes');
   return out.join('\n');
 }
 
 export function lessonToText(data: CommonplaceYear, lesson: Lesson): string {
-  return writeLesson(lessonOf(data, lesson.id), data.year);
+  return writeLesson(lessonOf(data, lesson.id), data.year, ownNumbers(data));
 }
 
 /** Lessons as one text, a blank line between them. */
@@ -115,15 +100,17 @@ export function lessonsToText(data: CommonplaceYear, ids: Iterable<UUID> | null 
 }
 
 /** Reads the text of one lesson that we wrote ourselves. */
-export function readOwn(text: string, year: number): ReadLesson | null {
+export function readOwn(text: string, year: number, own?: OwnNumber): ReadLesson | null {
   const lines = cleanLines(text);
   const head = lines.findIndex((l) => l.s.trim());
   if (head < 0) return null;
-  const m = /^(\S+)(?:\s+(.*))?$/.exec(lines[head].s.trim())!;
+  const first = lines[head].s.trim();
+  const written = own?.(first);
+  const [, number, behind = ''] = written ? ['', written.key, written.head] : /^(\S+)(?:\s+(.*))?$/.exec(first)!;
   return readBlock(
     {
-      ...(m[1] === '#' ? {} : { number: m[1] }),
-      head: { s: m[2] ?? '', n: lines[head].n },
+      ...(number === '#' ? {} : { number }),
+      head: { s: behind, n: lines[head].n },
       lines: lines.slice(head + 1),
       strict: true,
     },
