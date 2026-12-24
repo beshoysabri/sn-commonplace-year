@@ -571,7 +571,7 @@
 .cp-window-count { color: var(--cp-muted); }
 .cp-merge-open { align-self: flex-start; font-size: 0.8125rem; color: var(--cp-muted); }
 .cp-merge { display: flex; align-items: center; gap: 8px; }
-.cp-form-note .cp-link { color: var(--cp-accent); }
+.cp-form-note .cp-link { color: var(--cp-accent-ink); }
 
 /* -------- Messages --------
  * Over the page and under everything that opens on it: menus, lists and
@@ -597,7 +597,7 @@
   font-size: 0.8125rem;
   line-height: 1.4;
 }
-.cp-toast-action { background: none; border: none; padding: 4px 6px; font: inherit; font-weight: 600; color: var(--cp-accent); cursor: pointer; white-space: nowrap; }
+.cp-toast-action { background: none; border: none; padding: 4px 6px; font: inherit; font-weight: 600; color: var(--cp-accent-ink); cursor: pointer; white-space: nowrap; }
 .cp-toast-close { background: none; border: none; padding: 6px; color: var(--cp-muted); cursor: pointer; display: inline-flex; }
 .cp-toast-action:focus-visible, .cp-toast-close:focus-visible { outline: 2px solid var(--cp-accent); border-radius: 4px; }
 @media (pointer: coarse) {

@@ -77,7 +77,7 @@ export function Rate({ label, value, locked, onChange }: { label: string; value?
             aria-label={`${n} of 5`}
             onClick={() => onChange(value === n ? undefined : n)}
           >
-            ★
+            {(value ?? 0) >= n ? '★' : '☆'}
           </button>
         ))}
       </div>

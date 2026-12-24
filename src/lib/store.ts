@@ -8,7 +8,7 @@
  * save names its note.
  */
 import { createEmptyYear } from './data';
-import { adoptIdentity, mergeYears, sameContent, settleNumbers } from './identity';
+import { adoptIdentity, mergeFields, mergeYears, sameContent, settleNumbers } from './identity';
 import { isFromOldCopy, parseMarkdown, serializeMarkdown } from './markdown';
 import type { BridgeState, StandardNotesBridge } from './sn-bridge';
 import type { CommonplaceYear, Draft } from '../types/commonplace';
@@ -357,20 +357,23 @@ function sayUndone(label: string): string {
   return `${gone} ${/^\d+ lessons$/.test(gone) ? 'are' : 'is'} back.`;
 }
 
-/** Cleared on one side means cleared; text typed on both sides is kept, one after the other. */
+/**
+ * Cleared on one side means cleared; text typed on both sides is kept, one
+ * after the other. What else belongs to the page goes field by field.
+ */
 function mergeDrafts(was: Draft | null, mine: Draft | null, theirs: Draft | null): Draft | null {
-  const same = (a: Draft | null, b: Draft | null) => (a?.text ?? '') === (b?.text ?? '');
-  if (same(mine, was) || same(mine, theirs)) return theirs;
-  if (same(theirs, was)) return mine;
-  if (!mine || !theirs) return mine ?? theirs;
-  if (mine.text.includes(theirs.text)) return mine;
-  if (theirs.text.includes(mine.text)) return theirs;
+  const text = (d: Draft | null) => d?.text ?? '';
+  if (!mine || !theirs) {
+    if (text(mine) === text(was)) return theirs;
+    if (text(theirs) === text(was)) return mine;
+    return mine ?? theirs;
+  }
+  const page = mergeFields(was ?? { text: '' }, mine, theirs);
+  if (text(mine) === text(was) || text(mine) === text(theirs) || theirs.text.includes(mine.text)) return { ...page, text: theirs.text };
+  if (text(theirs) === text(was) || mine.text.includes(theirs.text)) return { ...page, text: mine.text };
   const loaded = [...new Set([...(mine.loaded ?? []), ...(theirs.loaded ?? [])])];
-  return {
-    text: `${mine.text.trimEnd()}\n\n${theirs.text}`,
-    ...(loaded.length > 0 ? { loaded } : {}),
-    ...(mine.since ?? theirs.since ? { since: mine.since ?? theirs.since } : {}),
-  };
+  const since = mine.since ?? theirs.since;
+  return { ...page, text: `${mine.text.trimEnd()}\n\n${theirs.text}`, ...(loaded.length > 0 ? { loaded } : {}), ...(since ? { since } : {}) };
 }
 
 function readNote(text: string): Pick<StoreState, 'kind' | 'data' | 'draft' | 'otherText'> {

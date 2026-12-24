@@ -112,12 +112,16 @@ const readName = (s: string) =>
   signs(s.replace(/‚/g, (c, at: number, all: string) => (afterWord(all, at) ? ',' : c)));
 
 /** `2026-03-01T10:00:00.000Z [also:25#11]`: what 0.1 does not know, behind a time of birth. */
-const rider = (key: string, value: string) => (value ? ` [${key}:${toOneLine(value)}]` : '');
+const rider = (key: string, value: string) =>
+  value ? ` [${key}:${toOneLine(value).replace(/&(?=#\d+;)|\]/g, byNumber)}]` : '';
 
-function readRider(value: string, key: string): { time: string; rider?: string } {
-  const at = value.indexOf(` [${key}:`);
-  if (at < 0 || !value.endsWith(']')) return { time: value };
-  return { time: value.slice(0, at).trim(), rider: fromOneLine(value.slice(at + key.length + 3, -1)) };
+function readRiders(value: string): { time: string; riders: Record<string, string> } {
+  const riders: Record<string, string> = {};
+  const time = value.replace(/ \[([a-zA-Z]+):([^\]]*)\]/g, (_, key: string, text: string) => {
+    riders[key] = fromOneLine(signs(text));
+    return '';
+  });
+  return { time: time.trim(), riders };
 }
 
 // ---------------------------------------------------------------
@@ -289,6 +293,27 @@ function writeDraft(draft: Draft | undefined): string[] {
   return [head, ...normalizeBreaks(draft.text).split('\n')];
 }
 
+/** The page once more, behind the year's time of birth, with whatever else is kept about it. */
+function draftRiders(draft: Draft | undefined): string {
+  const page = writeDraft(draft);
+  if (!draft || page.length === 0) return '';
+  const { text, loaded, since, ...more } = draft;
+  void [text, loaded, since];
+  return rider('draft', page.join('\n')) + rider('draftMore', Object.keys(more).length > 0 ? JSON.stringify(more) : '');
+}
+
+function readDraftRiders({ draft, draftMore }: Record<string, string>): Draft | undefined {
+  if (!draft) return undefined;
+  const [head, ...text] = draft.split('\n');
+  const page = readDraft(head, text.join('\n'));
+  if (!page || !draftMore) return page;
+  try {
+    return { ...(JSON.parse(draftMore) as Partial<Draft>), ...page };
+  } catch {
+    return page;
+  }
+}
+
 /** Whether version 0.1 saved this note last: it writes 1 whatever it has read. */
 export function isFromOldCopy(raw: string): boolean {
   return Number(/^[ \t]*@version:\s*(\d+)/m.exec(raw)?.[1] ?? 1) < NOTE_VERSION;
@@ -322,7 +347,7 @@ function parseMetadataSection(lines: string[]): MetadataResult {
     }
     if (line.trimStart() === '@summary:') {
       const { block, next } = takeBlock(lines, i + 1);
-      summary = readBlock(block, FIELD_INDENT) || undefined;
+      summary = readBlock(block, FIELD_INDENT, version >= NOTE_VERSION) || undefined;
       i = next;
       continue;
     }
@@ -381,12 +406,9 @@ function parseMetadataSection(lines: string[]): MetadataResult {
         settings.autoNumber = parseBool(value, settings.autoNumber);
         break;
       case 'createdAt': {
-        const { time, rider: page } = readRider(value, 'draft');
+        const { time, riders } = readRiders(value);
         if (time) createdAt = time;
-        if (page) {
-          const [head, ...text] = page.split('\n');
-          carried = readDraft(head, text.join('\n'));
-        }
+        carried = readDraftRiders(riders);
         break;
       }
       case 'updatedAt':
@@ -406,14 +428,15 @@ function parseMetadataSection(lines: string[]): MetadataResult {
 // ---------------------------------------------------------------
 
 /**
- * The text of an indented block. Text written by the plugin has exactly
- * `indent` in front of every line, so anything beyond it is the text's own;
- * a block indented by hand loses what its lines have in common.
+ * The text of an indented block. We write exactly `indent` in front of every
+ * line, so in a note of ours anything beyond it is the text's own. By hand,
+ * and in a note of version 0.1, whose Import indented as it pleased, a block
+ * loses what its lines have in common.
  */
-function readBlock(lines: string[], indent: string): string {
+function readBlock(lines: string[], indent: string, ours: boolean): string {
   const filled = lines.filter((l) => l.trim().length > 0);
   if (filled.length === 0) return '';
-  const cut = filled.every((l) => l.startsWith(indent))
+  const cut = ours && filled.every((l) => l.startsWith(indent))
     ? indent.length
     : Math.min(...filled.map((l) => l.match(/^\s*/)![0].length));
   return readText(lines.map((l) => (l.trim().length > 0 ? l.slice(cut) : '')))
@@ -432,14 +455,14 @@ function indentBlock(text: string, indent: string): string {
 // Themes section.
 // ---------------------------------------------------------------
 
-function parseThemesSection(lines: string[]): Theme[] {
+function parseThemesSection(lines: string[], ours: boolean): Theme[] {
   const themes: Theme[] = [];
   let current: Theme | null = null;
   let descLines: string[] = [];
 
   const flush = () => {
     if (current) {
-      const desc = readBlock(descLines, FIELD_INDENT);
+      const desc = readBlock(descLines, FIELD_INDENT, ours);
       if (desc) current.description = desc;
       themes.push(current);
     }
@@ -472,14 +495,14 @@ function parseThemesSection(lines: string[]): Theme[] {
 // Sources section.
 // ---------------------------------------------------------------
 
-function parseSourcesSection(lines: string[]): Source[] {
+function parseSourcesSection(lines: string[], ours: boolean): Source[] {
   const sources: Source[] = [];
   let current: Source | null = null;
   let notesLines: string[] = [];
 
   const flush = () => {
     if (current) {
-      const notes = readBlock(notesLines, FIELD_INDENT);
+      const notes = readBlock(notesLines, FIELD_INDENT, ours);
       if (notes) current.notes = notes;
       sources.push(current);
     }
@@ -520,14 +543,14 @@ function parseSourcesSection(lines: string[]): Source[] {
 // References section.
 // ---------------------------------------------------------------
 
-function parseReferencesSection(lines: string[]): Reference[] {
+function parseReferencesSection(lines: string[], ours: boolean): Reference[] {
   const refs: Reference[] = [];
   let current: Reference | null = null;
   let notesLines: string[] = [];
 
   const flush = () => {
     if (current) {
-      const notes = readBlock(notesLines, FIELD_INDENT);
+      const notes = readBlock(notesLines, FIELD_INDENT, ours);
       if (notes) current.notes = notes;
       refs.push(current);
     }
@@ -627,7 +650,7 @@ interface Declared {
   themes: ReadonlySet<string>;
 }
 
-function parseLessonsSection(lines: string[], declared: Declared): LessonAcc[] {
+function parseLessonsSection(lines: string[], declared: Declared, ours: boolean): LessonAcc[] {
   const accs: LessonAcc[] = [];
   let current: LessonAcc | null = null;
   let multilineField: LessonField | null = null;
@@ -645,7 +668,7 @@ function parseLessonsSection(lines: string[], declared: Declared): LessonAcc[] {
       multilineBuffer = [];
       return;
     }
-    const text = readBlock(multilineBuffer, BODY_INDENT);
+    const text = readBlock(multilineBuffer, BODY_INDENT, ours);
     if (multilineField === 'body') {
       current.body = text;
     } else if (multilineField === 'reflection') {
@@ -752,9 +775,9 @@ function parseLessonsSection(lines: string[], declared: Declared): LessonAcc[] {
         break;
       }
       case 'createdAt': {
-        const { time, rider: also } = readRider(rest.trim(), 'also');
+        const { time, riders } = readRiders(rest.trim());
         if (time) current.createdAt = time;
-        current.linkedLessonNumbers.push(...parseList(also));
+        current.linkedLessonNumbers.push(...parseList(riders.also));
         break;
       }
       case 'updatedAt':
@@ -917,14 +940,15 @@ export function parseMarkdown(raw: string): CommonplaceYear {
 
   const sections = splitSections(raw.slice(start));
   const meta = parseMetadataSection(sections[0] ?? []);
-  const themes = parseThemesSection(sections[1] ?? []);
-  const sources = parseSourcesSection(sections[2] ?? []);
-  const references = parseReferencesSection(sections[3] ?? []);
+  const ours = meta.version >= NOTE_VERSION;
+  const themes = parseThemesSection(sections[1] ?? [], ours);
+  const sources = parseSourcesSection(sections[2] ?? [], ours);
+  const references = parseReferencesSection(sections[3] ?? [], ours);
   const lessonSection = (sections.slice(4) ?? []).flat();
   const lessonAccs = parseLessonsSection(lessonSection, {
     sources: new Set(sources.map((s) => s.name)),
     themes: new Set(themes.map((t) => t.name)),
-  });
+  }, ours);
   const lessons = resolveLessonRefs(lessonAccs, sources, themes, references);
 
   const createdAt = meta.createdAt ?? nowIso();
@@ -993,7 +1017,7 @@ export function serializeMarkdown(data: CommonplaceYear): string {
     `@showNumbersInBookView: ${serializeBool(data.settings.showNumbersInBookView)}`,
   );
   out.push(`@autoNumber: ${serializeBool(data.settings.autoNumber)}`);
-  out.push(`@createdAt: ${data.createdAt}${rider('draft', page.join('\n'))}`);
+  out.push(`@createdAt: ${data.createdAt}${draftRiders(data.draft)}`);
   out.push(`@updatedAt: ${data.updatedAt}`);
 
   if (data.summary) {

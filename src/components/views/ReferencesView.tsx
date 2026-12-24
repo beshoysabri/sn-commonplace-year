@@ -169,7 +169,7 @@ export function ReferencesView({
                         <span className="cp-reference-rating" role="img" aria-label={`${r.rating} of 5`}>
                           {'★'.repeat(r.rating)}
                           <span className="cp-reference-rating-empty">
-                            {'★'.repeat(5 - r.rating)}
+                            {'☆'.repeat(5 - r.rating)}
                           </span>
                         </span>
                       )}

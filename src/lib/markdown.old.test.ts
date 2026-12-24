@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createEmptyYear, createNewLesson, createNewReference, createNewSource, createNewTheme } from './data';
 import { formatList, isFromOldCopy, parseList, parseMarkdown, serializeMarkdown } from './markdown';
-import type { CommonplaceYear } from '../types/commonplace';
+import type { CommonplaceYear, Draft } from '../types/commonplace';
 import * as old from '../test/markdown-0.1.11';
 import { seeded } from '../test/random';
 import { randomYear } from '../test/randomYear';
@@ -78,6 +78,11 @@ describe('a note of ours that an old copy saves', () => {
     expect(isFromOldCopy(old.serializeMarkdown(old.parseMarkdown(saved)))).toBe(true);
   });
 
+  it('brings back whatever else is kept about the page', () => {
+    const draft = { text: '26#9 [a]\n]\\n', loaded: ['26#1'], choices: { as: { '26#9 “]”': 'skip' }, names: { 'who:Rumi': '' } } } as Draft;
+    expect(through({ ...createEmptyYear(2026), draft }).draft).toEqual(draft);
+  });
+
   it('gives up a page that was cleared by hand in the note’s own text', () => {
     const saved = serializeMarkdown({ ...createEmptyYear(2026), draft: { text: 'Half a thought' } });
     expect(parseMarkdown(saved.replace(/@draft:\n.*\n/, '')).draft).toBeUndefined();
@@ -109,6 +114,14 @@ describe('a note that only an old copy wrote', () => {
     const back = parseMarkdown(old.serializeMarkdown(y));
     expect(back.themes.map((t) => t.name)).toEqual(['"be here now"']);
     expect(back.lessons[0].themeIds).toEqual([back.themes[0].id]);
+  });
+
+  it('loses the indentation that its Import put before every line', () => {
+    const text = old.serializeMarkdown(year((y) => y.lessons.push(createNewLesson('26#1', { body: '  One /\n    Two', reflection: '  Mine.' }))));
+    expect(text).toContain('\n      One /\n        Two\n');
+    const [there] = old.parseMarkdown(text).lessons;
+    expect(parseMarkdown(text).lessons[0]).toMatchObject({ body: 'One /\n  Two', reflection: 'Mine.' });
+    expect(there).toMatchObject({ body: 'One /\n  Two', reflection: 'Mine.' });
   });
 
   it('keeps a role that ends with a backslash, and what stands behind it', () => {

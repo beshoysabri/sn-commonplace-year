@@ -3,7 +3,7 @@ import { createNewLesson, createSampleYear } from './data';
 import { parseMarkdown, serializeMarkdown } from './markdown';
 import { previewOf, YearStore } from './store';
 import { FakeStandardNotes } from '../test/fakeStandardNotes';
-import type { CommonplaceYear } from '../types/commonplace';
+import type { CommonplaceYear, Draft } from '../types/commonplace';
 import * as old from '../test/markdown-0.1.11';
 
 const NOTE = serializeMarkdown(createSampleYear(2023));
@@ -190,6 +190,20 @@ describe('YearStore inside Standard Notes', () => {
       store.setDraft({ text: 'Typed here.' });
       elsewhere(withDraft('Typed there.'));
       expect(store.getSnapshot().draft?.text).toBe('Typed here.\n\nTyped there.');
+    });
+
+    it('what else belongs to the unfinished page goes field by field', () => {
+      const page = (text: string, more = {}) => ({ text, loaded: ['23#1'], ...more }) as Draft;
+      const there = (text: string) => elsewhere((y) => ({ ...y, draft: page(text) }));
+      open(serializeMarkdown({ ...createSampleYear(2023), draft: page('One.') }));
+      // Decided here a moment ago, written on there.
+      store.setDraft(page('One.', { choices: { as: { one: 'skip' } } }));
+      there('One.\n\nTwo.');
+      expect(store.getSnapshot().draft).toEqual(page('One.\n\nTwo.', { choices: { as: { one: 'skip' } } }));
+      // The other way round, and with nothing decided: the page as it is there.
+      vi.advanceTimersByTime(300);
+      there('Three.');
+      expect(store.getSnapshot().draft).toMatchObject({ text: 'Three.', loaded: ['23#1'] });
     });
 
     describe('and a copy of version 0.1 saves it there', () => {

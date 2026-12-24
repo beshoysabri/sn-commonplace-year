@@ -197,8 +197,9 @@ export function MultiSelectChips({ label, options, selectedIds, onChange, onCrea
         )}
       </div>
       {shown && (
-        // Pressing here must not take the focus from the field, or the list is gone before the tap ends.
-        <div ref={list} id={listId} className="cp-mschips-menu" role="listbox" aria-label={label} data-takes-keys="" onMouseDown={(e) => e.preventDefault()}>
+        // Pressing here must not take the focus from the field, or the list is gone before the tap ends;
+        // and Tab must not stop here, which a browser does for whatever scrolls.
+        <div ref={list} id={listId} tabIndex={-1} className="cp-mschips-menu" role="listbox" aria-label={label} data-takes-keys="" onMouseDown={(e) => e.preventDefault()}>
           {found.map((o, i) => (
             <button key={o.id} id={`${listId}-${i}`} type="button" role="option" aria-selected={i === at} tabIndex={-1} className={`cp-mschips-suggestion ${i === at ? 'at' : ''}`} onClick={() => add([o.id])}>
               {o.color && <span className="cp-mschips-dot" style={{ background: o.color }} />}

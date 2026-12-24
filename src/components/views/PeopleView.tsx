@@ -232,14 +232,14 @@ function SourcePage({
             <span>{[source.lifeYears, source.role, source.kind !== 'person' && source.kind].filter(Boolean).join(' · ')}</span>
           </div>
           {source.reverence && (
-            <div className="cp-source-reverence" aria-label={`${source.reverence} of 5`}>
+            <div className="cp-source-reverence" role="img" aria-label={`${source.reverence} of 5`}>
               {Array.from({ length: 5 }).map((_, i) => (
                 <span
                   key={i}
                   className={`cp-reverence-star ${i < source.reverence! ? 'on' : ''}`}
                   aria-hidden="true"
                 >
-                  ★
+                  {i < source.reverence! ? '★' : '☆'}
                 </span>
               ))}
             </div>
