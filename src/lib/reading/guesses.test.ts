@@ -242,3 +242,16 @@ describe('divided the way he chose', () => {
     expect(read('26#1\nOne.\n\n#\nTwo.').split).toBe('numbers');
   });
 });
+
+describe('a day below bullets', () => {
+  const lessons = (text: string) => read(text).lessons.map((l) => [l.body, l.date]);
+
+  it('that comes again and again is of the one above it', () => {
+    expect(lessons('- Reply before lunch.\n\n12 March 2026\n\n- Bring an umbrella.\n\n14 March 2026')).toEqual([['Reply before lunch.', '2026-03-12'], ['Bring an umbrella.', '2026-03-14']]);
+  });
+
+  it('that stands at the end alone may be for all of them, and is asked about', () => {
+    expect(lessons('- Reply before lunch.\n- Bring an umbrella.\n\n12 March 2026').slice(0, 2)).toEqual([['Reply before lunch.', undefined], ['Bring an umbrella.', undefined]]);
+    expect(checks('- Reply before lunch.\n- Bring an umbrella.\n\n12 March 2026')[2]).toEqual(['It stands outside the list']);
+  });
+});
