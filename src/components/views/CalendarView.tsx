@@ -121,7 +121,10 @@ const monthOf = (iso: ISODate) => Number(iso.slice(5, 7)) - 1;
 /** The lessons of the chosen day, right below its month. */
 function DayList({ date, lessons, onOpen }: { date: ISODate; lessons: Lesson[]; onOpen: (lesson: Lesson) => void }) {
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => box.current?.scrollIntoView?.({ block: 'nearest', behavior: glide() }), [date]);
+  useEffect(() => {
+    // Not as the effect's own result: some browsers give a promise back.
+    box.current?.scrollIntoView({ block: 'nearest', behavior: glide() });
+  }, [date]);
   return (
     <div ref={box} className="cp-calendar-popover-list">
       <h3 className="cp-calendar-popover-title">
