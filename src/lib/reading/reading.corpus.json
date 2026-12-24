@@ -3866,5 +3866,424 @@
       ],
       "leftover": "A year of walking before the map was ready.\nسنة من المشي قبل أن تجهز الخريطة.\nI read less and slower."
     }
+  },
+  {
+    "name": "lists-of-single-words-in-a-lesson",
+    "text": "26#31\nPlaces I love:\n- Cairo\n- Aswan\n\n26#32\nTwo things to remember\n- Patience\n- Courage\n\n26#33\nWhat I miss most:\n- Mum\n\n26#34\nأشياء أحبها:\n- القاهرة\n- البحر",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Places I love:\n- Cairo\n- Aswan",
+          "number": "26#31"
+        },
+        {
+          "body": "Two things to remember\n- Patience\n- Courage",
+          "number": "26#32"
+        },
+        {
+          "body": "What I miss most:\n- Mum",
+          "number": "26#33"
+        },
+        {
+          "body": "أشياء أحبها:\n- القاهرة\n- البحر",
+          "number": "26#34"
+        }
+      ]
+    }
+  },
+  {
+    "name": "lists-of-single-words-in-his-own-format",
+    "text": "- 26#31\n\t- Places I love:\n\t\t- Cairo\n\t\t- Aswan\n- 26#32\n\t- Attention is the purest form of generosity.\n\t  — Simone Weil\n\t- Alexandria",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Places I love:\nCairo\nAswan",
+          "number": "26#31"
+        },
+        {
+          "body": "Attention is the purest form of generosity.",
+          "number": "26#32",
+          "who": [
+            "Simone Weil"
+          ],
+          "reflection": "Alexandria"
+        }
+      ]
+    }
+  },
+  {
+    "name": "names-of-three-words-under-an-arabic-proverb",
+    "text": "الصبر مفتاح الفرج\n- علي بن أبي طالب\n\nمن جد وجد\n- جبران خليل جبران\n\nالصدق منجاة دائما\n- قداسة البابا شنودة الثالث",
+    "expect": {
+      "lessons": [
+        {
+          "body": "الصبر مفتاح الفرج",
+          "who": [
+            "علي بن أبي طالب"
+          ]
+        },
+        {
+          "body": "من جد وجد",
+          "who": [
+            "جبران خليل جبران"
+          ]
+        },
+        {
+          "body": "الصدق منجاة دائما",
+          "who": [
+            "قداسة البابا شنودة الثالث"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "headings-days-over-single-words",
+    "text": "12 March\n- Patience\n\n13 March\n- Read.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Patience",
+          "date": "2024-03-12"
+        },
+        {
+          "body": "Read.",
+          "date": "2024-03-13"
+        }
+      ]
+    }
+  },
+  {
+    "name": "headings-one-word-over-one-word",
+    "text": "Work\n- Deep Focus\n\nHome\n- Listen.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Deep Focus",
+          "themes": [
+            "Work"
+          ]
+        },
+        {
+          "body": "Listen.",
+          "themes": [
+            "Home"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "headings-a-month-right-above-a-quotation",
+    "text": "January 2026\n“Festina lente.” — Augustus\n\n“Know thyself.” — Pausanias",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“Festina lente.”",
+          "who": [
+            "Augustus"
+          ]
+        },
+        {
+          "body": "“Know thyself.”",
+          "who": [
+            "Pausanias"
+          ]
+        }
+      ],
+      "leftover": "January 2026"
+    }
+  },
+  {
+    "name": "numbers-each-with-a-thought-below-its-labels",
+    "text": "26#30\n“While we are postponing, life speeds by.”\n— Seneca\nThemes: time\n\nI thought about this all day.\n\n26#31\n“Let there be spaces in your togetherness.”\n— Kahlil Gibran\nThemes: love\n\nCalled my brother.\n\n26#32\n“Know thyself.”\n— Pausanias\nThemes: self\n\nEasier on paper.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“While we are postponing, life speeds by.”",
+          "number": "26#30",
+          "who": [
+            "Seneca"
+          ],
+          "themes": [
+            "time"
+          ],
+          "reflection": "I thought about this all day."
+        },
+        {
+          "body": "“Let there be spaces in your togetherness.”",
+          "number": "26#31",
+          "who": [
+            "Kahlil Gibran"
+          ],
+          "themes": [
+            "love"
+          ],
+          "reflection": "Called my brother."
+        },
+        {
+          "body": "“Know thyself.”",
+          "number": "26#32",
+          "who": [
+            "Pausanias"
+          ],
+          "themes": [
+            "self"
+          ],
+          "reflection": "Easier on paper."
+        }
+      ]
+    }
+  },
+  {
+    "name": "numbers-with-a-hyphen-behind-them",
+    "text": "26#29 - Leave before the party is over.\n26#30 – Bring an umbrella.\n\n26#31 - On haste\nFestina lente.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Leave before the party is over.",
+          "number": "26#29"
+        },
+        {
+          "body": "Bring an umbrella.",
+          "number": "26#30"
+        },
+        {
+          "body": "Festina lente.",
+          "number": "26#31",
+          "title": "On haste"
+        }
+      ]
+    }
+  },
+  {
+    "name": "numbers-with-a-name-for-each-quote-and-no-text",
+    "text": "26#05\n— Seneca / Rumi\n\n26#06\nWho: Seneca / Rumi\n\n26#07\n— Seneca; Rumi",
+    "expect": {
+      "lessons": [
+        {
+          "body": "",
+          "number": "26#05",
+          "whoByQuote": [
+            [
+              "Seneca"
+            ],
+            [
+              "Rumi"
+            ]
+          ]
+        },
+        {
+          "body": "",
+          "number": "26#06",
+          "whoByQuote": [
+            [
+              "Seneca"
+            ],
+            [
+              "Rumi"
+            ]
+          ]
+        },
+        {
+          "body": "",
+          "number": "26#07",
+          "who": [
+            "Seneca",
+            "Rumi"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "labels-source-beside-a-name-on-the-line",
+    "text": "“Festina lente.” — Augustus\nSource: The Twelve Caesars\n\n“Know thyself.” — Pausanias\nSource: https://example.com/delphi",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“Festina lente.”",
+          "who": [
+            "Augustus"
+          ],
+          "from": [
+            "The Twelve Caesars"
+          ]
+        },
+        {
+          "body": "“Know thyself.”",
+          "who": [
+            "Pausanias"
+          ],
+          "from": [
+            "https://example.com/delphi"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "labels-that-go-on-with-a-text",
+    "text": "26#30\nHe sent me one word.\nText: come.\n\n26#31\n“Festina lente.”\n— Augustus\nAlso: remember to walk.\n\n26#32\n“Festina lente.”\n— Augustus\nAlso: Suetonius",
+    "expect": {
+      "lessons": [
+        {
+          "body": "He sent me one word.\nText: come.",
+          "number": "26#30"
+        },
+        {
+          "body": "“Festina lente.”",
+          "number": "26#31",
+          "who": [
+            "Augustus"
+          ],
+          "reflection": "Also: remember to walk."
+        },
+        {
+          "body": "“Festina lente.”",
+          "number": "26#32",
+          "who": [
+            "Augustus"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "labels-above-lines-that-are-lessons",
+    "text": "Who: Kabir\nThemes: love\n\nOne thing.\nAnother thing.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "One thing.",
+          "who": [
+            "Kabir"
+          ],
+          "themes": [
+            "love"
+          ]
+        },
+        {
+          "body": "Another thing.",
+          "who": [
+            "Kabir"
+          ],
+          "themes": [
+            "love"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "poem-with-a-tab-between-its-halves",
+    "text": "على قدر أهل العزم تأتي العزائم\tوتأتي على قدر الكرام المكارم\nوتعظم في عين الصغير صغارها\tوتصغر في عين العظيم العظائم\n— المتنبي\n\nالدهر يومان ذا أمن وذا خطر *** والعيش عيشان ذا صفو وذا كدر\n- الإمام الشافعي",
+    "expect": {
+      "lessons": [
+        {
+          "body": "على قدر أهل العزم تأتي العزائم\tوتأتي على قدر الكرام المكارم\nوتعظم في عين الصغير صغارها\tوتصغر في عين العظيم العظائم",
+          "who": [
+            "المتنبي"
+          ]
+        },
+        {
+          "body": "الدهر يومان ذا أمن وذا خطر *** والعيش عيشان ذا صفو وذا كدر",
+          "who": [
+            "الإمام الشافعي"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "trap-one-line-with-a-tab",
+    "text": "I wrote this\twith a tab in it.\n\nFestina lente.\tAugustus",
+    "expect": {
+      "lessons": [
+        {
+          "body": "I wrote this\twith a tab in it."
+        },
+        {
+          "body": "Festina lente.",
+          "who": [
+            "Augustus"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "trap-bars-under-a-number",
+    "text": "26#30\nMorning | tea\nEvening | mint",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Morning | tea\nEvening | mint",
+          "number": "26#30"
+        }
+      ]
+    }
+  },
+  {
+    "name": "cells-bars-with-bold-words",
+    "text": "| **Quote** | **Author** |\n| --- | --- |\n| One.<br>Two. | **Augustus** |",
+    "expect": {
+      "lessons": [
+        {
+          "body": "One.\nTwo.",
+          "who": [
+            "Augustus"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "trap-highlights-in-the-middle-of-a-page",
+    "text": "“Festina lente.” — Augustus\n\n## Highlights\n- “Know thyself.” — Pausanias\n- “Simplify.” — Henry David Thoreau",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“Festina lente.”",
+          "who": [
+            "Augustus"
+          ]
+        },
+        {
+          "body": "“Know thyself.”",
+          "who": [
+            "Pausanias"
+          ]
+        },
+        {
+          "body": "“Simplify.”",
+          "who": [
+            "Henry David Thoreau"
+          ]
+        }
+      ],
+      "leftover": "## Highlights"
+    }
+  },
+  {
+    "name": "headings-that-only-name-the-list",
+    "text": "اقتباسات\n- الصبر مفتاح الفرج.\n- من جد وجد.\n\nMy quotes\n- Festina lente.\n- Know thyself.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "الصبر مفتاح الفرج."
+        },
+        {
+          "body": "من جد وجد."
+        },
+        {
+          "body": "Festina lente."
+        },
+        {
+          "body": "Know thyself."
+        }
+      ],
+      "leftover": "اقتباسات\nMy quotes"
+    }
   }
 ]

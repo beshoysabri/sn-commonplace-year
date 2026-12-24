@@ -44,6 +44,8 @@ const bare = (text: string) =>
  * With `loose`, "12 3" too, for a field that holds dates only.
  */
 export function readDate(text: string, year: number, loose = false, monthFirst = false): ISODate | null {
+  // Every line is asked; hardly any has a digit and is that short.
+  if (text.length > 80 || !/[\d٠-٩]/.test(text)) return null;
   const t = bare(text);
   const full = (y: string | undefined) => (y ? (y.length === 2 ? 2000 + Number(y) : Number(y)) : year);
   let m = /^(\d{4})([-/.])(\d{1,2})\2(\d{1,2})$/.exec(t);

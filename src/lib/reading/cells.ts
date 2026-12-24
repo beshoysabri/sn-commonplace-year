@@ -4,9 +4,10 @@
  */
 import { splitSynthesis } from '../fragments';
 import { readDate, writesMonthFirst } from './dates';
-import { inlineName, isHomely, isOnlyName, readWho } from './names';
+import { quotesOf } from './lesson';
+import { inlineName, isArabicName, isHomely, isOnlyName, readWho } from './names';
 import { readNumberLine } from './numbers';
-import { isArabic, isYes, normalizeBreaks, SENTENCE_END, splitItems, splitThemes, western, words } from './text';
+import { isArabic, isEscaped, isYes, normalizeBreaks, SENTENCE_END, splitItems, splitThemes, unmark, western, words } from './text';
 import type { Field, ReadLesson, ReadOptions } from './types';
 
 export interface Row {
@@ -74,8 +75,11 @@ export function rowsFromHtml(html: string): string[][] | null {
   const rows = cellsOf(table);
   table.querySelectorAll('tr').forEach((tr) => tr.remove());
   if (/[^\s\u{a0}\u{200b}\u{feff}]/u.test(doc.body.textContent ?? '')) return null;
+  // Pages with poems draw the two halves of a line as cells; what comes out of a sheet, or was copied here, is cells.
+  if (!FROM_A_SHEET.test(html) && isPoem(rows.map((cells, i) => ({ cells, lines: [i, i] })))) return null;
   return rows.some((r) => r.length > 0) ? rows : null;
 }
+const FROM_A_SHEET = /data-commonplace-columns|google-sheets|data-sheets|office:excel|Excel\.Sheet/i;
 
 /** Rows of a table. A merged cell takes up the places it covers, and says for every row beside it what it says. */
 function cellsOf(table: HTMLTableElement): string[][] {
@@ -143,9 +147,22 @@ function textOf(cell: Element, exact: boolean): string {
 const ONLY_MARK = /^\s*(?:[([]?[\d٠-٩]{1,3}[.)\]:/-]|[-*•▪▫◦‣⁃·+–●○■□►➢✓o§])\s*$/;
 const filled = (r: Row) => r.cells.filter((c, i) => c.trim() && !(i === 0 && ONLY_MARK.test(c))).length;
 
-/** Tabs that only indent, or follow a bullet or a number, make no table. */
+/**
+ * A poem copied from a page has a tab between the halves of its lines: "على
+ * قدر أهل العزم تأتي العزائم ⇥ وتأتي على قدر الكرام المكارم". Beside a text, a
+ * column of names is shorter, and it holds names.
+ */
+function isPoem(rows: Row[]): boolean {
+  const halves = rows.map((r) => r.cells.map((c) => c.trim()).filter(Boolean));
+  const isHalf = (s: string) => isArabic(s) && words(s).length > 2 && words(s).length < 10 && !SENTENCE_END.test(s);
+  if (halves.length === 0 || !halves.every((h) => h.length === 2 && h.every(isHalf))) return false;
+  const lengths = halves.flat().map((s) => s.length);
+  return Math.min(...lengths) * 2.5 >= Math.max(...lengths) && halves.filter((h) => h.some(isArabicName)).length <= halves.length / 3;
+}
+
+/** Tabs that only indent, follow a bullet or a number, or divide the lines of a poem make no table. */
 export function looksLikeCells(rows: Row[]): boolean {
-  return rows.length > 0 && rows.filter((r) => filled(r) >= 2).length >= rows.length * 0.8;
+  return rows.length > 0 && rows.filter((r) => filled(r) >= 2).length >= rows.length * 0.8 && !isPoem(rows);
 }
 
 export interface Table {
@@ -161,17 +178,19 @@ export function findTables(lines: string[], options: ReadOptions): Table[] {
     const rows = rowsFromText(lines.join('\n'));
     if (looksLikeCells(rows)) return [{ rows, from: 0, to: lines.length }];
   }
-  return [...commaTables(lines), ...barTables(lines), ...tabTables(lines, options)].sort((a, b) => a.from - b.from);
+  return [...commaTables(lines, options), ...barTables(lines, options), ...tabTables(lines, options)].sort((a, b) => a.from - b.from);
+}
+
+/** "Quote,Author,Book" */
+function isTop(line: string, sign: ',' | ';'): boolean {
+  const names = line.includes(sign) ? fieldsOf(line, sign) : [];
+  return names.length > 1 && isHeader(names) && names.every((c) => /^[\p{L}\p{N} _#-]{1,30}$/u.test(c));
 }
 
 /** A sheet saved as text: a first line of names of columns, commas or semicolons between them, and rows with as many. */
-function commaTables(lines: string[]): Table[] {
-  const isTop = (l: string, sign: ',' | ';') => {
-    const names = l.includes(sign) ? fieldsOf(l, sign) : [];
-    return names.length > 1 && isHeader(names) && names.every((c) => /^[\p{L}\p{N} _#-]{1,30}$/u.test(c));
-  };
+function commaTables(lines: string[], options: ReadOptions): Table[] {
   for (const sign of [',', ';'] as const) {
-    const from = lines.findIndex((l) => isTop(l, sign));
+    const from = lines.findIndex((l) => isTop(l, sign) && !isHead(l, options));
     if (from < 0) continue;
     const rows: Row[] = [];
     let to = from;
@@ -203,17 +222,21 @@ function fieldsOf(line: string, sign: ',' | ';'): string[] {
   return out;
 }
 
+/** A line of a text that would be taken for the first one of a table. */
+export const beginsTable = (line: string) => /\s\|\s/.test(line) || ([',', ';'] as const).some((sign) => isTop(line, sign));
+
 const BAR_ROW = /^\s*\|(.*)\|\s*$/;
 const BAR_RULE = /^\s*\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)+\|?\s*$|^\s*\|\s*:?-{2,}:?\s*\|\s*$/;
 const isBar = (s: string) => BAR_ROW.test(s) || BAR_RULE.test(s);
 
-function barTables(lines: string[]): Table[] {
+function barTables(lines: string[], options: ReadOptions): Table[] {
   const out: Table[] = [];
   for (let i = 0; i < lines.length; i++) {
-    // Without bars at its ends, only the line of dashes tells a table from a text.
-    // and so do several lines with as many bars each.
-    const bars = (s: string | undefined) => (s && !BAR_RULE.test(s) ? s.split(/\s\|\s/).length : 0);
-    const alike = bars(lines[i]) > 1 && bars(lines[i + 1]) === bars(lines[i]) && !isBar(lines[i]);
+    if (isEscaped(lines[i])) continue;
+    // Without bars at its ends, only the line of dashes tells a table from a text,
+    // and so do several lines with as many bars each. Under the number of a lesson they are its text.
+    const bars = (s: string | undefined) => (s && !BAR_RULE.test(s) && !isEscaped(s) ? s.split(/\s\|\s/).length : 0);
+    const alike = bars(lines[i]) > 1 && bars(lines[i + 1]) === bars(lines[i]) && !isBar(lines[i]) && !insideLesson(lines, i, options);
     const open = !isBar(lines[i]) && lines[i].includes('|') && (alike || BAR_RULE.test(lines[i + 1] ?? ''));
     if (!open && !isBar(lines[i])) continue;
     let to = i;
@@ -235,12 +258,12 @@ const barCells = (line: string) =>
     .replace(/\\\|/g, INNER_BAR)
     .replace(/^\||\|$/g, '')
     .split('|')
-    .map((c) => c.split(INNER_BAR).join('|').split(/<br\s*\/?>/i).map((s) => s.trim()).join('\n').trim());
+    .map((c) => unmark(c.split(INNER_BAR).join('|').split(/<br\s*\/?>/i).map((s) => s.trim()).join('\n').trim()));
 
 function tabTables(lines: string[], options: ReadOptions): Table[] {
   if (!lines.some((l) => l.includes('\t'))) return [];
   const rows = rowsFromText(lines.join('\n'));
-  const isRow = (r: Row | undefined) => !!r && r.cells.length > 1 && !r.cells[0].trimStart().startsWith('\\') && filled(r) >= 2;
+  const isRow = (r: Row | undefined) => !!r && r.cells.length > 1 && !isEscaped(r.cells[0]) && filled(r) >= 2 && !isHead(r.cells.join('\t'), options);
   const follows = (a: Row, b: Row | undefined) => !!b && b.lines[0] === a.lines[1] + 1;
   // Below a row, one with empty cells is a row too; below a header even one that lost them, unless it has a name of its own.
   const goesOn = (r: Row, headed: boolean) => (r.cells.length > 1 && !!r.cells[0].trim() && !ONLY_MARK.test(r.cells[0])) || (headed && r.cells.length === 1 && !inlineName(r.cells[0]));
@@ -254,6 +277,7 @@ function tabTables(lines: string[], options: ReadOptions): Table[] {
       i += 1;
       run.push(rows[i]);
     }
+    if (run.length === 1 && !headed && !saysWhat(run[0].cells, options)) continue;
     const last = runs[runs.length - 1];
     const between = last ? lines.slice(last[last.length - 1].lines[1] + 1, run[0].lines[0]) : [];
     // An empty row in the middle of a table does not begin another one.
@@ -264,7 +288,7 @@ function tabTables(lines: string[], options: ReadOptions): Table[] {
     .filter((run) => {
       const [from, to] = [run[0].lines[0], run[run.length - 1].lines[1]];
       if (isHeader(run[0].cells) && run.length > 1) return true;
-      if (insideLesson(lines, from, options)) return false;
+      if (insideLesson(lines, from, options) || isPoem(run)) return false;
       return run.length > 1 || (!lines[from - 1]?.trim() && !lines[to + 1]?.trim());
     })
     .map((run) => ({ rows: run, from: run[0].lines[0], to: run[run.length - 1].lines[1] + 1 }));
@@ -272,9 +296,22 @@ function tabTables(lines: string[], options: ReadOptions): Table[] {
 
 const widest = (rows: Row[]) => Math.max(...rows.map((r) => r.cells.length));
 
+/** One line with a tab in it is a row when one of its cells is a number, a day, or could be a name or a theme beside a text. */
+function saysWhat(row: string[], options: ReadOptions): boolean {
+  const cells = row.map((c) => c.trim()).filter(Boolean);
+  const long = Math.max(...cells.map((c) => words(c).length));
+  return cells.length > 2 || cells.some((c) => isLessonNumber(c, options) || readDate(c, options.year) !== null || isOnlyName(c) || isHomely(c) || !!options.isKnown?.(c) || !!options.isTheme?.(c) || !!options.isWork?.(c) || (isArabic(c) && words(c).length < 4 && long > words(c).length));
+}
+
+/** The first line of a lesson: its number, alone or with a title, which may hold a tab. A number alone in a cell begins a row. */
+function isHead(line: string, { ownNumber }: ReadOptions): boolean {
+  const number = readNumberLine(line.split('\t')[0], ownNumber);
+  return !!number && (!line.includes('\t') || !!number.head);
+}
+
 /** Right under the number of a lesson, without a blank line between, stands its text. */
-function insideLesson(lines: string[], from: number, { ownNumber }: ReadOptions): boolean {
-  for (let i = from; i >= 0 && lines[i].trim(); i--) if (readNumberLine(lines[i], ownNumber) && !lines[i].includes('\t')) return true;
+function insideLesson(lines: string[], from: number, options: ReadOptions): boolean {
+  for (let i = from; i >= 0 && lines[i].trim(); i--) if (isHead(lines[i], options)) return true;
   return false;
 }
 
@@ -310,7 +347,7 @@ function columnNamed(name: string): Column | null {
   return COLUMN_NAMES.find(([, pattern]) => pattern.test(name.trim()))?.[0] ?? null;
 }
 
-export const LESSON_NUMBER = /^(?:(?:\d{4}|\d{2})\s*#|20\d\d\s*\.)\s*\d{1,4}(?:[a-z]|-\d+)?$/i;
+const LESSON_NUMBER = /^(?:(?:\d{4}|\d{2})\s*#|20\d\d\s*\.)\s*\d{1,4}(?:[a-z]|-\d+)?$/i;
 /** A cell with nothing but the number of a lesson, in the common ways or as this year writes its own. */
 export function isLessonNumber(cell: string, { ownNumber }: ReadOptions): boolean {
   const s = cell.trim();
@@ -554,7 +591,7 @@ function booksOf(text: string, quotes: number, { isWork }: ReadOptions): string[
 function takeWho(out: ReadLesson, text: string, columns: Array<Column | null>, options: ReadOptions) {
   // With a column for the work, a comma belongs to the name.
   const known = columns.includes('from') ? () => true : options.isKnown;
-  const read = readWho(text, splitSynthesis(out.body).length, known, false, options.isWork);
+  const read = readWho(text, quotesOf(out.body, text), known, false, options.isWork);
   if (read.whoByQuote) out.whoByQuote = read.whoByQuote;
   else out.who = read.who;
   if (read.from.length > 0) out.from = read.from;

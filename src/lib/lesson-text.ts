@@ -19,7 +19,7 @@ import { MONTHS_SHORT } from './dates';
 import { lessonOf, readLessons } from './reading';
 import { readBlock, readsAsTitle } from './reading/lesson';
 import { ownNumbers, readNumberLine, type OwnNumber } from './reading/numbers';
-import { isPlainItem, isPlainName, markLines } from './reading/own';
+import { inOnePiece, isPlainItem, isPlainName, markLines } from './reading/own';
 import { cleanLines } from './reading/text';
 import type { ReadLesson } from './reading/types';
 import type { CommonplaceYear, ISODate, Lesson, UUID } from '../types/commonplace';
@@ -98,7 +98,7 @@ export function writeLesson(l: ReadLesson, year: number, own?: OwnNumber): strin
   if (l.reflection) out.push(...writeLong('Reflection', l.reflection, own));
   if (l.links?.length) out.push(`See also: ${joinItems(l.links, ',')}`);
   if (l.shareable) out.push('Shareable: yes');
-  return out.join('\n');
+  return inOnePiece(out.join('\n'), year, own);
 }
 
 export function lessonToText(data: CommonplaceYear, lesson: Lesson): string {

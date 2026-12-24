@@ -10,7 +10,7 @@ import { divide } from './divide';
 import { readBlock } from './lesson';
 import { isDivider, withoutPictureMarks } from './marks';
 import { ownNumbers } from './numbers';
-import { findSaved, readSaved } from './saved';
+import { findSaved, readSaved, withoutOthers } from './saved';
 import { cleanLines, normalizeBreaks } from './text';
 import type { Line, ReadOptions, Reading, Split } from './types';
 
@@ -33,6 +33,7 @@ export function knownIn(data: CommonplaceYear, year = data.year): ReadOptions {
     };
   };
   const lessons = new Map(data.lessons.map((l) => [numberKey(l.number), l]));
+  const names = new Map([...data.sources.map((s) => [s.id, s.name] as const), ...data.themes.map((t) => [t.id, t.name] as const), ...data.references.map((r) => [r.id, r.title] as const)]);
   return {
     year,
     isKnown: knows(data.sources.map((s) => s.name)),
@@ -41,7 +42,13 @@ export function knownIn(data: CommonplaceYear, year = data.year): ReadOptions {
     ownNumber: ownNumbers(year === data.year ? data : { ...data, year }),
     inBook: (number) => {
       const l = lessons.get(numberKey(number));
-      return l && { body: l.body, ...(l.reflection ? { reflection: l.reflection } : {}), ...(l.originalText ? { original: l.originalText } : {}) };
+      return l && {
+        body: l.body,
+        names: [...l.sourceIds, ...l.themeIds, ...l.referenceIds].flatMap((id) => names.get(id) ?? []),
+        ...(l.reflection ? { reflection: l.reflection } : {}),
+        ...(l.originalText ? { original: l.originalText } : {}),
+        ...(l.date ? { date: l.date } : {}),
+      };
     },
   };
 }
@@ -55,7 +62,11 @@ export function readLessons(raw: string, options: ReadOptions): Reading {
   // Around a piece of a saved note other lessons may stand.
   const inside = (n: number) => saved.some(([from, to]) => n >= from && n < to);
   const around = readPage(lines.map((l) => (inside(l.n) ? { ...l, s: '' } : l)), written.map((s, n) => (inside(n) ? '' : s)), options);
-  const pieces = saved.map(([from, to]) => readSaved(written.slice(from, to), from));
+  const pieces = saved.map(([from, to]) => {
+    const { lessons, left } = withoutOthers(written.slice(from, to), from);
+    const piece = readSaved(lessons, from);
+    return { ...piece, leftOut: [...piece.leftOut, ...left] };
+  });
   return {
     ...around,
     ...pieces.find((p) => p.year)?.head,

@@ -1,11 +1,11 @@
 /** Finding a list with bullets or numbers in front, with all that belongs to its items. */
-import { isEscaped, isTalk } from './around';
+import { isTalk, type Heading } from './around';
 import { readDate } from './dates';
 import { see } from './lines';
 import { readMark, withoutMark, type Mark } from './marks';
 import { inlineName, nameLine } from './names';
 import { headingOf, isBareName, kindOf, look, standsAbove, type Group, type Page, type Said } from './page';
-import { opensQuote, readLabel, unmark } from './text';
+import { isEscaped, opensQuote, readLabel, unmark, words } from './text';
 import type { Line } from './types';
 
 export interface List {
@@ -38,7 +38,7 @@ function listFrom(page: Page, groups: Group[], g: number, at: number, first: Mar
   const rich = isRich(page, list);
   if (first.weak && !inARow(list.items) && !(list.items.length === 1 && first.value === 1 && opensQuote(first.text))) return null;
   if (at === 0) return list;
-  if (at === 1 && headingOf(page, group[0])) return list;
+  if (at === 1 && standsOver(headingOf(page, group[0]), group[0], list)) return list;
   if (rich && list.items.length > 1) return list;
   if (first.kind === 'number') return null;
   // "Before travelling: / - water the plants" among paragraphs is one lesson.
@@ -46,6 +46,10 @@ function listFrom(page: Page, groups: Group[], g: number, at: number, first: Mar
   if (at > 1 || (others && /[:：]$/.test(group[at - 1].s.trim()))) return null;
   return list.items.length > 1 || groups.some((x) => x !== group && readMark(x[0].s)?.kind === 'bullet') ? list : null;
 }
+
+/** "الصبر مفتاح الفرج / - في القاهرة": what only may be a name is none above a single item with fewer words. */
+const standsOver = (heading: Heading | null, line: Line, { items }: List) =>
+  !!heading && !(heading.above[0]?.check && heading.above[0].gives.who && items.length === 1 && words(line.s).length > words(items[0].mark.text).length);
 
 const inARow = (items: List['items']) => items.length > 1 && items.every((x, i) => i === 0 || x.mark.value === items[i - 1].mark.value + 1);
 const isRich = (page: Page, list: List) => list.items.filter((x) => holds(page, x.lines)).length >= list.items.length / 2;

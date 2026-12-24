@@ -20,10 +20,14 @@ export function normalizeBreaks(raw: string): string {
 
 export const words = (s: string): string[] => s.trim().split(/\s+/).filter(Boolean);
 
-/** Markdown's bold and italics, taken off. */
+/** With a backslash in front it is text, whatever it looks like. */
+export const isEscaped = (s: string) => s.trimStart().startsWith('\\');
+
+/** Markdown's bold and italics, taken off. The "***" between the halves of a verse stays. */
 export function unmark(s: string): string {
+  if (!/[*_]/.test(s)) return s;
   return s
-    .replace(/\*\*|__/g, '')
+    .replace(/(^|\s)(\*{2,}|_{2,})(?=\s|$)|\*\*|__/g, (_, before?: string, alone?: string) => (alone ? before + alone : ''))
     .replace(/(^|[\s(,])[*_]([^*_]+)[*_](?=$|[\s),.;:])/g, '$1$2');
 }
 
@@ -182,14 +186,16 @@ export function readLabel(line: string): Label | null {
     // "Important: call the bank." is a sentence, and so is "Note (to Karim): …".
     if ((key === 'star' || key === 'shareable') && value && !isYes(value) && !isNo(value)) return null;
     if (detail && key !== 'original' && !/^s$/i.test(detail)) return null;
+    // "Number: 42 is the answer."
+    if (key === 'number' && value && !/^#?\s?\S*[\d٠-٩]\S*$/.test(value)) return null;
     return { key, value, ...(detail ? { detail } : {}), ...(borrowed ? { borrowed } : {}), ...(source ? { source } : {}) };
   }
   return null;
 }
 
-/** "Source: Walden" names a book: one the year knows, or one beside the name of its author. */
+/** "Source: Walden" names a book: one the year knows, or one beside the name of its author. An address is never somebody. */
 export const isBookSource = (label: Label, named: boolean, isKnown?: (name: string) => boolean, isWork?: (title: string) => boolean): boolean =>
-  !!label.source && !isKnown?.(label.value) && (named || !!isWork?.(label.value));
+  !!label.source && !isKnown?.(label.value) && (named || /^(?:https?:\/\/|www\.)\S+$/i.test(label.value) || !!isWork?.(label.value));
 
 export const isYes = (s: string) => /^(yes|true|y|1|x|★|⭐|starred|shareable|نعم)$/i.test(s.trim());
 const isNo = (s: string) => /^(no|false|n|0|private|لا)$/i.test(s.trim());

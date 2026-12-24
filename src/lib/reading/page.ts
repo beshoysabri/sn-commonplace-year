@@ -2,13 +2,13 @@
  * A page that is being divided, and what its lines are taken for: groups of
  * lines without a blank line between them, names, labels, days, headings.
  */
-import { isEscaped, readHead, readHeading } from './around';
+import { readHead, readHeading } from './around';
 import { isMonth, readDate } from './dates';
 import type { Above, Block, Habits } from './lesson';
 import { markPictures, readMark } from './marks';
-import { inlineName, isHomely, isOnlyName, nameInFront, nameLine, readCredit } from './names';
+import { inlineName, isNameUnder, isOnlyName, nameInFront, nameLine, readCredit } from './names';
 import { readDashed, readNumberLine, type NumberLine } from './numbers';
-import { isArabic, isOpenQuotation, isQuotation, isTagLine, opensQuote, readLabel, SENTENCE_END, tagsBehind, unmark, words, type Label } from './text';
+import { isArabic, isEscaped, isOpenQuotation, isQuotation, isTagLine, opensQuote, readLabel, SENTENCE_END, tagsBehind, unmark, words, type Label } from './text';
 import type { Line, ReadLesson, ReadOptions, Split } from './types';
 
 export interface Page {
@@ -26,7 +26,7 @@ export interface Page {
   headed?: boolean;
   /** Headings and labels on top. What no lesson took from them is part of none. */
   tops: Above[];
-  /** The years of numbers that stand with a dash behind them: "2024-1", "26-06". */
+  /** The years of numbers that stand with a dash or a dot behind them: "2024-1" as "2024-". */
   dashed: Set<string>;
   /** Lines of it were marked as a list for the picture in front of them. */
   pictures?: boolean;
@@ -57,10 +57,16 @@ export interface Around {
    * lesson, or in a text that is written our way may end it.
    */
   closed?: 'ends' | 'perhaps';
+  /** Most of the others have a paragraph of his below their labels. */
+  open?: boolean;
+  /** The number of the lesson above. */
+  under?: string;
   /** What to say about lessons that are found here. */
   check?: string;
   context?: Above[];
 }
+
+export const withoutNumber = (under: string) => `It stands below ${under} without a number`;
 
 /** `named`: the lessons below have names of their own, so it is none. */
 export const headingOf = (page: Page, line: Line, named = false) => readHeading(line, page.options, page.headed && !named);
@@ -124,7 +130,9 @@ export function lookOn(page: Page): { add: (line: Line) => void; said: () => Sai
     const bare = unmark(bullet ?? s);
     const above = body[body.length - 1];
     if (!isEscaped(s) && above) {
-      if (nameLine(tagsBehind(bare).text, isKnown) || nameLine(tagsBehind(unmark(s)).text, isKnown) || (bullet && isBareName(page, bullet, above))) {
+      // A hyphen is the mark of a list too, a longer dash hardly ever is.
+      const item = bullet && mark!.sign !== '–';
+      if (nameLine(tagsBehind(item ? bare : unmark(s)).text, isKnown) || (bullet && isBareName(page, bullet, above))) {
         found.name = true;
         return;
       }
@@ -166,21 +174,13 @@ export function kindOf(page: Page, group: Group): GroupKind {
 }
 
 /** "- Aristotle" under a text: a name and nothing else behind the bullet. */
-export function isBareName(page: Page, name: string, above: string): boolean {
-  const { isKnown } = page.options;
-  const said = tagsBehind(unmark(name)).text;
-  const finished = SENTENCE_END.test(above.trim()) || isQuotation(above);
-  if (isHomely(said)) return finished;
-  if (!nameLine(`- ${said}`, isKnown)) return false;
-  // Arabic shows no names: the shorter line of the two is one.
-  return finished || !isArabic(said) || !!isKnown?.(said) || words(said).length < words(above).length;
-}
+export const isBareName = (page: Page, name: string, above: string): boolean => isNameUnder(tagsBehind(unmark(name)).text, above, page.options);
 
 /** The number at the start of a line. */
 export function numberOf(page: Page, line: Line): NumberLine | null {
   if (isEscaped(line.s)) return null;
   const dashed = readDashed(line.s);
-  return readNumberLine(line.s, page.options.ownNumber) ?? (dashed && page.dashed.has(dashed.year) ? dashed : null);
+  return readNumberLine(line.s, page.options.ownNumber) ?? (dashed && page.dashed.has(dashed.year + dashed.sign) ? dashed : null);
 }
 
 /** Whether marks of this kind stand above their texts or below them, seen from where the page begins and ends. */

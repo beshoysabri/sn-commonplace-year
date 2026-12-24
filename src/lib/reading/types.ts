@@ -95,7 +95,10 @@ export interface Reading {
 }
 
 /** What a lesson says in the book. */
-export type InBook = Pick<ReadLesson, 'body' | 'reflection' | 'original'>;
+export interface InBook extends Pick<ReadLesson, 'body' | 'reflection' | 'original' | 'date'> {
+  /** Its people, themes and books. */
+  names?: string[];
+}
 
 export interface ReadOptions {
   /** The note's year, for dates written without one. */
@@ -109,6 +112,10 @@ export interface ReadOptions {
   isWork?: (title: string) => boolean;
   /** Finds a number that is written the way this year writes its own: "26-1", "Lesson 1". */
   ownNumber?: OwnNumber;
-  /** What the lesson of this number says in the book: where its last text ends, the lesson on the page ends too. */
+  /**
+   * What the lesson of this number says in the book. Paragraphs that stand
+   * there stay in it, whatever they look like, and behind the last one the
+   * lesson on the page ends too.
+   */
   inBook?: (number: string) => InBook | undefined;
 }

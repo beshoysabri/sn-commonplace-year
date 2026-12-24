@@ -35,6 +35,12 @@ describe('a piece of a saved note on the page', () => {
     expect(r.leftOut.map((l) => l.s.trim())).toEqual(['@source: Kabir [kind:person]', '@notes: A weaver.']);
   });
 
+  it('and so are those between two lessons, with every line of theirs', () => {
+    const r = read(`${SAVED}\n\n@source: Rumi [kind:person]\n  @notes: A poet,\n    from Balkh.\n\n@lesson: 26#42\n  @body:\n    A third.`);
+    expect(r.lessons.map((l) => l.body)).toEqual(['A saved one.\n\nWith a second paragraph.', 'Another.', 'A third.']);
+    expect(r.leftOut.map((l) => l.s.trim())).toEqual(['@source: Rumi [kind:person]', '@notes: A poet,', 'from Balkh.']);
+  });
+
   it('a whole year brings its year and theme, and every lesson as it was', () => {
     for (let seed = 1; seed <= 60; seed++) {
       const y = randomYear(seeded(seed));

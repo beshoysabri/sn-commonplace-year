@@ -1,11 +1,12 @@
 /** Everything without a number: paragraphs and lists one after the other, below days and headings. */
-import { headingText, isCommonLabel, isEscaped, readTopLabel } from './around';
+import { headingText, isCommonLabel, readTopLabel } from './around';
+import { isMonth } from './dates';
 import { endOf } from './ends';
 import type { Above, Block } from './lesson';
 import { listAt, type List } from './lists';
 import { groupsOf, headingOf, isEmpty, kindOf, leave, look, standsAbove, type Around, type Group, type Page } from './page';
 import { paragraphs } from './paragraphs';
-import { opensQuote, readLabel, SENTENCE_END, unmark } from './text';
+import { isEscaped, opensQuote, readLabel, SENTENCE_END, unmark } from './text';
 import type { Line } from './types';
 
 /** Paragraphs and lists, one after the other. */
@@ -44,7 +45,7 @@ export function soft(page: Page, lines: Line[], around: Around) {
     const from = page.found.length;
     paragraphs(page, waiting, here, waiting.length === whole && !around.above && !around.below);
     for (const found of page.found.slice(from)) {
-      if ('block' in found) found.block.context = [...underDay(), ...context];
+      if ('block' in found) found.block.context = [...(found.block.context ?? []).filter((a) => !here.context.includes(a)), ...underDay(), ...context];
       if (days.length > 0) days[days.length - 1] += 1;
     }
     waiting = [];
@@ -62,10 +63,12 @@ export function soft(page: Page, lines: Line[], around: Around) {
     }
     const kind = kindOf(page, groups[i]);
     const [first, ...rest] = groups[i];
-    const heading = (kind === 'date' && daysAbove) || kind === 'month' || /^\s*#{1,6}\s/.test(first.s) ? headingOf(page, first) : null;
-    if (heading && (kind === 'date' || kind === 'month' || /^\s*#/.test(first.s))) {
+    // "January 2026" right above a quotation is a heading too.
+    const month = kind === 'month' || (rest.length > 0 && isMonth(first.s) && opensQuote(unmark(rest[0].s.trim())));
+    const heading = (kind === 'date' && daysAbove) || month || /^\s*#{1,6}\s/.test(first.s) ? headingOf(page, first) : null;
+    if (heading && (kind === 'date' || month || /^\s*#/.test(first.s))) {
       flush(false);
-      section = kind === 'date' || kind === 'month' ? heading.above : heading.above.map((a) => unsureName(page, a, rest[0] ?? groups[i + 1]?.[0]));
+      section = kind === 'date' || month ? heading.above : heading.above.map((a) => unsureName(page, a, rest[0] ?? groups[i + 1]?.[0]));
       if (section[0]?.gives.date) days.push(0);
       page.tops.push(...section);
       if (heading.left) leave(page, first);

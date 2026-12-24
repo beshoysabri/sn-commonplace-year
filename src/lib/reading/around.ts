@@ -2,12 +2,13 @@
 import { isMonth, readDate } from './dates';
 import { readWorks, type Above } from './lesson';
 import { isOnlyName, nameLine, readCredit } from './names';
-import { isArabic, isBookSource, opensQuote, readLabel, SENTENCE_END, splitItems, splitThemes, unmark, words, type Label } from './text';
+import { isArabic, isBookSource, isEscaped, opensQuote, readLabel, SENTENCE_END, splitItems, splitThemes, unmark, words, type Label } from './text';
 import type { Line, ReadOptions } from './types';
 
-export const isEscaped = (s: string) => s.trimStart().startsWith('\\');
-
 const isListYear = (y: number) => y >= 2000 && y <= new Date().getFullYear() + 1;
+
+/** "#2024lessons" says which year a list is of. */
+export const YEAR_TAG = /(?:^|\s)#(20\d\d)\s?_?lessons?\b/i;
 
 const OUR_HEAD = /^#+\s*the commonplace book of (\d{4})(?:\s+—\s+(.+))?$/i;
 /** The first line of the plugin's readable file. */
@@ -37,6 +38,10 @@ export interface Heading {
   left?: boolean;
 }
 
+/** Words for the list itself: "Highlights", "My quotes", "اقتباسات". What stands behind the Arabic ones may be whose they are. */
+const LIST_ITSELF = /^(?:my\s+)?(?:favou?rites?|highlights|quotes|quotations|lessons|notes|sayings|thoughts|others?|misc(?:ellaneous)?)$/i;
+const LIST_ITSELF_AR = /^(?:من\s+)?(?:أشياء|اقتباسات|أقوال|حكم|دروس|ملاحظات|خواطر|أمثال|أفكار|كلمات)(?:\s+(.+))?$/;
+
 /**
  * A line above several lessons that says something for each of them: a day, a
  * name, a theme. One unknown word is a theme, unless the other headings of
@@ -44,13 +49,15 @@ export interface Heading {
  */
 export function readHeading(line: Line, options: ReadOptions, names = false): Heading | null {
   const t = headingText(line.s);
-  if (!t || isEscaped(line.s) || opensQuote(t) || (OPENING.test(t) && LIST_WORDS.test(t))) return null;
+  if (!t || isEscaped(line.s) || opensQuote(t) || isOpening(t)) return null;
   const give = (gives: Above['gives'], check?: string): Heading => ({ above: [{ line, gives, ...(check ? { check } : {}) }] });
   const date = readDate(t, options.year);
   if (date) return give({ date });
   if (isMonth(t) || readHead(t, options.year)) return { above: [], left: true };
   if (options.isTheme?.(t)) return give({ themes: [t] });
   if (options.isWork?.(t)) return give({ from: [{ title: t }] });
+  const itself = LIST_ITSELF_AR.exec(t);
+  if (LIST_ITSELF.test(t) || itself) return itself?.[1] && options.isKnown?.(itself[1]) ? give({ who: [itself[1]] }) : { above: [], left: true };
   const { who, from } = readCredit(t, options.isKnown, options.isWork);
   const name = who[0] ?? '';
   const gives = { who, ...(from.length > 0 ? { from } : {}) };
@@ -92,31 +99,52 @@ export function readTopLabel(line: Line, options: ReadOptions, beside: Line[] = 
 // Talk
 // ---------------------------------------------------------------
 
-/** How a chat begins and ends its answer. A text that only sounds like it ("If you want to improve, …") must not match. */
+/** How a chat begins its answer: "Sure! Here is your list", "إليك القائمة". "Of course names matter" and "Great lists are never finished" are his own. */
 const OPENING =
-  /^(?:sure|certainly|of course|absolutely|great|okay|ok|here(?:['’]s| is| are)|below(?: is| are)?|these are|i(?:['’]ve| have) (?:added|kept|put|made|marked|corrected|filled|written|translated|sorted|grouped|collected|gathered)|بالتأكيد|بالطبع|طبعا|طبعًا|أكيد|إليك|اليك|فيما يلي|تفضل)(?=[\s!,.:،]|$)/i;
+  /^(?:(?:sure|certainly|of course|absolutely|great|perfect|okay|ok|yes|done|got it)\b[\s!,.:–—-]*)?(?:here(?:['’]s| is| are)|below (?:is|are)|these are|i(?:['’]ve| have) (?:added|kept|put|made|marked|corrected|filled|written|translated|sorted|grouped|collected|gathered))\b/i;
+const OPENING_AR = /^(?:(?:بالتأكيد|بالطبع|طبعا|طبعًا|أكيد|حسنا|حسنًا|تمام)[\s!،,.:]*)?(?:إليك|اليك|فيما يلي|تفضل)(?=[\s!،,.:]|$)/;
 const LIST_WORDS = /\b(?:quotes?|quotations?|lessons?|lists?|themes?|names?|lines?|table|version|summary|ones|suggestions?|text)\b|اقتباس|دروس|قائمة|مواضيع|جدول/i;
-/** What a chat offers to do. "Shall I compare thee to a summer's day?" is no such offer. */
+const isOpening = (s: string) => (OPENING.test(s) || OPENING_AR.test(s)) && LIST_WORDS.test(s);
+/** "Sure!" and nothing else, above a list. */
+const ONLY_POLITE = /^(?:sure|certainly|of course|absolutely|(?:great|good) question|no problem|happy to help|بالتأكيد|بالطبع|أكيد)\s*[!.,:،]*$/i;
+
+/** What a chat can do with a list, said of itself: "me to add", "I can sort". */
+const DOES = '(?:add|make|write|translate|turn|put|give|find|sort|group|format|export|fill|correct|continue|expand|include|create|suggest|provide|share)';
+const THINGS = '(?:quotes?|quotations?|lessons?|lists?|themes?|names?|tables?|files?|csv|markdown|them|these|those|others|the rest|more)';
+/**
+ * How it ends one, with an offer. "Should I write to him first?" and "إذا أردت
+ * أن تطاع فاطلب ما يستطاع" are no offers.
+ */
 const CLOSING = [
-  /^(?:would|do|shall|should|may|can|could) (?:you|i|we)\b.*\b(?:me to|more|add|also|other|another|list|quotes?|themes?|names?|lessons?|translat\w+|format|export|sort|group|fill|correct|continue|write|turn|put)\b.*\?$/i,
-  /^want (?:me|more)\b.*\?$/i,
-  /^(?:let me know|feel free|(?:i )?hope (?:this|these|that|it))\b/i,
-  /^if you(?:['’]d)? (?:like|want|need|prefer|wish)\b.*\b(?:i can|let me|just|tell me|i['’]ll|i could|say so)\b/i,
-  /^i can (?:also )?(?:add|make|write|translate|turn|put|give|find|sort)\b/i,
-  /^(?:the |all )?(?:others?|rest)\b.*\b(?:unchanged|the same|as they were|as it was)\b/i,
-  /^(?:هل (?:تريد|تود|ترغب|أضيف|تحب)|أخبرني|إذا (?:أردت|رغبت|أحببت)|يمكنني|أتمنى أن|آمل أن)/,
+  /^(?:would|do|could|can) you (?:like|want|need|prefer)\b.*\bme to\b.*\?$/i,
+  new RegExp(`^(?:would you like|do you want|want) (?:more|another|(?:.*\\s)?${THINGS})(?: (?:like (?:this|these)|in the same .*|from .*|as .*|on .*|about .*))?\\?$`, 'i'),
+  /^want me to\b.*\?$/i,
+  /^is there anything else\b.*\?$/i,
+  /^just (?:say|tell me|let me know)\b.*\bi['’]ll\b/i,
+  new RegExp(`^(?:shall|should|can|could|may) i (?:also |now )?${DOES}\\b.*\\b${THINGS}\\b.*\\?$`, 'i'),
+  /^let me know (?:if|whether|when|which|what|how)\b/i,
+  /^feel free to\b/i,
+  /^(?:i )?hope (?:this|these|that|it|they) (?:helps?|works?|is (?:helpful|useful|what)|are (?:helpful|useful|what))\b/i,
+  /^if you(?:['’]d)? (?:like|want|need|prefer|wish)\b.*(?:,|\bthen\b)\s*(?:i can|i could|i['’]ll|let me know|tell me|just (?:say|tell|ask|let)|say so)\b/i,
+  new RegExp(`^i can (?:also )?${DOES}\\b.*\\b(?:if you|for you|as well|too|instead|${THINGS})\\b`, 'i'),
+  /^(?:(?:the|all) )?(?:others?|other (?:lessons|quotes|ones|entries)|rest(?: of the (?:lessons|quotes|list))?) (?:is|are|stay|stays|remain|remains|were|was)(?: all)? (?:left )?(?:unchanged|the same|as they were|as it was|untouched)\b/i,
+  /^هل (?:تريد|تود|ترغب|تحب)(?:ين)?(?: مني| في)?(?: أن أ| المزيد| إضافة| اقتباسات| مواضيع| قائمة| ترجمة)/,
+  /^(?:أخبرني|قل لي) (?:إذا|إن|لو|بما)(?=\s)/,
+  /^إذا (?:أردت|رغبت|أحببت|كنت تريد)(?=[\s،,]).*(?:يمكنني|أستطيع|سأ|أخبرني|قل لي)/,
+  /^(?:يمكنني|أستطيع) (?:أيضا |أيضًا )?(?:إضافة|كتابة|ترجمة|ترتيب|تحويل|اقتراح|أن أ(?:ضيف|ترجم|رتب|حول|قترح))/,
+  /^(?:أتمنى|آمل|أرجو) أن (?:يفيدك|تفيدك|يساعدك|تساعدك|يعجبك|تعجبك|[يت]كون (?:هذا|هذه|مفيد|القائمة))/,
 ];
 
 /** Talk that shows itself wherever it stands. */
 export function isChatter(group: Line[]): boolean {
   const s = unmark(group.map((l) => l.s.trim()).join(' ')).trim();
-  return !isEscaped(s) && !opensQuote(s) && ((group.length === 1 && OPENING.test(s) && LIST_WORDS.test(s) && !SENTENCE_END.test(s)) || CLOSING.some((c) => c.test(s)));
+  return !isEscaped(s) && !opensQuote(s) && ((group.length === 1 && isOpening(s) && !SENTENCE_END.test(s)) || CLOSING.some((c) => c.test(s)));
 }
 
 /** The words of a chat around its list: "Here are three quotes:", "Would you like more?" */
 export function isTalk(group: Line[], where: 'before' | 'after' | 'around'): boolean {
   const s = unmark(group.map((l) => l.s.trim()).join(' ')).trim();
   if (isEscaped(s) || opensQuote(s)) return false;
-  const opening = where !== 'after' && group.length === 1 && (/[:：]$/.test(s) || (OPENING.test(s) && LIST_WORDS.test(s)));
+  const opening = where !== 'after' && group.length === 1 && (/[:：]$/.test(s) || isOpening(s) || ONLY_POLITE.test(s));
   return opening || (where !== 'before' && CLOSING.some((c) => c.test(s)));
 }

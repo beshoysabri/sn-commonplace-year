@@ -62,6 +62,19 @@ export function readSaved(written: string[], first: number): Saved {
 const isLeftOut = (s: string, above: boolean, whole: boolean) =>
   !!s.trim() && s.trim() !== '---' && (above || (!whole && /^\s*@[a-z]+:/i.test(s) && !START.test(s) && !FIELD.test(s.trim())));
 
+/** People, books and themes between the lessons of a piece are no part of them: each of their lines is listed. Of a whole year they are told in words. */
+export function withoutOthers(written: string[], first: number): { lessons: string[]; left: Line[] } {
+  const start = written.findIndex((s) => START.test(s));
+  if (written[start].startsWith('@commonplace:')) return { lessons: written, left: [] };
+  let inLesson = true;
+  const others = written.map((s, i) => {
+    if (START.test(s)) inLesson = true;
+    else if (i > start && /^@[a-z]+:/i.test(s) && !FIELD.test(s)) inLesson = false;
+    return !inLesson && !!s.trim() && s.trim() !== '---';
+  });
+  return { lessons: written.map((s, i) => (others[i] ? '' : s)), left: written.flatMap((s, i) => (others[i] ? [{ s, n: first + i }] : [])) };
+}
+
 /** Puts back the spaces in front of the lines of lessons that lost them. */
 function furtherIn(written: string[]): string[] {
   if (!isFlat(written)) return written;

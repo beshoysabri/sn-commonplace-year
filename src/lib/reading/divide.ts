@@ -12,17 +12,18 @@
  * them passing.
  */
 import { findClippings, messageDays, readClippings, readExcerpts, readMessage, withoutCitation, type Message } from './apps';
-import { isEscaped, isOurHead, isTalk, readHead, readTopLabel } from './around';
+import { isOurHead, isTalk, readHead, readTopLabel, YEAR_TAG } from './around';
 import { findTables, readRows, type Table } from './cells';
 import { divideAs } from './chosen';
-import { endOf } from './ends';
+import { endOf, isPlain } from './ends';
 import type { Above, Block } from './lesson';
 import { partsOf } from './lines';
 import { hasList } from './lists';
 import { isFence, isLoneHash, isRule, isStarred, readMark } from './marks';
 import { readDashed, type NumberLine } from './numbers';
-import { add, blank, groupsOf, habitsOf, headingOf, isEmpty, kindOf, leave, numberOf, pictureBullets, text, type Around, type Page } from './page';
+import { add, blank, groupsOf, habitsOf, headingOf, isEmpty, kindOf, leave, numberOf, pictureBullets, text, withoutNumber, type Around, type Page } from './page';
 import { soft } from './soft';
+import { isEscaped, readLabel } from './text';
 import type { ISODate } from '../../types/commonplace';
 import type { Line, ReadOptions, Split } from './types';
 
@@ -47,15 +48,15 @@ export function divide(lines: Line[], options: ReadOptions, raw: string[] = text
   return page;
 }
 
-/** "26-06" is a number in the year 2026, and "2024-1, 2024-2" are some in any year. */
+/** "26-06" is a number in the year 2026, and "2024-1, 2024-2" are some in any year. "26.1" is a day, unless "26.2" is there too. */
 function dashedYears(lines: Line[], year: number): Set<string> {
   const found = new Map<string, Set<string>>();
   for (const { s } of lines) {
     const n = readDashed(s);
-    if (n) found.set(n.year, (found.get(n.year) ?? new Set()).add(n.number));
+    if (n) found.set(n.year + n.sign, (found.get(n.year + n.sign) ?? new Set()).add(n.number));
   }
   const own = [String(year), String(year % 100).padStart(2, '0')];
-  return new Set([...found].filter(([y, numbers]) => own.includes(y) || numbers.size > 1).map(([y]) => y));
+  return new Set([...found].filter(([y, numbers]) => (y.endsWith('.') ? own.includes(y.slice(0, -1)) && numbers.size > 1 : own.includes(y.slice(0, -1)) || numbers.size > 1)).map(([y]) => y));
 }
 
 /** A page that was copied as a quotation (">" in front of each line), or with Markdown's "\\" at the end of each. */
@@ -96,8 +97,6 @@ function cells(page: Page, table: Table) {
   for (const row of rest) leave(page, { n: row.lines[0], s: row.cells.filter((c) => c.trim()).join('  ') });
 }
 
-const YEAR_TAG = /(?:^|\s)#(20\d\d)\s?_?lessons?\b/i;
-
 function listHead(page: Page, lines: Line[]): Line[] {
   const start = lines.findIndex((l) => !blank(l));
   const head = numberOf(page, lines[start]) ? null : readHead(lines[start].s, page.options.year);
@@ -107,10 +106,10 @@ function listHead(page: Page, lines: Line[]): Line[] {
     if (head.theme) page.theme = head.theme;
   }
   const rest = head ? lines.slice(start + 1) : lines;
-  const tag = rest.map((l) => YEAR_TAG.exec(l.s)).find(Boolean);
-  if (!tag) return rest;
-  page.year ??= Number(tag[1]);
-  return rest.map((l) => ({ ...l, s: l.s.replace(YEAR_TAG, '') }));
+  const tagged = rest.filter((l) => !isEscaped(l.s) && YEAR_TAG.test(l.s));
+  if (tagged.length === 0) return rest;
+  page.year ??= Number(YEAR_TAG.exec(tagged[0].s)![1]);
+  return rest.map((l) => (tagged.includes(l) ? { ...l, s: l.s.replace(YEAR_TAG, '') } : l));
 }
 
 /** What begins a lesson, or divides two. */
@@ -135,6 +134,7 @@ function mixed(page: Page, raw: Line[], around: Around) {
   const dayOf = messageDays(pieces.flatMap((p) => (p.start?.kind === 'message' ? [p.start.message] : [])), page.options);
   const numbered = pieces.some((p) => p.start?.kind === 'number');
   const closed = closedBy(pieces);
+  const open = openOnes(page, pieces);
   const odd = oddOnes(pieces);
   const divided = numbered || rulesDivide(page, pieces);
   let fences = 0;
@@ -152,6 +152,8 @@ function mixed(page: Page, raw: Line[], around: Around) {
       attached: next?.kind === 'number' && !blank(piece.lines[piece.lines.length - 1]),
       own: next?.kind === 'number' && next.number.full && !next.number.bulleted,
       closed: odd.has(piece) ? 'perhaps' : start && next && kindOfStart(start) === kindOfStart(next) ? undefined : closed.get(kindOfStart(start ?? next)),
+      open: open.has(kindOfStart(start)),
+      ...(start?.kind === 'number' ? { under: start.number.full ? start.number.number : `#${start.number.number}` } : {}),
     };
     if (start?.kind === 'number') {
       const { number } = start;
@@ -165,15 +167,16 @@ function mixed(page: Page, raw: Line[], around: Around) {
         bulleted: number.full && number.bulleted,
         keepBreaks: number.full,
         context,
+        ...(here.open ? { habits: { ...page.habits, thoughts: true } } : {}),
       };
-      withRest(page, 'numbers', block, piece.lines, next?.kind === 'number' ? { ...here, check: `It stood below ${number.number} without a number` } : here);
+      withRest(page, 'numbers', block, piece.lines, next?.kind === 'number' ? { ...here, check: withoutNumber(here.under!) } : here);
     } else if (start?.kind === 'message') {
       message(page, start.message, dayOf(start.message), start.line, piece.lines, here, next?.kind === 'message');
     } else if (start?.kind === 'hash') {
       // A lesson of ours that has no number yet.
       const star = isStarred(start.line.s) ? { start: start.line, head: { s: '★', n: start.line.n } } : {};
       withRest(page, numbered ? 'numbers' : 'rules', { ...star, lines: [], own: true, keepBreaks: true, context }, piece.lines, here);
-    } else if ( (start?.kind === 'rule' && divided) || (!start && next?.kind === 'rule' && divided && !numbered)) {
+    } else if ((start?.kind === 'rule' && divided) || (!start && next?.kind === 'rule' && divided && !numbered)) {
       section(page, piece.lines, here, numbered, !start || next?.kind !== 'rule');
     } else soft(page, piece.lines, here);
   });
@@ -205,6 +208,15 @@ function closedBy(pieces: Piece[]): Map<ReturnType<typeof kindOfStart>, Around['
   return closed;
 }
 
+/** The kinds of numbered lessons that mostly have a paragraph below their own: a thought of his, in each of them. */
+function openOnes(page: Page, pieces: Piece[]): Set<ReturnType<typeof kindOfStart>> {
+  return new Set((['number', 'place'] as const).filter((kind) => {
+    const all = pieces.filter((p) => kindOfStart(p.start) === kind);
+    const more = all.filter((p) => groupsOf(p.lines).slice(1).some((g) => kindOf(page, g) === 'text' && isPlain(page, g)));
+    return more.length > 1 && more.length >= all.length * 0.6;
+  }));
+}
+
 /** Of three lessons or more of one kind the only one with a blank line inside: something else may have got in there. */
 function oddOnes(pieces: Piece[]): Set<Piece> {
   const odd = new Set<Piece>();
@@ -216,10 +228,11 @@ function oddOnes(pieces: Piece[]): Set<Piece> {
   return odd;
 }
 
-/** Readwise: a head with the author and the title, then "## Highlights". */
+/** Readwise: a head with the author and the title, then "## Highlights". Nothing but headings, labels and a picture stands in it. */
 function readwise(page: Page, lines: Line[]): { lines: Line[]; book: Above[] } {
   const at = lines.findIndex((l) => /^##\s+highlights\s*$/i.test(l.s));
-  if (at < 0) return { lines, book: [] };
+  const isHead = ({ s }: Line) => !s.trim() || /^\s*(?:#{1,2}\s|!\[)/.test(s) || !!readLabel(s);
+  if (at < 0 || !lines.slice(0, at).every(isHead)) return { lines, book: [] };
   const read = lines.slice(0, at).flatMap((l) => readTopLabel(l, page.options) ?? []);
   const who = read.flatMap((a) => a.gives.who ?? []);
   const book = read
@@ -248,7 +261,7 @@ function section(page: Page, lines: Line[], around: Around, numbered: boolean, e
 
 /** The lines of a lesson up to where something else begins, and then the rest. */
 function withRest(page: Page, split: Split, block: Block, lines: Line[], around: Around) {
-  const end = endOf(page, block, lines, around.closed);
+  const end = endOf(page, block, lines, around);
   const own = lines.slice(0, end);
   const more = !block.check && around.closed && hasMore(page, block, own);
   add(page, split, { ...block, lines: [...block.lines, ...own], ...(more ? { check: 'Its last lines may be a lesson of their own' } : {}) });

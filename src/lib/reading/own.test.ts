@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { randomList } from '../../test/randomList';
 import { randomYear } from '../../test/randomYear';
 import { seeded } from '../../test/random';
-import { createEmptyYear } from '../data';
+import { createEmptyYear, createNewLesson, createNewSource, createNewTheme } from '../data';
 import { markdownText } from '../export-md';
 import { lessonsToText, lessonToText, readOwn, writeLesson, writeWho } from '../lesson-text';
 import { numberWriter } from '../numbering';
-import { applyPlan, makePlan } from '../plan';
+import { applyPlan, makePlan, NO_CHOICES, sayTally, tally, type Plan } from '../plan';
 import { knownIn, lessonOf, readLessons, type ReadLesson } from './index';
 import { isPlainName, markLines } from './own';
+import type { CommonplaceYear } from '../../types/commonplace';
 
 const calm = (s?: string) => s?.split('\n').map((x) => x.trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim() || undefined;
 
@@ -26,6 +27,71 @@ function said(l: ReadLesson) {
     }),
   );
 }
+
+/** Lines that a careless reader takes for the start, the name or the end of something. */
+const ANYTHING = [
+  'The path is made by walking.', 'Three rules:', '- Patience', '- Call mum.', '* one', '1. One', '(1) One', '١- واحد', '### 1. Heading', '## Highlights', 'January', 'Seneca', 'Seneca:',
+  'My mother: “Eat.”', 'المتنبي: «واحد»', '“One.” — Karim', '— I keep forgetting this.', 'Morning | tea', 'Quote,Author', 'Excerpt From', 'https://example.com/a', '[ ] call him', '26-06', '#2026lessons x',
+  'Themes: a, b', 'Text: x', 'Date: never', '★ On beginning', '> quoted', '==========', '2026|CODE', 'Would you like me to add more?', '- المتنبي', 'tab\tinside',
+];
+
+describe('a lesson that was brought onto the page', () => {
+  const year = (text: { body: string; reflection?: string }) => {
+    const y = createEmptyYear(2026);
+    const [who, theme] = [createNewSource('Seneca'), createNewTheme('path')];
+    return {
+      ...y,
+      sources: [who],
+      themes: [theme],
+      lessons: [createNewLesson('26#1', { ...text, sourceIds: [who.id], themeIds: [theme.id] }), createNewLesson('26#2', { body: 'The second lesson stands here.' })],
+    };
+  };
+  const plan = (y: CommonplaceYear, edit = (s: string) => s) => {
+    const loaded = y.lessons.map((l) => ({ id: l.id, text: lessonToText(y, l) }));
+    return makePlan(edit(loaded.map((l) => l.text).join('\n\n')), y, loaded);
+  };
+  const says = (p: Plan) => sayTally(tally(p, NO_CHOICES));
+
+  it.each(['body', 'reflection'] as const)('and left alone changes nothing, whatever stands in its %s; corrected, only this text changes', (field) => {
+    for (const a of ANYTHING) for (const b of ANYTHING) for (const gap of ['\n', '\n\n']) {
+      const text = `It was by the river.\n${a}${gap}${b}`;
+      const y = year(field === 'body' ? { body: text } : { body: 'A thought.', reflection: text });
+      const same = plan(y);
+      expect([says(same), same.reading.leftOut], text).toEqual(['Nothing to add', []]);
+      if ((a.length + b.length) % 3 > 0) continue;
+      const p = plan(y, (s) => s.replace('river', 'sea'));
+      expect(says(p), text).toBe('Change 1 lesson');
+      const [l] = applyPlan(y, p).data.lessons;
+      expect(l[field], text).toBe(text.replace('river', 'sea'));
+      expect([l.sourceIds, l.themeIds]).toEqual([y.lessons[0].sourceIds, y.lessons[0].themeIds]);
+    }
+  });
+
+  it('gets a paragraph above its own name, or between two of its own', () => {
+    const y = year({ body: 'One thing.\n\nAnother thing.' });
+    for (const more of ['A third thing.', '“A third thing.”']) {
+      for (const at of ['\n— Seneca', '\n\nAnother']) {
+        const p = plan(y, (s) => s.replace(at, `\n\n${more}${at}`));
+        expect(p.items.map((i) => [i.kind, i.read.who]), more + at).toEqual([['changed', ['Seneca']], ['same', undefined]]);
+        expect(applyPlan(y, p).data.lessons[0].body.split('\n\n').sort()).toEqual(['Another thing.', 'One thing.', more].sort());
+      }
+    }
+  });
+
+  it('the same name below another quotation is another lesson', () => {
+    const y = year({ body: 'One thing.' });
+    const p = plan(y, (s) => s.replace('\n\n26#2', '\n\n“Two.”\n— Seneca\n\n26#2'));
+    expect(p.items.map((i) => [i.kind, i.read.body])).toEqual([['same', 'One thing.'], ['new', '“Two.”'], ['same', 'The second lesson stands here.']]);
+  });
+
+  it('comes back in one piece from a page of another year as well', () => {
+    for (const second of ['- Call mum.\n- Walk.', '1. One\n2. Two', 'https://example.com/a', 'My mother: “Eat.”', '### 1. Heading', 'January']) {
+      const y = year({ body: 'A thought.', reflection: `Things to try.\n\n${second}` });
+      const read = readLessons(lessonsToText(y), { year: 2030 });
+      expect(read.lessons.map((l) => l.reflection), second).toEqual([`Things to try.\n\n${second}`, undefined]);
+    }
+  });
+});
 
 describe('our own text, read like any other list', () => {
   it.each(['nothing', 'the year'])('gives every field back when the reader knows %s', (what) => {
@@ -91,6 +157,13 @@ describe('our own text, read like any other list', () => {
 
   it('a second paragraph with a quotation or a name of its own is marked, so that it stays in its lesson', () => {
     expect(markLines(['One.', '', '“Two.” — Rumi', '', 'Three.', 'Themes: x', '★ y'])).toEqual(['One.', '', '\\“Two.” — Rumi', '', 'Three.', '\\Themes: x', '\\★ y']);
+  });
+
+  it('the words of a list need no mark, a name that could belong to the text does', () => {
+    expect(markLines(['Places I love:', '- Cairo', '- Aswan'])).toEqual(['Places I love:', '- Cairo', '- Aswan']);
+    expect(markLines(['Three rules', '- Patience', '- Courage'])).toEqual(['Three rules', '- Patience', '- Courage']);
+    expect(markLines(['I met three poets.', '- Rumi', '- Hafez'])[1]).toBe('\\- Rumi');
+    expect(markLines(['Festina lente', '- Augustus'])).toEqual(['Festina lente', '\\- Augustus']);
   });
 
   it('a title that reads like a quotation or a sentence gets its label', () => {
