@@ -110,6 +110,21 @@ describe('what he does to the page', () => {
     expect(planOf(off, YEAR).gone.map((l) => l.number)).toEqual(['26#3']);
   });
 
+  it('a label or a name that he puts below a lesson belongs to it, also after a blank line', () => {
+    const page = write(YEAR, (t) => t.replace('— Estonian Proverb', '— Estonian Proverb\n\nReflection: I say it too seldom.').replace('avoiding.', 'avoiding.\n\n— Seneca'));
+    expect(button(page, YEAR)).toBe('Change 2 lessons');
+    expect(planOf(page, YEAR).items.map((i) => [i.number, ...i.changes.map((c) => c.field)])).toEqual([['26#1', 'reflection'], ['26#2'], ['26#3', 'who']]);
+  });
+
+  it('a text without a number is a lesson of its own, and it is said where it stands', () => {
+    const page = write(YEAR, (t) => t.replace('— Estonian Proverb', '— Estonian Proverb\n\nBread is a slow teacher.'));
+    expect(button(page, YEAR)).toBe('Add 1 lesson');
+    expect(planOf(page, YEAR).items[1]).toMatchObject({ kind: 'new', number: '26#4', notes: ['It stands below 26#1 without a number'] });
+    // With a name or a sign of its own there is no doubt.
+    const named = write(YEAR, (t) => `${t}\n\n“Festina lente.” — Augustus`);
+    expect(planOf(named, YEAR).items.at(-1)).toMatchObject({ kind: 'new', notes: [] });
+  });
+
   it('is kept in the note, and is the same page the next time', () => {
     const page = write(YEAR, (t) => `${t.replace('little', 'less')}${NEW}\n\n26#5\n`);
     const kept = foldPage(page, YEAR);

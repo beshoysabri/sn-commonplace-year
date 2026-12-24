@@ -9,7 +9,9 @@
 import { lessonToText } from './lesson-text';
 import { numberKey } from './numbering';
 import { lessonOf } from './reading';
+import { nameLine } from './reading/names';
 import { ownNumbers } from './reading/numbers';
+import { readLabel } from './reading/text';
 import type { CommonplaceYear, Draft, Lesson, UUID } from '../types/commonplace';
 
 export interface YearPage {
@@ -91,7 +93,9 @@ export function hisPart(text: string, data: CommonplaceYear): HisPart {
   const known = last.find((x) => x.text === text);
   if (known) return known.part;
   const lines = text.split('\n');
-  const alone = untouched(lines, page.texts);
+  // A label or a name below it, after a blank line, is meant for that lesson: then it is not left alone.
+  const goesOn = (s: string | undefined) => !!s && (!!readLabel(s.trim()) || !!nameLine(s.trim()));
+  const alone = untouched(lines, page.texts).filter(({ lines: [, to] }) => !goesOn(lines.slice(to + 1).find((s) => s.trim())));
   for (const { lines: [from, to] } of alone) lines.fill('', from, to + 1);
   const part = { text: lines.join('\n'), alone };
   lately.set(page, [{ text, part }, ...last.slice(0, 3)]);

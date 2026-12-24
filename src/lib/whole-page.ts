@@ -17,7 +17,7 @@ import { choicesOf, insertApart, loadedOn, numberFor, renamed, signature, stays,
 import { isTicked, lessonsOnPage, makePlan, NO_CHOICES, writtenNumber, type Choices, type Loaded, type Plan, type PlanItem } from './plan';
 import { readMark } from './reading/marks';
 import { ownNumbers, readNumberLine } from './reading/numbers';
-import { hisPart, untouched, yearPage, type Standing } from './year-page';
+import { hisPart, yearPage, type Standing } from './year-page';
 import type { CommonplaceYear, Draft, Lesson, UUID } from '../types/commonplace';
 
 // ---------------------------------------------------------------
@@ -252,7 +252,7 @@ function put(between: Map<string, string>, place: string, text = '') {
 
 function takeApart(text: string, data: CommonplaceYear, loaded: Loaded[], choices: Choices): Parts {
   const lines = text.split('\n');
-  const blocks = untouched(lines, yearPage(data).texts).map((s) => ({ ...s, own: null as string | null }));
+  const blocks = hisPart(text, data).alone.map((s) => ({ ...s, own: null as string | null }));
   const known = new Set(blocks.map((b) => b.id));
   const items = itemsOn(text, data, loaded, choices);
   items.forEach(({ lesson, source: { lines: [from, to] } }, i) => {
@@ -382,8 +382,7 @@ function inOrder(loaded: Loaded[], data: CommonplaceYear): Loaded[] {
 function withoutCopies(text: string, data: CommonplaceYear, loaded: Loaded[], choices: Choices): string {
   const { texts } = yearPage(data);
   const lines = text.split('\n');
-  const alone = untouched(lines, texts);
-  const stand = new Set(alone.map((s) => s.id));
+  const stand = new Set(hisPart(text, data).alone.map((s) => s.id));
   // One that was added elsewhere may have got another number there, because this one was taken.
   const isCopy = (i: PlanItem) => !!i.lesson && i.notes.length === 0 && i.changes.every((c) => c.field === 'number' && !isTicked(i, c, choices));
   const his = itemsOn(text, data, loaded, choices);
@@ -429,7 +428,7 @@ export function bringBack(draft: Draft, data: CommonplaceYear, lessons: Lesson[]
   const text = missing.length > 0 ? putTogether(parts, data) : body;
   const wanted = new Set(lessons.map((l) => l.id));
   const starts = [
-    ...untouched(text.split('\n'), yearPage(data).texts).flatMap((s) => (wanted.has(s.id) ? s.lines[0] : [])),
+    ...hisPart(text, data).alone.flatMap((s) => (wanted.has(s.id) ? s.lines[0] : [])),
     ...itemsOn(text, data, loaded, choices).flatMap((i) => (i.lesson && wanted.has(i.lesson.id) ? i.source.lines[0] : [])),
   ];
   return { draft: missing.length > 0 ? pageWith(text + end, loaded, draft, data) : draft, put: missing.length, line: starts.length > 0 ? Math.min(...starts) : 0 };
