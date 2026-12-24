@@ -4,6 +4,7 @@ import { parseMarkdown, serializeMarkdown } from './markdown';
 import { nextNumber } from './numbering';
 import { ensureNamed, removeLessons, renumber, updateLessons } from './ops';
 import { NewDevice, OldDevice, Server, type Device } from '../test/devices';
+import * as old from '../test/markdown-0.1.11';
 import { seeded, type Random } from '../test/random';
 import type { CommonplaceYear, Lesson } from '../types/commonplace';
 
@@ -313,6 +314,40 @@ describe('an older version that comes back', () => {
     wait(5000);
     here.sync();
     expect(parseMarkdown(server.text).lessons).toHaveLength(6);
+  });
+
+  it('also one that came and went while this device was asleep', () => {
+    const { server, d } = share(createSampleYear(2023));
+    const [here, there] = d;
+    there.change(remove('23#2'));
+    there.sync();
+    const between = server.text;
+    wait(5000);
+    there.change(remove('23#3'));
+    there.sync();
+    here.sync();
+    expect(numbers(here.year)).toEqual(['23#1', '23#4', '23#5']);
+    wait(60_000);
+    server.text = between;
+    server.rev += 1;
+    here.sync();
+    expect(here.store.getSnapshot().toast?.text).toBe('An older version of this note was brought back.');
+    settle(d);
+    expect(d.map((x) => numbers(x.year))).toEqual(Array(2).fill(['23#1', '23#3', '23#4', '23#5']));
+  });
+
+  it('and one from last week, which version 0.1 wrote', () => {
+    const { server, d } = share(createSampleYear(2023), 1);
+    const was = old.parseMarkdown(server.text);
+    const lastWeek = old.serializeMarkdown({ ...was, lessons: was.lessons.slice(0, 4), updatedAt: '2026-02-22T10:00:00.000Z' });
+    d[0].change(remove('23#1'));
+    d[0].sync();
+    wait(60_000);
+    server.text = lastWeek;
+    server.rev += 1;
+    settle(d);
+    expect(numbers(d[0].year)).toEqual(['23#1', '23#2', '23#3', '23#4']);
+    expect(server.text).toBe(lastWeek);
   });
 
   it('one from before the note was opened, too', () => {

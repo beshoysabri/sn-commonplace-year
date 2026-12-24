@@ -201,6 +201,11 @@ export class YearStore {
     this.listeners.forEach((l) => l());
   }
 
+  /** Every person, theme and book there was since the note was opened, also those that are gone. */
+  get ever(): Pick<CommonplaceYear, 'sources' | 'themes' | 'references'> {
+    return this.everything;
+  }
+
   /** The note's text as it stands, for showing it when nothing else works. */
   noteText(): string {
     return this.saved.text;
@@ -313,10 +318,15 @@ export class YearStore {
 
   /** Whether this is a version from before, and nobody has written on it since. */
   private isOlder(text: string, { data, signs }: Read): boolean {
+    const [last] = signs;
     const print = printOf(text);
     if (this.versions.some((v) => v.print === print)) return true;
-    const here = this.versions.some((v) => sameSign(v.signs[0], signs[0]));
-    return !here && knows(this.signs, signs[0]) && data.updatedAt < this.versions[0].year.updatedAt;
+    if (!knows(this.signs, last)) return false;
+    // Older than all that was seen here, perhaps by years. Then it may have no signs.
+    if (data.updatedAt < this.versions[0].year.updatedAt) return true;
+    // It came and went while this device was asleep: whoever saved it has saved again since. A copy
+    // of version 0.1 leaves the signs as they were, and what it writes on such a text is new.
+    return !!last && !isFromOldCopy(text) && !this.versions.some((v) => sameSign(v.signs[0], last));
   }
 
   /** An older version was brought back, from Standard Notes' own history of the note. */

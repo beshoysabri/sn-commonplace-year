@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useEvent } from '../../lib/hooks';
+import { placeIn, useEvent } from '../../lib/hooks';
 import { mergeFields, sameContent } from '../../lib/identity';
 import type { YearStore } from '../../lib/store';
 import type { CommonplaceYear } from '../../types/commonplace';
@@ -15,15 +15,6 @@ function cursorNow(): { field: TextField; text: string; at: number } | null {
   const el = document.activeElement;
   const isText = el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && el.selectionStart !== null);
   return isText ? { field: el, text: el.value, at: el.selectionStart ?? 0 } : null;
-}
-
-/** Where a place in a text is after the text has changed round it. */
-function placeIn(was: string, now: string, at: number): number {
-  if (now.startsWith(was.slice(0, at))) return at;
-  if (now.endsWith(was.slice(at))) return now.length - (was.length - at);
-  const near = was.slice(Math.max(0, at - 16), at);
-  const found = now.indexOf(near);
-  return found >= 0 ? found + near.length : Math.min(at, now.length);
 }
 
 /**
@@ -114,6 +105,11 @@ export function useLive<T extends object>({ store, data, locked, read, start, pu
   const write = useEvent(() => {
     drop();
     const { form: typed, base: was } = live.current;
+    // Locked on another device while he was typing: the words wait here until it is open again.
+    if (store.getSnapshot().locked) {
+      live.current.waits = true;
+      return;
+    }
     change(label(typed), (y) => put(y, was, typed));
     const now = read(store.getSnapshot().data);
     if (!now) return;

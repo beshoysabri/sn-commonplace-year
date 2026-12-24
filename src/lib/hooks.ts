@@ -127,16 +127,30 @@ export function useHeight(ref: RefObject<HTMLElement | null>, name: `--${string}
 /** Scrolling glides, except for who asked his device for less motion. */
 export const glide = (): ScrollBehavior => (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
 
+/** Where a place in a text is after the text has changed round it. */
+export function placeIn(was: string, now: string, at: number): number {
+  if (now.startsWith(was.slice(0, at))) return at;
+  if (now.endsWith(was.slice(at))) return now.length - (was.length - at);
+  const near = was.slice(Math.max(0, at - 16), at);
+  const found = now.indexOf(near);
+  return found >= 0 ? found + near.length : Math.min(at, now.length);
+}
+
 /**
  * What a text area shows, in place of React's `value`: it holds its text itself
  * and is only corrected where it differs. Under `value` each letter also
  * rewrites the element's content, and a theme that styles by `:has()`, as
- * Levanta does, then goes through every lesson on the page again.
+ * Levanta does, then goes through every lesson on the page again. And when a
+ * version from another device changes the text he is writing in (`open`), the
+ * cursor stays where it is instead of going to the end.
  */
-export function useText(ref: RefObject<HTMLTextAreaElement | null>, text: string) {
+export function useText(ref: RefObject<HTMLTextAreaElement | null>, text: string, open = true) {
   useLayoutEffect(() => {
     const el = ref.current;
-    if (el && el.value !== text) el.value = text;
+    if (!el || el.value === text) return;
+    const { value: was, selectionStart: from, selectionEnd: to } = el;
+    el.value = text;
+    if (open && was && el === document.activeElement) el.setSelectionRange(placeIn(was, text, from), placeIn(was, text, to));
   });
 }
 

@@ -1,5 +1,5 @@
 import { startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { NARROW, useMedia } from '../../lib/hooks';
+import { NARROW, useMedia, useText } from '../../lib/hooks';
 import { commandOf } from '../../lib/keys';
 import { CloseIcon, UndoIcon } from '../../lib/icons';
 import { broughtTexts, changePage, choicesOf, insertApart, isPageStep, leftAfterAdding, loadedOn, PAGE_STEPS, sayAdded, stepsOnPage, tidyPage, withText } from '../../lib/page';
@@ -59,6 +59,8 @@ export function Write({ store, data, draft, locked, startAt, onDone, onClose }: 
     setText(kept);
     setSet(kept);
   }
+
+  useText(page, text);
 
   const type = (value: string) => {
     const clean = normalizeBreaks(value);
@@ -290,7 +292,6 @@ export function Write({ store, data, draft, locked, startAt, onDone, onClose }: 
       <textarea
         ref={page}
         className="cp-write-text"
-        value={text}
         readOnly={locked}
         dir="auto"
         spellCheck

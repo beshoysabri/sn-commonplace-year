@@ -441,6 +441,31 @@ describe('every window', () => {
     expect(within(screen.getByRole('dialog', { name: 'path' })).getByRole('status')).toHaveTextContent('path is no longer in the book.');
   });
 
+  it('what comes back so comes with its names, though they were gone with it', async () => {
+    const { user, saved, sn } = openApp(yearOf(YEAR));
+    await user.click(screen.getByRole('article', { name: 'Lesson 26#1' }));
+    sn.openNote(serializeMarkdown(yearOf(YEAR.slice(YEAR.indexOf('26#2')))));
+    await user.type(screen.getByRole('textbox', { name: 'Reflection' }), 'I still think of this one.');
+    act(() => void vi.advanceTimersByTime(400));
+    const back = saved()!;
+    const l = lesson(back, '26#1');
+    expect([who(back, l.sourceIds), back.themes.find((t) => t.id === l.themeIds[0])?.name, back.references.find((r) => r.id === l.referenceIds[0])?.title]).toEqual([['Marcus Aurelius'], 'path', 'Meditations']);
+    expect(l.reflection).toBe('I still think of this one.');
+  });
+
+  it('words typed just before the note was locked wait in the window until it is open again', async () => {
+    const { user, saved, sn } = openApp(yearOf(YEAR));
+    const note = serializeMarkdown(yearOf(YEAR));
+    await user.click(screen.getByRole('article', { name: 'Lesson 26#3' }));
+    fireEvent.change(screen.getByRole('textbox', { name: /^Text/ }), { target: { value: 'Leave twenty minutes earlier.' } });
+    sn.openNote(note, { locked: true });
+    act(() => void vi.advanceTimersByTime(400));
+    expect(sn.saves()).toHaveLength(0);
+    sn.openNote(note);
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(lesson(saved(), '26#3').body).toBe('Leave twenty minutes earlier.');
+  });
+
   it('keeps its keys to itself: the Book behind it does not hear them', async () => {
     const { user, saved } = openApp(yearOf(YEAR));
     await user.keyboard('jj');

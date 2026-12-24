@@ -59,18 +59,23 @@ function mergePieces(was: Pieces, mine: Pieces, theirs: Pieces, both: (was: Piec
 
 const isBlank = (pieces: Pieces) => pieces.every((x) => !x.trim());
 
+/** Which of the two was written later; null when that is not known. */
+export type Later = 'mine' | 'theirs' | null;
+
 /**
  * Both wrote something new at the same place, and both of it stays: first what
- * goes on in the line, else by the alphabet, so that it is the same whichever
- * device puts it together. Null when it looks like one thing, written twice.
+ * goes on in the line, else what was written first, so that nobody's words come
+ * into the middle of what is being typed. Without times it goes by the alphabet:
+ * it must be the same whichever device puts it together. Null when it looks
+ * like one thing, written twice.
  */
-function bothNew(mine: string, theirs: string): Pieces | null {
+function bothNew(mine: string, theirs: string, later: Later): Pieces | null {
   if (mine.includes(theirs.trim())) return [mine];
   if (theirs.includes(mine.trim())) return [theirs];
   if (likeness(fingerprint(mine), fingerprint(theirs)) > 0.5) return null;
   const goesOn = (s: string) => !/^[ \t]*\n/.test(s);
-  const inOrder = goesOn(mine) === goesOn(theirs) ? mine < theirs : goesOn(mine);
-  return inOrder ? [mine, theirs] : [theirs, mine];
+  const mineFirst = goesOn(mine) !== goesOn(theirs) ? goesOn(mine) : later ? later === 'theirs' : mine < theirs;
+  return mineFirst ? [mine, theirs] : [theirs, mine];
 }
 
 /** New words behind new words, with one space or line break between them, and none before a comma. */
@@ -81,21 +86,21 @@ const PIECE = /\s+|[\p{L}\p{M}\p{N}]+(?:[^\s\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N}]+)*
 const wordsOf = (lines: Pieces) => lines.join('\n').match(PIECE) ?? [];
 
 /** Within the same lines both may still have changed different words. */
-function mergeWords(was: Pieces, mine: Pieces, theirs: Pieces): Pieces | null {
+function mergeWords(was: Pieces, mine: Pieces, theirs: Pieces, later: Later): Pieces | null {
   const [o, a, b] = [was, mine, theirs].map(wordsOf);
   // Hardly a word left of what it was: two new texts, not two changes.
   if (common(o, a).size * 2 < o.length || common(o, b).size * 2 < o.length) return null;
   const both = (gap: Pieces, x: Pieces, y: Pieces) => {
-    const kept = isBlank(gap) ? bothNew(x.join(''), y.join('')) : null;
+    const kept = isBlank(gap) ? bothNew(x.join(''), y.join(''), later) : null;
     return kept && [inLine(kept)];
   };
   return mergePieces(o, a, b, both)?.join('').split('\n') ?? null;
 }
 
 /** Null where both changed the same words, each in their own way. */
-export function mergeText(was: string, mine: string, theirs: string): string | null {
-  if (!was.trim()) return bothNew(mine, theirs)?.join('\n\n') ?? null;
-  const both = (o: Pieces, a: Pieces, b: Pieces) => (isBlank(o) ? bothNew(a.join('\n'), b.join('\n')) : mergeWords(o, a, b));
+export function mergeText(was: string, mine: string, theirs: string, later: Later = null): string | null {
+  if (!was.trim()) return bothNew(mine, theirs, later)?.join('\n\n') ?? null;
+  const both = (o: Pieces, a: Pieces, b: Pieces) => (isBlank(o) ? bothNew(a.join('\n'), b.join('\n'), later) : mergeWords(o, a, b, later));
   return mergePieces(was.split('\n'), mine.split('\n'), theirs.split('\n'), both)?.join('\n') ?? null;
 }
 
@@ -110,7 +115,7 @@ export function mergePage(was: string, mine: string, theirs: string): string {
     if (x.every((l) => y.some((z) => z.includes(l)))) return b;
     if (y.every((l) => x.some((z) => z.includes(l)))) return a;
     // Two paragraphs are two lessons: they never go into one line.
-    return (isBlank(o) ? null : mergeWords(o, a, b)) ?? [...a.join('\n').trimEnd().split('\n'), '', ...b];
+    return (isBlank(o) ? null : mergeWords(o, a, b, null)) ?? [...a.join('\n').trimEnd().split('\n'), '', ...b];
   };
   return mergePieces(was.split('\n'), mine.split('\n'), theirs.split('\n'), both)!.join('\n');
 }

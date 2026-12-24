@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, describe, expect, it } from 'vitest';
 import { openApp, yearOf } from '../../test/openApp';
 import { NARROW } from '../../lib/hooks';
-import { serializeMarkdown } from '../../lib/markdown';
+import { parseMarkdown, serializeMarkdown } from '../../lib/markdown';
 import { NO_CHOICES, planReading } from '../../lib/plan';
 import type { CommonplaceYear } from '../../types/commonplace';
 import { Understood } from './Understood';
@@ -363,7 +363,7 @@ describe('what he decides stays with the lesson', () => {
     await user.click(await screen.findByRole('button', { name: 'Add 1 lesson' }));
     expect(within(message()).getByText('1 lesson added. 1 lesson left on the page.')).toBeInTheDocument();
     expect(saved()!.draft?.text).toBe('#\nTo affect the quality of the day, that is the highest of arts.\n— Henry David Thoreau\nFrom: Walden');
-    expect(Object.values(saved()!.draft!.choices!.as)).toEqual(['skip']);
+    expect(Object.values(saved()!.draft!.choices!.as!)).toEqual(['skip']);
     await user.click(within(message()).getByRole('button', { name: 'Undo' }));
     await desk('Write');
     expect(field().value).toBe(text.slice(text.indexOf('From')));
@@ -383,6 +383,17 @@ describe('what he decides stays with the lesson', () => {
 });
 
 describe('while he writes and decides quickly', () => {
+  it('the cursor stays where he is typing when another device writes on the same page', async () => {
+    const { user, store, sn } = await writing('Bread is a slow teacher.');
+    await waitFor(() => expect(sn.saves()).not.toHaveLength(0));
+    await user.type(field(), ' And a kind');
+    const there = parseMarkdown(sn.saves().at(-1)!.text);
+    act(() => sn.openNote(serializeMarkdown({ ...there, draft: { text: 'Bread is a slow teacher.\n\nSalt remembers the sea.' } })));
+    expect(store.getSnapshot().draft?.text).toBe('Bread is a slow teacher. And a kind\n\nSalt remembers the sea.');
+    await user.keyboard(' one.');
+    expect(field().value).toBe('Bread is a slow teacher. And a kind one.\n\nSalt remembers the sea.');
+  });
+
   it('two decisions at once are both kept', async () => {
     await writing('One thing.\n\nAnother thing.\n\nA third thing.');
     act(() => {

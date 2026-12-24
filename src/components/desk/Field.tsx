@@ -52,7 +52,7 @@ export function Field({ column, name, text, open, typed, picks, silent, locked, 
   /** A word still being composed, in a cell whose names are picked. */
   const [word, setWord] = useState<string | null>(null);
   const shown = open ? (typed ?? text) : (word ?? waiting(column, text));
-  useText(ref, shown);
+  useText(ref, shown, open);
   useGrow(ref, shown, open);
   useLayoutEffect(() => {
     const el = ref.current!;

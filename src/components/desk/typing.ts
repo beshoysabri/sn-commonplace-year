@@ -9,6 +9,7 @@
  * was only looked at writes nothing.
  */
 import { mergeYears, settleNumbers } from '../../lib/identity';
+import { mergeText } from '../../lib/merge-text';
 import { nextNumber } from '../../lib/numbering';
 import { entityName, tidyNames } from '../../lib/ops';
 import type { YearStore } from '../../lib/store';
@@ -33,6 +34,8 @@ interface TypingOptions {
   fresh?: Lesson;
   /** Another device changed the field after all of his words were saved: it shows theirs. */
   onTaken?: () => void;
+  /** Another device wrote in the same passage: the field holds both now, and he goes on. */
+  onBoth?: (text: string) => void;
 }
 
 export class Typing {
@@ -44,6 +47,7 @@ export class Typing {
   private readonly noteId: string | null;
   private readonly fresh?: Lesson;
   private readonly onTaken?: () => void;
+  private readonly onBoth?: (text: string) => void;
   /** What is saved under one key is one step for Undo, however often. A change from elsewhere begins a new one. */
   private key = '';
   private steps = 0;
@@ -69,13 +73,14 @@ export class Typing {
   private kept = '';
   private readonly stop: Array<() => void> = [];
 
-  constructor(store: YearStore, id: UUID, column: ColumnId, { fresh, onTaken }: TypingOptions = {}) {
+  constructor(store: YearStore, id: UUID, column: ColumnId, { fresh, onTaken, onBoth }: TypingOptions = {}) {
     this.store = store;
     this.noteId = store.getSnapshot().noteId;
     this.id = id;
     this.column = column;
     this.fresh = fresh;
     this.onTaken = onTaken;
+    this.onBoth = onBoth;
     this.last = this.known = store.getSnapshot().data;
     this.was = this.cell = this.read(this.last);
     this.text = this.was ?? '';
@@ -256,7 +261,7 @@ export class Typing {
     const cell = this.read(data);
     if (cell !== null) this.known = data;
     if (cell === this.cell) return;
-    const { saved } = this;
+    const { saved, cell: before } = this;
     this.cell = cell;
     if (cell === null && !this.fresh) this.bringBack(data);
     else if (saved !== null && cell === this.was) {
@@ -266,6 +271,14 @@ export class Typing {
     } else if (cell !== null && saved !== null && saved === this.text) {
       this.end();
       this.onTaken?.();
-    } else if (cell !== null) this.both = true;
+    } else if (cell !== null) {
+      const text = PROSE.has(this.column) && before !== null && this.onBoth ? mergeText(before, this.text, cell, 'mine') : null;
+      if (text === null) this.both = true;
+      else if (text !== this.text) {
+        this.text = text;
+        this.onBoth!(text);
+        this.soon();
+      }
+    }
   }
 }

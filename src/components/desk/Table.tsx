@@ -342,6 +342,7 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
         typing.current = null;
         setWriting((w) => w && { typed: null });
       },
+      onBoth: (both) => setWriting({ typed: both }),
     });
     typing.current.type(text);
     setWriting({ typed: text });

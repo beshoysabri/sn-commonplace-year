@@ -7,7 +7,7 @@
  */
 import type { CommonplaceYear, Lesson, UUID } from '../types/commonplace';
 import { splitSynthesis } from './fragments';
-import { mergeText } from './merge-text';
+import { mergeText, type Later } from './merge-text';
 import { compareNumbers, numberDispenser, numberKey } from './numbering';
 import { fingerprint, likeness, probablySameName, words, type Fingerprint } from './similar';
 
@@ -250,8 +250,8 @@ type Side = 'mine' | 'theirs';
 /** Which side's value stands where both changed a field, each in its own way. */
 export type Decide = (field: string, mine: unknown, theirs: unknown) => Side;
 
-/** Field by field: what was changed here, on top of what they have. */
-export function mergeFields<T extends object>(was: T, mine: T, theirs: T, decide: Decide = () => 'mine'): T {
+/** Field by field: what was changed here, on top of what they have. `later`: whose words were written last. */
+export function mergeFields<T extends object>(was: T, mine: T, theirs: T, decide: Decide = () => 'mine', later: Later = 'mine'): T {
   const out = { ...theirs } as Record<string, unknown>;
   const w = was as Record<string, unknown>;
   const m = mine as Record<string, unknown>;
@@ -264,9 +264,9 @@ export function mergeFields<T extends object>(was: T, mine: T, theirs: T, decide
     if (!equal(w[key], t[key])) {
       if (TIMES.has(key)) value = String(m[key] ?? '') > String(t[key] ?? '') ? m[key] : t[key];
       else if (NAMES.has(key)) value = mergeNames(w[key] as string[], m[key] as string[], t[key] as string[]);
-      else if (isGroup(w[key]) && isGroup(m[key]) && isGroup(t[key])) value = mergeFields(w[key], m[key], t[key], decide);
+      else if (isGroup(w[key]) && isGroup(m[key]) && isGroup(t[key])) value = mergeFields(w[key], m[key], t[key], decide, later);
       else {
-        const together = known && TEXTS.has(key) && textOf(m[key]) && textOf(t[key]) ? mergeText(textOf(w[key]), textOf(m[key]), textOf(t[key])) : null;
+        const together = known && TEXTS.has(key) && textOf(m[key]) && textOf(t[key]) ? mergeText(textOf(w[key]), textOf(m[key]), textOf(t[key]), later) : null;
         if (together?.trim()) value = together;
         else if (decide(key, m[key], t[key]) === 'theirs') value = t[key];
       }
@@ -339,10 +339,16 @@ export function mergeYears(
   rule: Rule = 'later',
   onClash?: (c: Clash) => void,
 ): CommonplaceYear {
+  /** Only a lesson has its own time in the note. */
+  const times = (kind: Clash['kind'], a: object, b: object) => (kind === 'lessons' ? [(a as Lesson).updatedAt, (b as Lesson).updatedAt] : [mine.updatedAt, theirs.updatedAt]);
+  const laterSide = (kind: Clash['kind'], a: object, b: object): Later => {
+    const [mineAt, theirsAt] = times(kind, a, b);
+    return mineAt === theirsAt ? null : mineAt > theirsAt ? 'mine' : 'theirs';
+  };
   const decide = (kind: Clash['kind'], a: object, b: object): Decide => (field, x, y) => {
     if (rule === 'now') return 'theirs';
-    // Only a lesson has its own time in the note. Numbers belong together: those of one side.
-    const [mineAt, theirsAt] = kind === 'lessons' ? [(a as Lesson).updatedAt, (b as Lesson).updatedAt] : [mine.updatedAt, theirs.updatedAt];
+    // Numbers belong together: those of one side.
+    const [mineAt, theirsAt] = times(kind, a, b);
     const side = field === 'number' ? 'theirs' : laterOf(x, y, mineAt, theirsAt);
     const [kept, other] = side === 'mine' ? [x, y] : [y, x];
     if (!holds(kept, other)) onClash?.({ kind, id: 'id' in a ? (a.id as UUID) : null, field, kept, other });
@@ -352,12 +358,12 @@ export function mergeYears(
     const [was, here, there] = [base, mine, theirs].map((y) => y[kind] as unknown as T[]);
     if (here === was) return there;
     if (there === was) return here;
-    const merged = mergeList(was, here, there, rule, (a, b) => decide(kind, a, b));
+    const merged = mergeList(was, here, there, rule, (before, a, b) => mergeFields<object>(before, a, b, decide(kind, a, b), laterSide(kind, a, b)) as T);
     const moved = inNewOrder(was, here) && (!inNewOrder(was, there) || (rule === 'later' && mine.updatedAt > theirs.updatedAt));
     return moved ? inOrderOf(here, merged) : merged;
   };
   const merged = {
-    ...mergeFields(headOf(base), headOf(mine), headOf(theirs), decide('year', mine, theirs)),
+    ...mergeFields(headOf(base), headOf(mine), headOf(theirs), decide('year', mine, theirs), laterSide('year', mine, theirs)),
     ...Object.fromEntries(KINDS.map((kind) => [kind, list(kind)])),
   } as CommonplaceYear;
   return withCited(merged, [mine, theirs, base]);
@@ -372,7 +378,7 @@ function written(before: object, now: object): boolean {
   return WORDS.some((key) => typeof n[key] === 'string' && !!(n[key] as string).trim() && !equal(b[key], n[key]));
 }
 
-function mergeList<T extends Entry>(base: T[], mine: T[], theirs: T[], rule: Rule, decide: (a: T, b: T) => Decide): T[] {
+function mergeList<T extends Entry>(base: T[], mine: T[], theirs: T[], rule: Rule, both: (before: object, a: T, b: T) => T): T[] {
   const was = new Map(base.map((x) => [x.id, x]));
   const here = new Map(mine.map((x) => [x.id, x]));
   const there = new Set(theirs.map((x) => x.id));
@@ -380,7 +386,7 @@ function mergeList<T extends Entry>(base: T[], mine: T[], theirs: T[], rule: Rul
   for (const x of theirs) {
     const before = was.get(x.id);
     const local = here.get(x.id);
-    if (local) out.push(local === x || local === before ? x : mergeFields<object>(before ?? { id: x.id }, local, x, decide(local, x)) as T);
+    if (local) out.push(local === x || local === before ? x : both(before ?? { id: x.id }, local, x));
     // Removed here: gone, unless it was changed there in the meantime. An Undo
     // that takes back an added lesson spares it only when words were written on it.
     else if (!before || (rule === 'now' ? written(before, x) : !sameContent(before, x))) out.push(x);

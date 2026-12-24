@@ -245,6 +245,7 @@ function FillText({ store, data, lesson, what }: { store: YearStore; data: Commo
         typing.current = null;
         setTyped(null);
       },
+      onBoth: setTyped,
     });
     typing.current.type(value);
     setTyped(value);

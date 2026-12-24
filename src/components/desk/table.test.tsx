@@ -83,6 +83,19 @@ describe('a change from another device', () => {
     expect(y.lessons).toHaveLength(5);
   });
 
+  it('in the passage he is writing in: both are in the cell, and he goes on where he was', async () => {
+    const app = await openTable();
+    await click(app, 3, TEXT);
+    await app.user.keyboard('{Enter}');
+    fireEvent.change(editor()!, { target: { value: 'The heart has its reasons. And its habits' } });
+    act(() => app.arrives(corrected('26#4', 'So it is said: The heart has its reasons.')));
+    expect(editor()!.value).toBe('So it is said: The heart has its reasons. And its habits');
+    await app.user.keyboard(', too.');
+    await app.user.keyboard('{Enter}');
+    expect(lesson(app.saved(), '26#4')!.body).toBe('So it is said: The heart has its reasons. And its habits, too.');
+    expect(app.store.getSnapshot().toast).toBeNull();
+  });
+
   it('knows the lesson that is typed in the last row by its first save: it has one time of birth', async () => {
     const app = await openTable();
     await click(app, 6, TEXT);
@@ -149,16 +162,18 @@ describe('a change from another device', () => {
     expect(app.sn.saves()).toHaveLength(0);
   });
 
-  it('that changes the same cell is said, and Undo has it', async () => {
+  it('that changes the same words is said, and Undo has it', async () => {
     const app = await openTable();
     await click(app, 3, TEXT);
-    await app.user.keyboard('{Enter} Mine.');
-    app.arrives(corrected('26#4', 'The heart has its reasons. Theirs.'));
     await app.user.keyboard('{Enter}');
-    expect(lesson(app.saved(), '26#4')!.body).toBe('The heart has its reasons. Mine.');
+    // At once: words that were saved by then would have been seen over there.
+    fireEvent.change(editor()!, { target: { value: 'The mind has its reasons.' } });
+    act(() => app.arrives(corrected('26#4', 'The soul has its reasons.')));
+    await app.user.keyboard('{Enter}');
+    expect(lesson(app.saved(), '26#4')!.body).toBe('The mind has its reasons.');
     expect(screen.getByText('Text of 26#4 was changed on another device too. What you typed here is kept.')).toBeInTheDocument();
     await app.user.click(within(screen.getByRole('status')).getByRole('button', { name: 'Undo' }));
-    expect(lesson(app.saved(), '26#4')!.body).toBe('The heart has its reasons. Theirs.');
+    expect(lesson(app.saved(), '26#4')!.body).toBe('The soul has its reasons.');
   });
 
   it('that deletes the lesson he is writing in does not take it from under his hands', async () => {

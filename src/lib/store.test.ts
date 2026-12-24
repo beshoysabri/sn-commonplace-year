@@ -317,7 +317,7 @@ describe('YearStore inside Standard Notes', () => {
 
     it('unfinished text: cleared there is cleared here, typed on both sides is kept', () => {
       const withDraft = (text?: string) => (y: CommonplaceYear) => (text ? { ...y, draft: { text } } : { ...y, draft: undefined });
-      open(serializeMarkdown(withDraft('Twelve quotes.')(createSampleYear(2023))));
+      open(serializeMarkdown(withDraft('Twelve quotes.')(parseMarkdown(NOTE))));
       elsewhere(withDraft());
       expect(store.getSnapshot().draft).toBeNull();
       store.setDraft({ text: 'Typed here.' });
@@ -328,7 +328,7 @@ describe('YearStore inside Standard Notes', () => {
     it('what else belongs to the unfinished page goes field by field', () => {
       const page = (text: string, more = {}) => ({ text, loaded: ['23#1'], ...more }) as Draft;
       const there = (text: string) => elsewhere((y) => ({ ...y, draft: page(text) }));
-      open(serializeMarkdown({ ...createSampleYear(2023), draft: page('One.') }));
+      open(serializeMarkdown({ ...parseMarkdown(NOTE), draft: page('One.') }));
       // Decided here a moment ago, written on there.
       store.setDraft(page('One.', { choices: { as: { one: 'skip' } } }));
       there('One.\n\nTwo.');

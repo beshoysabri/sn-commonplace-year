@@ -50,14 +50,19 @@ const wordless = (l: Lesson) => ![l.body, l.title, l.reflection, l.originalText]
 
 /**
  * What was changed in the window of a lesson. A new one exists from its first
- * word; one that was begun here and emptied again never was.
+ * word; one that was begun here and emptied again never was. One that was
+ * deleted on another device meanwhile comes back with its names: `ever` has them.
  */
-function putLesson(y: CommonplaceYear, was: Lesson, form: Lesson, begun: boolean, made: Made): CommonplaceYear {
+function putLesson(y: CommonplaceYear, was: Lesson, form: Lesson, begun: boolean, made: Made, ever: Pick<CommonplaceYear, LinkKind>): CommonplaceYear {
   const now = y.lessons.find((l) => l.id === form.id);
   if (wordless(form) && (!now || begun)) return now ? tidyNames(y, removeLessons(y, [now.id])) : y;
   let year = y;
-  for (const { kind, entity } of made) {
-    if (linkedIds(form, kind).includes(entity.id) && !(year[kind] as Entity[]).some((e) => e.id === entity.id)) year = { ...year, [kind]: [...year[kind], entity] };
+  for (const kind of KINDS) {
+    const known = [...made.flatMap((m) => (m.kind === kind ? [m.entity] : [])), ...(ever[kind] as Entity[])];
+    for (const id of linkedIds(form, kind)) {
+      const entity = (year[kind] as Entity[]).some((e) => e.id === id) ? undefined : known.find((e) => e.id === id);
+      if (entity) year = { ...year, [kind]: [...year[kind], entity] };
+    }
   }
   if (!now) {
     // Another device may have taken its number in the meantime.
@@ -89,7 +94,7 @@ export function LessonWindow({ store, data, locked, id, seed, among, paged, onGo
     locked,
     read: (y) => y.lessons.find((l) => l.id === own),
     start: blank,
-    put: (y, was, form) => putLesson(y, was, form, !id, making.current),
+    put: (y, was, form) => putLesson(y, was, form, !id, making.current, store.ever),
     label: (form) => `${id ? 'Edit' : 'Add'} ${existing?.number ?? form.number}`,
   });
   const [open, setOpen] = useState(false);
