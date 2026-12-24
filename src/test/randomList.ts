@@ -300,7 +300,7 @@ export const WAYS: Record<string, Way> = {
   },
   dashedNumbers: (_, list, from) => ({
     text: list.map((l, i) => `24-${from + i}\n${marks(l)}${l.who ? `\n— ${l.who}` : ''}`).join('\n\n'),
-    said: list.map((l, i) => sayAs(l, ['who'], { number: `24-${from + i}` })),
+    said: list.map((l, i) => sayAs(l, ['who'], { number: `24#${from + i}` })),
   }),
   nameFirst: (r, list) => {
     const sign = r.pick([': ', ' — ']);

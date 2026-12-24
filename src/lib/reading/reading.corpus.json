@@ -2661,14 +2661,14 @@
     "expect": {
       "lessons": [
         {
-          "number": "2024-1",
+          "number": "24#1",
           "body": "No man is an island.",
           "who": [
             "John Donne"
           ]
         },
         {
-          "number": "2024-2",
+          "number": "24#2",
           "body": "Our life is frittered away by detail.",
           "who": [
             "Henry David Thoreau"
@@ -2683,7 +2683,7 @@
     "expect": {
       "lessons": [
         {
-          "number": "24-06",
+          "number": "24#06",
           "body": "Our life is frittered away by detail.",
           "who": [
             "Henry David Thoreau"
