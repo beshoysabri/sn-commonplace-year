@@ -46,6 +46,15 @@ function inTwo(text: string, data: CommonplaceYear): [body: string, end: string]
   return [body, text.slice(body.length)];
 }
 
+/** What stood below a page, below what it says now: a number that waited there and is taken by now is another one. */
+function endOf(body: string, end: string, data: CommonplaceYear): string {
+  const number = end.trim();
+  if (!number) return end;
+  const key = numberKey(readNumberLine(number, ownNumbers(data))?.key ?? number);
+  const taken = data.lessons.some((l) => numberKey(l.number) === key) || numbersOn(body, data).some((n) => numberKey(n) === key);
+  return taken ? end.replace(number, () => nextOnPage(body, data)) : end;
+}
+
 /** The numbers of this year that begin a line of the page. */
 function numbersOn(text: string, data: CommonplaceYear): string[] {
   const own = ownNumbers(data);
@@ -323,8 +332,7 @@ export function followBook(draft: Draft | null, was: CommonplaceYear, now: Commo
   put(next.between, END, parts.between.get(END));
   const page = settle(next, now, now.lessons.filter((l) => !before.has(l.id)), kept, choices);
   const said = withoutCopies(page.text, now, page.loaded, choices);
-  const waits = waitingIn(draft.text, was);
-  const text = said + (waits ? end.replace(waits.number, () => nextOnPage(said, now)) : end);
+  const text = said + endOf(said, end, now);
   return saysTheYear(text, now) ? null : pageWith(text, page.loaded, draft, now);
 }
 
@@ -442,7 +450,9 @@ export function bringBack(draft: Draft, data: CommonplaceYear, lessons: Lesson[]
  * into the middle of a lesson, and where the reading would not be the same.
  */
 export function putList(page: string, [start, end]: [number, number], list: string, data: CommonplaceYear): { text: string; caret: number; count: number } | null {
-  // The number that waits makes room for those of the list.
+  // The whole page copied out and back has the number at its end that waited there.
+  list = withoutWaiting(list, data);
+  // The number that waits here makes room for those of the list.
   const waits = waitsAt(page, data);
   const [from, to] = waits >= 0 && start >= waits ? [waits, page.length] : [start, end];
   const [before, after] = [page.slice(0, from), page.slice(to)];
@@ -541,6 +551,11 @@ function mergeBetween(was: string, mine: string, theirs: string, data: Commonpla
  * of the rest of the page.
  */
 export function mergeWhole(was: Draft | null, mine: Draft, theirs: Draft, both: Draft, data: CommonplaceYear): Draft | null {
+  const [body, end] = inTwo(theirs.text, data);
+  // Below the page he goes on where he was.
+  const waits = inTwo(mine.text, data)[1];
+  if (was && samePage(theirs, was, data)) return saysTheYear(mine.text, data) ? null : mine;
+  if (was && samePage(mine, was, data)) return saysTheYear(body, data) ? null : end.trim() || !waits.trim() ? theirs : { ...theirs, text: body + endOf(body, waits, data) };
   const apart = (d: Draft) => takeApart(inTwo(d.text, data)[0], data, loadedOnWhole(d, data), choicesOf(d));
   const [o, a, b] = [was?.whole ? apart(was) : { own: new Map<UUID, string | null>(data.lessons.map((l) => [l.id, null])), between: new Map<string, string>() }, apart(mine), apart(theirs)];
   const { texts } = yearPage(data);
@@ -564,8 +579,8 @@ export function mergeWhole(was: Draft | null, mine: Draft, theirs: Draft, both: 
     const [w, m, t] = [o, a, b].map(({ between }) => between.get(place) ?? '');
     put(next.between, place, mergeBetween(w, m, t, data));
   }
-  const end = inTwo(mine.text, data)[1] || inTwo(theirs.text, data)[1];
-  const text = withoutCopies(putTogether(next, data), data, loaded, choicesOf(both)) + end;
+  const said = withoutCopies(putTogether(next, data), data, loaded, choicesOf(both));
+  const text = said + endOf(said, waits || end, data);
   if (saysTheYear(text, data)) return null;
   const since = [mine.since, theirs.since].filter((t) => t !== undefined).sort()[0];
   return pageWith(text, loaded, { ...both, since }, data);

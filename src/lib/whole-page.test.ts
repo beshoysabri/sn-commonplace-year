@@ -374,6 +374,16 @@ describe('two devices write on the same page', () => {
     for (const [x, z] of [[mine, more], [more, mine]]) expect(button(merged(null, x, z)!, YEAR)).toBe('Add 3 lessons');
   });
 
+  it('where only one of them wrote, that is the page; the number that waits here stays, or becomes the next', () => {
+    const was = write(YEAR, (t) => t + NEW);
+    const waits = { ...was, text: `${was.text}\n\n26#5\n` };
+    const more = write(YEAR, (t) => `${t}\n\n26#5\nSalt.`, was);
+    expect(merged(was, waits, more)!.text).toBe(`${more.text}\n\n26#6\n`);
+    expect(merged(was, more, waits)).toBe(more);
+    const other = write(YEAR, (t) => t.replace('little', 'less'), was);
+    expect(merged(was, waits, other)!.text).toBe(`${other.text}\n\n26#5\n`);
+  });
+
   it('what one of them took back is gone, and the page is the year again', () => {
     const was = write(YEAR, (t) => t + NEW);
     expect(merged(was, startPage(YEAR), was)).toBeNull();
@@ -404,6 +414,11 @@ describe('a list that is pasted onto the whole year', () => {
     const between = `${LIST.slice(0, LIST.indexOf('26#2'))}\n${LIST.slice(LIST.indexOf('26#2'))}`;
     const at = between.indexOf('26#2') - 1;
     expect(putList(between, [at, at], '- One thing.\n- Another thing.', YEAR)!.text).toContain('— Estonian Proverb\n\n26#4\nOne thing.\n\n26#5\nAnother thing.\n\n26#2\n');
+  });
+
+  it('the whole page, copied out and back with a correction, leaves nothing behind but that', () => {
+    const list = put(restingPage(YEAR).replace('Answer', 'Always answer'))!;
+    expect(list.text).toBe(`${LIST}\n\n${LIST.replace('Answer', 'Always answer')}`);
   });
 
   it('keeps the numbers of lessons it knows, and the day of another year', () => {
