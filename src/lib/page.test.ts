@@ -140,10 +140,12 @@ describe('choices stay with their lesson', () => {
   it('when something new is written right in front of it, letter by letter', () => {
     const type = (d: Draft, at: number, typed: string) => [...typed].reduce((now, c, i) => withText(now, now.text.slice(0, at + i) + c + now.text.slice(at + i), y), d);
     let d = draftOf(list, (p) => ({ as: { [p.items[1].key]: 'skip' } }));
-    d = type(d, list.indexOf('This one'), 'A new thought, and quite a long one, about bread and salt.\n\n');
-    expect(says(d)).toBe('Add 3 lessons');
-    const p = makePlan(d.text, y, [], choicesOf(d));
-    expect(p.items.filter((i) => choicesOf(d).as[i.key] === 'skip').map((i) => i.read.body)).toEqual(['This one is private, leave it out.']);
+    for (const thought of ['A new one.', 'A new thought, and quite a long one, about bread and salt.', 'A thought that is so long that its first sixty letters are over before he is anywhere near the end of it.']) {
+      d = type(d, d.text.indexOf('This one'), `${thought}\n\n`);
+      const p = makePlan(d.text, y, [], choicesOf(d));
+      expect(p.items.filter((i) => choicesOf(d).as[i.key] === 'skip').map((i) => i.read.body), thought).toEqual(['This one is private, leave it out.']);
+    }
+    expect(says(d)).toBe('Add 5 lessons');
     // The same with numbers, where the first digits make one lesson of it and the one above.
     const numbered = '26#30\nWater the plants before the sun is on them, he said, and close the gate.\n\n26#31\nThis one is private.';
     d = draftOf(numbered, (p) => ({ as: { [p.items[1].key]: 'skip' } }));

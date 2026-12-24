@@ -100,10 +100,16 @@ export function followChoices(choices: Choices, before: Known[], after: Known[])
     }
     return best?.x;
   };
+  // One that was written into another lesson, and stands by itself again under its old name.
+  for (const { key, text } of before) {
+    const was = used.has(key) ? earlier.get(key) : undefined;
+    const back = was && [...free].find((x) => was.includes(x.key) && text.includes(x.text));
+    if (back && free.delete(back)) names.set(key, back.key);
+  }
   old.forEach((o, i) => {
-    if (!used.has(o.key) || stayed.has(o.key)) return;
+    if (!used.has(o.key) || stayed.has(o.key) || names.has(o.key)) return;
     const was = earlier.get(o.key) ?? [];
-    const next = old.length === fresh.length ? fresh[i] : ([...free].find((x) => was.includes(x.key)) ?? become(i));
+    const next = old.length === fresh.length ? fresh[i] : become(i);
     if (!next || !free.delete(next)) return;
     names.set(o.key, next.key);
     if (earlier.size > 500) earlier.clear();
