@@ -91,6 +91,19 @@ export function useHeight(ref: RefObject<HTMLElement | null>, name: `--${string}
 /** Scrolling glides, except for who asked his device for less motion. */
 export const glide = (): ScrollBehavior => (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
 
+/**
+ * What a text area shows, in place of React's `value`: it holds its text itself
+ * and is only corrected where it differs. Under `value` each letter also
+ * rewrites the element's content, and a theme that styles by `:has()`, as
+ * Levanta does, then goes through every lesson on the page again.
+ */
+export function useText(ref: RefObject<HTMLTextAreaElement | null>, text: string) {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el && el.value !== text) el.value = text;
+  });
+}
+
 /** A text area that is as tall as its text, also when the phone is turned or its font arrives. */
 export function useGrow(ref: RefObject<HTMLTextAreaElement | null>, value: string, on = true) {
   const fit = useCallback(() => {

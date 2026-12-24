@@ -679,6 +679,7 @@ describe('pasting', () => {
 describe('picking names', () => {
   const input = () => screen.getByRole('textbox', { name: 'Add a theme' });
   const first = () => document.querySelector('.cp-picker-option.at')?.textContent;
+  const offered = () => [...document.querySelectorAll('.cp-picker-name')].map((e) => e.textContent);
 
   it('Enter takes what is typed, unless it begins one name that is there', async () => {
     const app = await openTable(`${YEAR}\nThemes: heart, courage`);
@@ -722,6 +723,19 @@ describe('picking names', () => {
     await click(app, 3, THEMES);
     await app.user.keyboard('{Enter}{ArrowDown} ');
     expect(themes(app.saved()!, lesson(app.saved(), '26#4')!)).toEqual([]);
+  });
+
+  it('two that are only a picture are two', async () => {
+    const app = await openTable(`${YEAR}\nThemes: 🌱`);
+    await click(app, 2, THEMES);
+    await app.user.keyboard('{Enter}🌿');
+    expect(offered()[0]).toBe('New theme: 🌿');
+    await app.user.keyboard(',');
+    // The list is still open, and has the new one.
+    expect(offered()).toContain('🌿');
+    await app.user.keyboard('🌱,{Escape}');
+    const y = app.saved()!;
+    expect([themes(y, lesson(y, '26#3')!), themes(y, lesson(y, '26#6')!)]).toEqual([['work', '🌿', '🌱'], ['🌱']]);
   });
 
   it('begin a lesson in the empty last row', async () => {
