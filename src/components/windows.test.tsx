@@ -1,6 +1,6 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { serializeMarkdown } from '../lib/markdown';
+import { parseMarkdown, serializeMarkdown } from '../lib/markdown';
 import type { CommonplaceYear } from '../types/commonplace';
 import { openApp, yearOf } from '../test/openApp';
 
@@ -23,6 +23,8 @@ const view = (user: App['user'], name: string) => user.click(screen.getByRole('b
 const status = () => screen.getAllByRole('status').at(-1)!;
 const person = (y: CommonplaceYear | null, name: string) => y!.sources.find((s) => s.name === name);
 const lesson = (y: CommonplaceYear | null, number: string) => y!.lessons.find((l) => l.number === number)!;
+/** What the note says by now: on a slow machine, what was typed a moment ago may be saved already. */
+const latest = (sn: App['sn'], opened: CommonplaceYear) => (sn.saves().length > 0 ? parseMarkdown(sn.saves().at(-1)!.text) : opened);
 const who = (y: CommonplaceYear | null, ids: string[] = []) => ids.map((id) => y!.sources.find((s) => s.id === id)?.name);
 
 beforeEach(() => void vi.useFakeTimers({ shouldAdvanceTime: true }));
@@ -87,7 +89,7 @@ describe('the windows for the year, a person, a theme and a book', () => {
     const box = screen.getByRole('dialog', { name: 'Edit year' });
     // Still waiting to be saved when the other device's version comes in.
     await user.type(within(box).getByRole('textbox', { name: 'Theme of the year' }), 'P');
-    sn.openNote(serializeMarkdown({ ...year, summary: 'Rewritten on the phone.' }));
+    sn.openNote(serializeMarkdown({ ...latest(sn, year), summary: 'Rewritten on the phone.' }));
     act(() => void vi.advanceTimersByTime(400));
     expect(saved()).toMatchObject({ theme: 'P', summary: 'Rewritten on the phone.' });
   });
@@ -260,6 +262,19 @@ describe('every window', () => {
     act(() => void vi.advanceTimersByTime(2000));
     expect(sn.saves().filter((s) => s.uuid === 'note-2')).toEqual([]);
     expect(screen.queryByText('Typed a moment ago.')).toBeNull();
+    // And it is not lost in silence.
+    expect(status()).toHaveTextContent('The last change in the other note was not saved.');
+  });
+
+  it('keeps its keys to itself: the Book behind it does not hear them', async () => {
+    const { user, saved } = openApp(yearOf(YEAR));
+    await user.keyboard('jj');
+    await user.keyboard(' ');
+    await user.click(screen.getByRole('button', { name: 'Next lesson' }));
+    act(() => within(screen.getByRole('dialog')).getByRole('button', { name: 'Star' }).focus());
+    await user.keyboard('fjp3');
+    expect(screen.getByRole('dialog', { name: 'Lesson 26#3' })).toBeInTheDocument();
+    expect(saved()).toBeNull();
   });
 });
 
@@ -327,6 +342,118 @@ describe('the lesson window', () => {
     await user.click(screen.getByRole('button', { name: 'Done' }));
     const y = saved();
     expect(lesson(y, '26#4').bodyAttributions!.map((ids) => who(y, ids))).toEqual([['Rumi'], ['Marcus Aurelius']]);
+  });
+
+  describe('the names of a lesson with two quotes', () => {
+    const two = () => {
+      const y = yearOf(`${YEAR}\n\n26#4\nThe obstacle on the road helps us. /\nWhat does not kill me makes me stronger.\n— Marcus Aurelius / Friedrich Nietzsche`);
+      const l = lesson(y, '26#4');
+      l.bodyAttributions = l.sourceIds.map((id) => [id]);
+      return y;
+    };
+    const by = (y: CommonplaceYear | null, number = '26#4') => lesson(y, number).bodyAttributions?.map((ids) => who(y, ids));
+    const all = (y: CommonplaceYear | null) => who(y, lesson(y, '26#4').sourceIds);
+    const open = async () => {
+      const app = openApp(two());
+      await app.user.click(screen.getByRole('article', { name: 'Lesson 26#4' }));
+      return { ...app, wait: () => act(() => void vi.advanceTimersByTime(400)) };
+    };
+
+    it('stay with them when the slash is deleted and typed again', async () => {
+      const { user, saved, wait, sn } = await open();
+      const [a, b] = lesson(saved() ?? two(), '26#4').body.split(' /\n');
+      expect(chips('Who said quote 2')).toEqual(['Friedrich Nietzsche']);
+      act(() => (text() as HTMLTextAreaElement).setSelectionRange(a.length + 2, a.length + 2));
+      await user.type(text(), '{Backspace}', { initialSelectionStart: a.length + 2 });
+      wait();
+      // One quote now, by both.
+      expect(chips('Who')).toEqual(['Marcus Aurelius', 'Friedrich Nietzsche']);
+      expect(all(saved())).toEqual(['Marcus Aurelius', 'Friedrich Nietzsche']);
+      await user.type(text(), '/', { initialSelectionStart: a.length + 1 });
+      wait();
+      expect(text()).toHaveValue(`${a} /\n${b}`);
+      expect(by(saved())).toEqual([['Marcus Aurelius'], ['Friedrich Nietzsche']]);
+      expect(sn.saves().length).toBeGreaterThan(1);
+    });
+
+    it('move with them when one is cut and pasted above the other, also a name that had nothing else', async () => {
+      const { user, saved, wait } = await open();
+      const [a, b] = lesson(two(), '26#4').body.split(' /\n');
+      await user.clear(text());
+      wait();
+      expect(all(saved())).toEqual(['Marcus Aurelius', 'Friedrich Nietzsche']);
+      await user.click(text());
+      await user.paste(a);
+      wait();
+      // Nobody else quotes him: without his quote he is gone from the year.
+      expect(person(saved(), 'Friedrich Nietzsche')).toBeUndefined();
+      await user.type(text(), `${b} /{Enter}`, { initialSelectionStart: 0 });
+      wait();
+      expect(text()).toHaveValue(`${b} /\n${a}`);
+      expect(by(saved())).toEqual([['Friedrich Nietzsche'], ['Marcus Aurelius']]);
+      expect(saved()!.sources.filter((s) => s.name === 'Friedrich Nietzsche')).toHaveLength(1);
+    });
+
+    it('do not come back once they were taken off by hand', async () => {
+      const { user, saved } = await open();
+      const [a, b] = lesson(two(), '26#4').body.split(' /\n');
+      await user.click(screen.getByRole('button', { name: 'Remove Friedrich Nietzsche' }));
+      await user.clear(text());
+      await user.click(text());
+      await user.paste(`${b} /\n${a}`);
+      await user.click(screen.getByRole('button', { name: 'Done' }));
+      expect(by(saved())).toEqual([[], ['Marcus Aurelius']]);
+    });
+  });
+
+  it('after Delete, Previous is the lesson before it', async () => {
+    const { user } = openApp(yearOf(YEAR));
+    await user.click(screen.getByRole('article', { name: 'Lesson 26#2' }));
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(screen.getByRole('dialog', { name: 'Lesson 26#3' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Previous lesson' }));
+    expect(screen.getByRole('dialog', { name: 'Lesson 26#1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Previous lesson' })).toBeDisabled();
+  });
+
+  it('a new lesson whose number was taken on the phone meanwhile gets the next one', async () => {
+    const { user, saved, sn } = openApp(yearOf(YEAR));
+    await user.click(screen.getByRole('button', { name: 'New lesson' }));
+    sn.openNote(serializeMarkdown(yearOf(`${YEAR}\n\n26#4\nWritten on the phone.`)));
+    await user.type(text(), 'Written here.');
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(saved()!.lessons.map((l) => [l.number, l.body]).slice(-2)).toEqual([['26#4', 'Written on the phone.'], ['26#5', 'Written here.']]);
+  });
+
+  it('what the phone changed in the same lesson stays, however soon after a letter it arrives', async () => {
+    for (const gap of [0, 100, 300]) {
+      const { user, sn, store } = openApp(yearOf(YEAR));
+      await user.click(screen.getByRole('article', { name: 'Lesson 26#3' }));
+      await user.type(text(), ' x');
+      act(() => void vi.advanceTimersByTime(gap));
+      const there = latest(sn, yearOf(YEAR));
+      Object.assign(lesson(there, '26#3'), { reflection: 'Written on the phone.', title: 'From the phone', important: true });
+      sn.openNote(serializeMarkdown(there));
+      act(() => void vi.advanceTimersByTime(1000));
+      const now = { reflection: 'Written on the phone.', title: 'From the phone', important: true, body: 'Leave ten minutes earlier. x' };
+      expect(lesson(store.getSnapshot().data, '26#3'), `${gap} ms`).toMatchObject(now);
+      expect(lesson(latest(sn, there), '26#3'), `${gap} ms`).toMatchObject(gap < 300 ? now : {});
+      expect(screen.getByRole('textbox', { name: 'Reflection' })).toHaveValue(now.reflection);
+      expect(text()).toHaveValue(now.body);
+      cleanup();
+    }
+  });
+
+  it('a person who is renamed on the phone keeps the lesson, and has the new name in the window', async () => {
+    const { user, saved, sn } = openApp(yearOf(YEAR));
+    await user.click(screen.getByRole('article', { name: 'Lesson 26#2' }));
+    const there = yearOf(YEAR);
+    person(there, 'Henry David Thoreau')!.name = 'H. D. Thoreau';
+    sn.openNote(serializeMarkdown(there));
+    expect(chips('Who')).toEqual(['H. D. Thoreau']);
+    await user.type(names('Who'), 'Emerson{Enter}');
+    const y = saved();
+    expect(who(y, lesson(y, '26#2').sourceIds)).toEqual(['H. D. Thoreau', 'Emerson']);
   });
 
   it('shows the people of a lesson who said none of its quotes, and lets them go', async () => {
@@ -462,6 +589,33 @@ describe('a field of names', () => {
     expect(chips()).toEqual(['reli', 'Henry David Thoreau', 'Marcus Aurelius']);
   });
 
+  it('a name typed in full is that name, also when a longer one holds it', async () => {
+    const y = yearOf(`${YEAR}\nThemes: heart, art\n— Jean-Paul Sartre / Paul`);
+    const { user, saved } = openApp(y);
+    await user.click(screen.getByRole('article', { name: 'Lesson 26#1' }));
+    for (const [label, typed] of [['Themes', 'art'], ['Who', 'Paul']]) await user.type(screen.getByRole('combobox', { name: label }), `${typed}{Enter}`);
+    const now = saved()!;
+    expect(who(now, lesson(now, '26#1').sourceIds)).toEqual(['Marcus Aurelius', 'Paul']);
+    expect(lesson(now, '26#1').themeIds.map((id) => now.themes.find((t) => t.id === id)!.name)).toEqual(['path', 'art']);
+  });
+
+  it('two names that are only a picture are two names', async () => {
+    const { user, saved } = openApp(yearOf(`${YEAR}\nThemes: 🔥`));
+    await user.click(screen.getByRole('article', { name: 'Lesson 26#3' }));
+    await user.type(screen.getByRole('combobox', { name: 'Themes' }), '💡');
+    expect(screen.getByRole('option', { name: 'New: 💡' })).toBeInTheDocument();
+    await user.keyboard('{Enter}');
+    const now = saved()!;
+    expect(lesson(now, '26#3').themeIds.map((id) => now.themes.find((t) => t.id === id)!.name)).toEqual(['🔥', '💡']);
+    await user.keyboard('{Escape}');
+    await view(user, 'Themes');
+    await user.click(screen.getByRole('button', { name: 'Edit theme 💡' }));
+    expect(within(screen.getByRole('dialog')).queryByRole('status')).toBeNull();
+    await user.type(screen.getByRole('textbox', { name: 'Description' }), 'Ideas that came while walking');
+    await user.keyboard('{Escape}');
+    expect(saved()!.themes.find((t) => t.name === '💡')).toMatchObject({ description: 'Ideas that came while walking' });
+  });
+
   it('several at once: commas between themes, also Arabic ones; a semicolon or a slash between people', async () => {
     const { user, saved } = await start('Themes');
     await user.keyboard('path, صبر، hope{Enter}');
@@ -484,6 +638,26 @@ describe('a field of names', () => {
     expect(screen.queryByRole('listbox', { name: 'Who' })).toBeNull();
     await user.keyboard('{Escape}{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('a book’s address', () => {
+  it('leads to the web, also when it was typed without https://', async () => {
+    const y = yearOf(YEAR);
+    y.references[0].url = 'www.gutenberg.org/ebooks/205';
+    const { user, saved } = openApp(y);
+    await view(user, 'References');
+    await user.click(screen.getByRole('button', { name: /^Meditations/ }));
+    expect(screen.getByRole('link')).toHaveAttribute('href', 'https://www.gutenberg.org/ebooks/205');
+    await user.click(screen.getByRole('button', { name: 'Edit Meditations' }));
+    for (const [typed, href] of [['http://example.com/a', 'http://example.com/a'], ['mailto:me@example.com', 'mailto:me@example.com'], ['localhost:8080/x', 'https://localhost:8080/x']]) {
+      await user.clear(screen.getByRole('textbox', { name: 'Web address' }));
+      await user.type(screen.getByRole('textbox', { name: 'Web address' }), typed);
+      act(() => void vi.advanceTimersByTime(400));
+      // It stays as he typed it.
+      expect(saved()!.references[0].url).toBe(typed);
+      expect(screen.getByRole('link', { hidden: true })).toHaveAttribute('href', href);
+    }
   });
 });
 

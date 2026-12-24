@@ -111,6 +111,9 @@ export class YearStore {
   private future: Step[] = [];
   private toasts = 0;
   private readonly stop: Array<() => void> = [];
+  /** Windows that keep what is typed for a moment before they write it. */
+  private readonly waiting = new Set<() => void>();
+  private receiving = false;
 
   constructor(bridge: StandardNotesBridge | null, standalone: Standalone | null = null) {
     this.bridge = bridge;
@@ -141,9 +144,12 @@ export class YearStore {
       this.onBridge(bridge.getSnapshot());
     }
     if (typeof window !== 'undefined') {
-      const flush = () => this.flush();
+      const flush = () => {
+        this.callIn();
+        this.flush();
+      };
       const hidden = () => {
-        if (document.visibilityState === 'hidden') this.flush();
+        if (document.visibilityState === 'hidden') flush();
       };
       window.addEventListener('pagehide', flush);
       window.addEventListener('blur', flush);
@@ -169,6 +175,20 @@ export class YearStore {
 
   getSnapshot = (): StoreState => this.state;
 
+  /**
+   * For a window that keeps what is typed for a moment: `write` is called when
+   * there is no later. The app is left, another note is opened, or a version
+   * from another device comes in, which must be merged with those words too.
+   */
+  onLastCall(write: () => void): () => void {
+    this.waiting.add(write);
+    return () => this.waiting.delete(write);
+  }
+
+  private callIn() {
+    this.waiting.forEach((write) => write());
+  }
+
   private set(patch: Partial<StoreState>) {
     this.state = { ...this.state, ...patch };
     this.listeners.forEach((l) => l());
@@ -193,6 +213,7 @@ export class YearStore {
     const note = b.note;
     if (!note) return;
     if (note.uuid !== this.state.noteId) {
+      this.callIn();
       this.flush();
       const lost = this.dirty && this.state.kind === 'year';
       this.load(note.uuid, note.text, note.locked);
@@ -235,6 +256,10 @@ export class YearStore {
    * device had not seen goes on top of it, and is saved again.
    */
   private receive(text: string) {
+    this.receiving = true;
+    this.callIn();
+    this.receiving = false;
+    if (this.dirty) this.saveSoon();
     const read = readNote(text);
     if (read.kind !== 'year' || this.state.kind !== 'year') {
       this.load(this.state.noteId ?? '', text, this.state.locked);
@@ -314,7 +339,7 @@ export class YearStore {
   flush() {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
-    if (!this.dirty || this.state.kind !== 'year') return;
+    if (!this.dirty || this.receiving || this.state.kind !== 'year') return;
     const { data, draft, noteId } = this.state;
     this.dirty = false;
     if (data !== this.saved.year || !sameContent({ draft }, { draft: this.saved.draft })) {

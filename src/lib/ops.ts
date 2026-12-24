@@ -198,50 +198,103 @@ export function renumber(data: CommonplaceYear, order: UUID[], from = 1): Common
 // A lesson's text and the names that go with its quotes
 // ---------------------------------------------------------------
 
-/**
- * New text for a lesson. Names belong to quotes by position, so when a quote
- * is added, removed or moved the names move with the quotes they were for;
- * a name that was only there for a removed quote goes with it. Whoever said
- * the only quote said that one, also when another comes beside it.
- */
-export function withBody(lesson: Lesson, body: string): Lesson {
-  if (body === lesson.body) return lesson;
-  const next: Lesson = { ...lesson, body };
-  const before = splitSynthesis(lesson.body);
-  const after = splitSynthesis(body);
-  const alone = before.length < 2 && after.length > 1 && lesson.sourceIds.length > 0;
-  const slots = lesson.bodyAttributions?.some((s) => s.length > 0) ? lesson.bodyAttributions : alone ? [lesson.sourceIds] : null;
-  if (!slots) {
-    delete next.bodyAttributions;
-    return next;
-  }
-  const moved = alignSlots(before, after, slots);
-  if (alone && !moved.some((s) => s.length > 0)) moved[0] = lesson.sourceIds;
-  const also = lesson.sourceIds.filter((id) => !slots.some((s) => s.includes(id)));
-  return withSlots(next, moved, also);
+type Fingerprint = ReturnType<typeof fingerprint>;
+
+/** A quote of a lesson, and who said it. */
+interface Quote {
+  print: Fingerprint;
+  names: UUID[];
 }
 
-function alignSlots(before: string[], after: string[], slots: UUID[][]): UUID[][] {
-  const old = before.map((text, i) => ({ print: fingerprint(text), slot: slots[i] ?? [], used: false }));
-  const fresh = after.map((text) => fingerprint(text));
-  const out: Array<UUID[] | null> = after.map(() => null);
-  const take = (i: number, o: (typeof old)[number] | undefined) => {
-    if (!o || o.used || out[i]) return;
-    o.used = true;
-    out[i] = o.slot;
+/** The names of a lesson with one quote, or with none yet, are that quote's. */
+function quotesOf(l: Lesson): Quote[] {
+  const texts = splitSynthesis(l.body);
+  const said = l.bodyAttributions?.some((s) => s.length > 0) ? l.bodyAttributions : null;
+  if (texts.length < 2 && !said) return [{ print: fingerprint(l.body), names: l.sourceIds }];
+  return texts.map((text, i) => ({ print: fingerprint(text), names: said?.[i] ?? [] }));
+}
+
+const forTheWhole = (l: Lesson, quotes: Quote[]): UUID[] => l.sourceIds.filter((id) => !quotes.some((q) => q.names.includes(id)));
+
+/** For every new quote the old one it was: word for word, or alike. Each is used once. */
+function pairQuotes(fresh: Fingerprint[], old: Quote[], inPlace: boolean): Array<Quote | null> {
+  const free = new Set(old);
+  const out: Array<Quote | null> = fresh.map(() => null);
+  const take = (i: number, q: Quote | undefined) => {
+    if (q && !out[i] && free.delete(q)) out[i] = q;
   };
-  fresh.forEach((f, i) => take(i, old.find((o) => !o.used && o.print.key === f.key)));
+  fresh.forEach((f, i) => take(i, old.find((q) => free.has(q) && q.print.key === f.key)));
   fresh.forEach((f, i) => {
     if (out[i]) return;
-    const best = old
-      .filter((o) => !o.used)
-      .map((o) => ({ o, score: likeness(o.print, f) }))
-      .sort((a, b) => b.score - a.score)[0];
-    if (best && best.score >= 0.5) take(i, best.o);
+    const best = [...free].map((q) => ({ q, score: likeness(q.print, f) })).sort((a, b) => b.score - a.score)[0];
+    if (best && best.score >= 0.5) take(i, best.q);
   });
-  // Same number of quotes: what is left was rewritten in place.
-  if (before.length === after.length) fresh.forEach((_, i) => take(i, old[i]));
-  return out.map((s) => s ?? []);
+  // The same number of quotes: what is left was rewritten in its place.
+  if (inPlace && old.length === fresh.length) fresh.forEach((_, i) => take(i, old[i]));
+  return out;
+}
+
+/** The words of one text that are not in the other. */
+function wordsBeyond(a: Fingerprint, b?: Fingerprint): Map<string, number> {
+  const left = [...a.counts].map(([w, n]) => [w, n - (b?.counts.get(w) ?? 0)] as const);
+  return new Map(left.filter(([, n]) => n > 0));
+}
+
+/** Whether these words are, nearly all of them, among those. */
+function among(those: Map<string, number>, these: Fingerprint): boolean {
+  let n = 0;
+  for (const [w, times] of these.counts) n += Math.min(times, those.get(w) ?? 0);
+  return these.size > 0 && n / these.size >= 0.8;
+}
+
+/**
+ * New text for a lesson. The names go with the words of their quote, wherever
+ * it moves: a name that was only there for a removed quote goes with it, two
+ * quotes that become one have the names of both, and both halves of a divided
+ * one keep its name. `first` is the lesson as it was before he began to type:
+ * a quote that was gone for a moment, cut to be pasted elsewhere or without
+ * its slash, finds its names there again.
+ */
+export function withBody(lesson: Lesson, body: string, first: Lesson = lesson): Lesson {
+  if (body === lesson.body) return lesson;
+  const next: Lesson = { ...lesson, body };
+  delete next.bodyAttributions;
+  if (body === first.body) {
+    return { ...next, sourceIds: first.sourceIds, ...(first.bodyAttributions ? { bodyAttributions: first.bodyAttributions } : {}) };
+  }
+  const now = quotesOf(lesson);
+  const fresh = splitSynthesis(body).map((text) => fingerprint(text));
+  // No text at the moment, or one quote as before: the names stay.
+  if (fresh.length === 0 || (fresh.length === 1 && now.length === 1 && now[0].print.size > 0)) return next;
+
+  const then = first === lesson ? now : quotesOf(first);
+  // One quote has all the names; who was there for the lesson as a whole is known from before.
+  const also = new Set(now.length > 1 ? forTheWhole(lesson, now) : forTheWhole(first, then).filter((id) => lesson.sourceIds.includes(id)));
+  if (now.length === 1) now[0].names = now[0].names.filter((id) => !also.has(id));
+  const was = pairQuotes(fresh, now, true);
+  const began = pairQuotes(fresh, then, false);
+  const slots = fresh.map((f, i) => {
+    const own = (began[i] ?? was[i])?.names ?? null;
+    if (began[i]?.print.key === f.key) return own;
+    const joined = now.filter((q) => q === was[i] || (!was.includes(q) && among(wordsBeyond(f, was[i]?.print), q.print)));
+    return joined.length > 1 ? [...new Set(joined.flatMap((q) => q.names))] : own;
+  });
+  // The other half of a quote that was divided just now.
+  const divided = slots.map((names, i) => (names ? -1 : was.findIndex((q, k) => !!q && k !== i && q.names.length > 0 && among(wordsBeyond(q.print, fresh[k]), fresh[i]))));
+  divided.forEach((j, i) => {
+    if (j < 0) return;
+    const names = was[j]!.names;
+    const left = names.filter((id) => !slots[j]!.includes(id));
+    if (names.length === 1 || left.length > 0) slots[i] = names.length === 1 ? names : left;
+    // Two names, two halves: who said which is for him to say.
+    else names.forEach((id) => also.add(id));
+  });
+  divided.forEach((j, i) => {
+    if (j >= 0 && !slots[i]) slots[j] = [];
+  });
+  // Rewritten as a whole: the first is as good as any, and no name is lost.
+  if (now.length === 1 && !slots.some((s) => s && s.length > 0)) slots[0] = now[0].names.filter((id) => !also.has(id));
+  return withSlots(next, slots.map((s) => s ?? []), [...also]);
 }
 
 /** Names per quote, and names for the lesson as a whole. */

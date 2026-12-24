@@ -14,7 +14,9 @@ import {
   setLink,
   tidyNames,
   withBody,
+  withSlots,
 } from './ops';
+import { seeded, type Random } from '../test/random';
 import type { CommonplaceYear, Lesson, Source } from '../types/commonplace';
 
 const lesson = (y: CommonplaceYear, number: string) => y.lessons.find((l) => l.number === number)!;
@@ -232,6 +234,30 @@ describe('insertByNumber', () => {
   });
 });
 
+const QUOTES = [
+  'The path is made by walking.', 'What you seek is seeking you.', 'Simplicity, simplicity, simplicity!', 'He who has a why can bear any how.',
+  'على قدر أهل العزم تأتي العزائم', 'The only way out is through.', 'Leave ten minutes earlier.', 'Our life is frittered away by detail.',
+];
+
+const shuffled = <T,>(xs: T[], r: Random): T[] => {
+  const pool = [...xs];
+  return xs.map(() => pool.splice(r.int(pool.length), 1)[0]);
+};
+
+/** What a hand does to a text of several quotes. */
+function detour(body: string, quotes: string[], r: Random): string {
+  const parts = body.split(' /\n');
+  const at = r.int(parts.length);
+  switch (r.int(6)) {
+    case 0: return '';
+    case 1: return parts.filter((_, i) => i !== at).join(' /\n');
+    case 2: return body.replace(' /\n', ' \n');
+    case 3: return parts.map((p, i) => (i === at ? `${p} And more` : p)).join(' /\n');
+    case 4: return [...parts, r.pick(quotes)].join(' /\n');
+    default: return parts.map((p, i) => (i === at ? p.slice(0, Math.floor(p.length / 2)) : p)).join(' /\n');
+  }
+}
+
 describe('withBody', () => {
   const y = createSampleYear();
   const l = lesson(y, '23#2');
@@ -279,6 +305,72 @@ describe('withBody', () => {
   it('names for the whole lesson stay when the text changes', () => {
     const l3 = lesson(y, '23#3');
     expect(names(y, withBody(l3, 'Short. /\nTwo.').sourceIds)).toEqual(['Carl Jung']);
+  });
+
+  describe('while he is typing', () => {
+    const two = { ...l, body: quotes.slice(0, 2).join(' /\n'), sourceIds: l.sourceIds.slice(0, 2), bodyAttributions: l.bodyAttributions!.slice(0, 2) };
+    const [a, b] = quotes;
+    /** One text after the other, as the window hands them on. */
+    const type = (from: Lesson, ...texts: string[]) => texts.reduce((now, text) => withBody(now, text, from), from);
+
+    it('a slash deleted and typed again: each name is with its quote', () => {
+      expect(read(type(two, `${a} \n${b}`))).toEqual({ slots: undefined, all: ['Hannibal', 'Rumi'] });
+      expect(type(two, `${a} \n${b}`, two.body)).toEqual(two);
+      expect(read(type(two, `${a} \n${b}`, `${a} \n${b} More.`, `${a} /\n${b} More.`)).slots).toEqual([['Hannibal'], ['Rumi']]);
+    });
+
+    it('a quote cut and pasted elsewhere brings its name back', () => {
+      expect(read(type(two, a))).toEqual({ slots: undefined, all: ['Hannibal'] });
+      expect(read(type(two, a, `${b} /\n${a}`)).slots).toEqual([['Rumi'], ['Hannibal']]);
+    });
+
+    it('all of it deleted: the names wait for what comes', () => {
+      expect(read(type(two, ''))).toEqual({ slots: undefined, all: ['Hannibal', 'Rumi'] });
+      expect(read(type(two, '', `${b} /\n${a}`)).slots).toEqual([['Rumi'], ['Hannibal']]);
+      expect(read(type(two, '', b))).toEqual({ slots: undefined, all: ['Rumi'] });
+      expect(read(type(two, '', 'Quite another text.')).all).toEqual(['Hannibal', 'Rumi']);
+    });
+
+    it('a quote deleted letter by letter takes its name along, also when another begins like it', () => {
+      const shorter = [...b].map((_, i) => `${a} /\n${b.slice(0, b.length - i)}`);
+      const gone = type(two, ...shorter, `${a} /`);
+      expect(read(gone)).toEqual({ slots: undefined, all: ['Hannibal'] });
+      const another = `${b.split(' ')[0]} be kind to everyone.`;
+      const typed = [...another].map((_, i) => `${a} /\n${another.slice(0, i + 1)}`);
+      expect(read(typed.reduce((now, text) => withBody(now, text, two), gone)).slots).toEqual([['Hannibal'], []]);
+    });
+
+    it('a quote that is divided: both halves are by the same person', () => {
+      const one = { ...two, body: 'Yesterday I was clever, so I wanted to change the world. Today I am wise.', sourceIds: two.sourceIds.slice(1), bodyAttributions: undefined };
+      const halves = 'Yesterday I was clever, so I wanted to change the world. /\nToday I am wise.';
+      expect(read(withBody(one, halves)).slots).toEqual([['Rumi'], ['Rumi']]);
+      // Two names for a text that was two quotes: nobody knows who said which.
+      expect(read(withBody({ ...one, sourceIds: two.sourceIds }, halves))).toEqual({ slots: undefined, all: ['Hannibal', 'Rumi'] });
+    });
+
+    it('names for the lesson as a whole stay that, whatever happens to its text', () => {
+      const whole = { ...two, bodyAttributions: undefined };
+      expect(read(type(whole, `${a} \n${b}`, `${a} /\n${b} More.`))).toEqual({ slots: undefined, all: ['Hannibal', 'Rumi'] });
+      const both = { ...two, sourceIds: l.sourceIds.slice(0, 3) };
+      expect(read(type(both, '', `${b} /\n${a}`))).toEqual({ slots: [['Rumi'], ['Hannibal']], all: ['Rumi', 'Hannibal', 'Kabir'] });
+    });
+
+    it('whatever detour the text takes, every quote ends with its own names', () => {
+      for (let seed = 1; seed <= 400; seed++) {
+        const r = seeded(seed);
+        const count = 2 + r.int(4);
+        const texts = shuffled(QUOTES, r).slice(0, count);
+        const said = texts.map(() => r.some(y.sources, 2).map((s) => s.id));
+        const from = withSlots({ ...l, body: texts.join(' /\n') }, said, r.some(y.sources, 1).map((s) => s.id));
+        let now = from;
+        for (let step = 0; step < 6; step++) now = withBody(now, detour(now.body, texts, r), from);
+        const order = shuffled(texts, r);
+        const end = withBody(now, order.join(' /\n'), from);
+        const by = (x: Lesson, text: string, list: string[]) => x.bodyAttributions?.[list.indexOf(text)] ?? [];
+        for (const text of texts) expect(by(end, text, order), `seed ${seed}: ${text}`).toEqual(by(from, text, texts));
+        expect(new Set(end.sourceIds), `seed ${seed}`).toEqual(new Set(from.sourceIds));
+      }
+    });
   });
 });
 

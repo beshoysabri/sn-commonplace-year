@@ -23,6 +23,9 @@ interface ReferencesViewProps {
   onNewReference: () => void;
 }
 
+/** Where an address leads. Typed without https:// it would be a page inside the plugin. */
+const linkTo = (address: string) => (/^[a-z][a-z\d+-]*:(?!\d)/i.test(address) ? address : `https://${address.replace(/^\/+/, '')}`);
+
 type SortKey = 'author' | 'year' | 'status' | 'rating' | 'lessons';
 
 export function ReferencesView({
@@ -147,7 +150,7 @@ export function ReferencesView({
                   </span>
                   {r.coverUrl ? (
                     <img
-                      src={r.coverUrl}
+                      src={linkTo(r.coverUrl)}
                       alt=""
                       className="cp-reference-cover"
                       aria-hidden="true"
@@ -193,7 +196,7 @@ export function ReferencesView({
                 <div className="cp-reference-body">
                   {r.url && (
                     <a
-                      href={r.url}
+                      href={linkTo(r.url)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="cp-reference-link"
