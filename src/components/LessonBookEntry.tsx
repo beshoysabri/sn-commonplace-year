@@ -10,6 +10,7 @@ import { ThemeChip } from './shared/ThemeChip';
 import {
   fragmentsWithAttributions,
   hasPerFragmentAttribution,
+  sourcesOfTheWhole,
 } from '../lib/fragments';
 import { langOf } from '../lib/arabic';
 
@@ -34,7 +35,7 @@ export const LessonBookEntry = forwardRef<HTMLElement, LessonBookEntryProps>(
     { lesson, data, showNumbers = false, focused = false, compact = false, onTogglePriority, onOpen, onFocus },
     ref,
   ) {
-    const sources: Source[] = lesson.sourceIds
+    const sources: Source[] = sourcesOfTheWhole(lesson)
       .map((id) => data.sources.find((s) => s.id === id))
       .filter((s): s is Source => !!s);
     const themes = lesson.themeIds
@@ -150,9 +151,9 @@ export const LessonBookEntry = forwardRef<HTMLElement, LessonBookEntryProps>(
               }, [])}
             </span>
           )}
-          {sources.length > 0 && !hasPerFragment && (
+          {sources.length > 0 && (
             <span className="cp-book-attribution" dir="auto">
-              —{' '}
+              {hasPerFragment ? 'also' : '—'}{' '}
               {sources
                 .map((s) => s.name)
                 .reduce<React.ReactNode[]>((acc, name, i) => {

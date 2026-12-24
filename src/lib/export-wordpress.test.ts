@@ -75,6 +75,7 @@ describe('the year as WordPress blocks', () => {
     const html = toWordPress(y);
     expect(html.match(/<cite>.*?<\/cite>/g)).toEqual(['<cite>Marcus Aurelius, <em>Meditations</em></cite>', '<cite>Seneca</cite>']);
     expect(html).toContain('<p>From <em>Letters</em></p>');
+    expect(toWordPress(yearOf('26#01\nOne. /\nTwo.\n— Marcus Aurelius / Seneca\nAlso: Epictetus'))).toContain('<p>Also Epictetus</p>');
   });
 
   it('keeps words as words, whatever they look like', () => {

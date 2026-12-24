@@ -42,3 +42,9 @@ export function hasPerFragmentAttribution(lesson: Lesson): boolean {
     lesson.bodyAttributions.some((ids) => ids.length > 0)
   );
 }
+
+/** The people of a lesson who are not credited with one of its quotes: all of them, where none is. */
+export function sourcesOfTheWhole(lesson: Lesson): string[] {
+  const credited = new Set(lesson.bodyAttributions?.flat() ?? []);
+  return lesson.sourceIds.filter((id) => !credited.has(id));
+}

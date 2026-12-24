@@ -1,7 +1,7 @@
 import jsPDF from 'jspdf';
 import type { CommonplaceYear, Lesson } from '../types/commonplace';
 import { dirOf, hasArabic } from './arabic';
-import { splitSynthesis } from './fragments';
+import { sourcesOfTheWhole, splitSynthesis } from './fragments';
 import { inScope, scopeSuffix, type Scope } from './scope';
 
 export interface PdfExportOptions {
@@ -357,14 +357,14 @@ function renderLesson(
     }
   });
 
-  // Lesson-level attribution (when per-fragment wasn't used)
+  // Whoever is not credited with a quote of their own
   const hasPerFragment = !!lesson.bodyAttributions?.some((ids) => ids.length > 0);
-  const names = hasPerFragment ? [] : namesOf(lesson.sourceIds);
+  const names = namesOf(sourcesOfTheWhole(lesson));
   if (names.length > 0) {
     ctx.y += 1;
     ensureRoom(ctx, LINE.body);
     setType(ctx, 'times', 'italic', FONT.body, 100);
-    const p = passage(ctx, `— ${names.join(' / ')}`, ctx.bodyWidth);
+    const p = passage(ctx, `${hasPerFragment ? 'also' : '—'} ${names.join(' / ')}`, ctx.bodyWidth);
     for (const line of p.lines) {
       put(ctx, p, line, ctx.pageWidth - MARGIN.right, 'right');
       ctx.y += 4;

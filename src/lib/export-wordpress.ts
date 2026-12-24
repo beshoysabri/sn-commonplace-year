@@ -1,7 +1,7 @@
 import type { CommonplaceYear, Lesson, Reference, Theme } from '../types/commonplace';
 import { dirOf } from './arabic';
 import { MONTHS_LONG, dateParts } from './dates';
-import { splitSynthesis } from './fragments';
+import { sourcesOfTheWhole, splitSynthesis } from './fragments';
 import { inScope, type Scope } from './scope';
 
 /**
@@ -108,8 +108,11 @@ function quotes(l: Lesson, data: CommonplaceYear): string[] {
     works.forEach((w) => placed.add(w.id));
     blocks.push(quote(originalParagraphs(l.originalText), names, works.map((w) => w.title), dirOf(l.originalText) === 'rtl'));
   }
-  const left = works.filter((w) => !placed.has(w.id)).map((w) => w.title);
-  if (left.length > 0) blocks.push(paragraph(`From ${left.map((t) => `<em>${apart(escape(t))}</em>`).join(' · ')}`, false));
+  // What belongs to the lesson and to none of its quotes.
+  const left = works.filter((w) => !placed.has(w.id)).map((w) => `<em>${apart(escape(w.title))}</em>`);
+  const also = several ? sourcesOfTheWhole(l).map(nameOf).filter((n): n is string => !!n) : [];
+  const rest = [left.length > 0 ? `From ${left.join(' · ')}` : '', also.length > 0 ? `Also ${also.map((n) => apart(escape(n))).join(', ')}` : ''].filter(Boolean);
+  if (rest.length > 0) blocks.push(paragraph(rest.join('. '), false));
   return blocks;
 }
 

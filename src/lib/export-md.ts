@@ -1,7 +1,7 @@
 import type { CommonplaceYear, Lesson } from '../types/commonplace';
 import { saveText } from './download';
 import { serializeMarkdown } from './markdown';
-import { splitSynthesis } from './fragments';
+import { sourcesOfTheWhole, splitSynthesis } from './fragments';
 import { inScope, scopeSuffix, type Scope } from './scope';
 
 export interface MarkdownExportOptions {
@@ -62,15 +62,12 @@ function toReadableMarkdown(data: CommonplaceYear): string {
       }
       if (i < fragments.length - 1) out.push('>');
     }
-    if (
-      l.sourceIds.length > 0 &&
-      !hasPerFragmentAttribution(l)
-    ) {
-      const names = l.sourceIds
-        .map((id) => sourceById.get(id)?.name)
-        .filter((n): n is string => !!n);
+    const names = sourcesOfTheWhole(l)
+      .map((id) => sourceById.get(id)?.name)
+      .filter((n): n is string => !!n);
+    if (names.length > 0) {
       out.push('');
-      out.push(`— *${names.join(' / ')}*`);
+      out.push(`${hasPerFragmentAttribution(l) ? 'Also' : '—'} *${names.join(' / ')}*`);
     }
     const themeNames = l.themeIds
       .map((id) => themeById.get(id)?.name)
