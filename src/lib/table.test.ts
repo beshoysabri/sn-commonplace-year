@@ -141,6 +141,20 @@ describe('to a spreadsheet and back', () => {
     expect(readClipboard('One\nTwo\n', null, 'text')).toEqual([['One\nTwo']]);
     expect(readClipboard('One\nTwo\n', null, 'who')).toEqual([['One'], ['Two']]);
   });
+
+  it('the empty lines between paragraphs are no cells, and empty none', () => {
+    expect(readPaste('Kabir\n\nRumi\n\n\nHafez\n', '', 'who', y).cells).toEqual([['Kabir'], ['Rumi'], ['Hafez']]);
+    expect(readPaste('Kabir\n\nRumi\nHafez', '<p>Kabir</p><p>Rumi<br>Hafez</p>', 'who', y).cells).toEqual([['Kabir'], ['Rumi'], ['Hafez']]);
+    // A column with a gap in it keeps its gap.
+    expect(readPaste('Kabir\nRumi\n\nHafez', '', 'who', y).cells).toEqual([['Kabir'], ['Rumi'], [''], ['Hafez']]);
+  });
+
+  it('a verse in a cell stays one cell in Excel', () => {
+    const { html } = copyBlock(setCell(y, y.lessons[0].id, 'text', 'One\nTwo').data, { rows: ids(y, '23#1', '23#2'), columns: ['text', 'who'] }, false);
+    expect(html).toMatch(/^<style>br \{ mso-data-placement: same-cell; \}<\/style><table /);
+    expect(rowsFromHtml(html)![0][0]).toBe('One\nTwo');
+    expect(readPaste('', html, 'text', y).cells![0][0]).toBe('One\nTwo');
+  });
 });
 
 describe('a number as he types it', () => {
