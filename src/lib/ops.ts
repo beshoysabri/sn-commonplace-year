@@ -9,7 +9,7 @@ import { createNewReference, createNewSource, createNewTheme } from './data';
 import { splitSynthesis } from './fragments';
 import { mergeFields, sameContent } from './identity';
 import { compareNumbers, numberWriter } from './numbering';
-import { fingerprint, likeness, probablySameName, textKey } from './similar';
+import { cleanName, fingerprint, isRespelled, likeness, textKey } from './similar';
 import type {
   CommonplaceYear,
   Lesson,
@@ -78,7 +78,7 @@ export function ensureNamed(
   const made: Entity[] = [];
   const ids: UUID[] = [];
   for (const raw of names) {
-    const name = raw.replace(/\s+/g, ' ').trim();
+    const name = cleanName(raw);
     if (!name) continue;
     const key = textKey(name);
     let id = exact.get(name) ?? (key ? loose.get(key) : undefined);
@@ -295,7 +295,7 @@ const named = (e: Entity, name: string): Entity => ('title' in e ? { ...e, title
 export function putEntity(data: CommonplaceYear, kind: LinkKind, was: Entity, form: Entity, begun: boolean): CommonplaceYear {
   const list = data[kind] as Entity[];
   const there = list.find((e) => e.id === form.id);
-  const name = entityName(form).replace(/\s+/g, ' ').trim();
+  const name = cleanName(entityName(form));
   const free = !!name && !nameTaken(data, kind, form.id, name);
   if (!there) {
     // Removed on another device in the meantime: back, if something was changed here.
@@ -359,8 +359,9 @@ function joinedNotes(kept: Entity, gone: Entity): object {
 
 /**
  * After names were changed on lessons: a corrected spelling keeps the page of
- * the person, theme or book it was; an entry that was nothing but a name goes
- * with its last lesson.
+ * the person or book it was; an entry that was nothing but a name goes with its
+ * last lesson. Any other that has something written on its page stays, without
+ * a lesson: whether the two are one is his to say.
  */
 export function tidyNames(before: CommonplaceYear, after: CommonplaceYear): CommonplaceYear {
   let year = after;
@@ -378,7 +379,7 @@ export function tidyNames(before: CommonplaceYear, after: CommonplaceYear): Comm
           !known.has(e.id) &&
           lessons.length > 0 &&
           lessons.every((id) => has.get(e.id)?.has(id)) &&
-          probablySameName(entityName(e), entityName(old)),
+          (kind === 'themes' ? textKey(entityName(e)) === textKey(entityName(old)) : isRespelled(entityName(e), entityName(old))),
       );
       if (corrected) {
         const name = entityName(corrected);

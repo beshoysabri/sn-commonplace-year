@@ -195,6 +195,26 @@ describe('tidyNames', () => {
     expect(next.sources.some((s) => s.name === 'Alan Watts')).toBe(true);
   });
 
+  it('a name that only looks like it, or holds it, is another one', () => {
+    for (const [was, now] of [['Jung', 'Emma Jung'], ['John Smith', 'Joan Smith'], ['Epictitus', 'Epictetus'], ['Homer', 'Homer Simpson']]) {
+      const y = createSampleYear();
+      y.sources.find((s) => s.name === 'Alan Watts')!.name = was;
+      const next = rename(y, '23#4', now);
+      expect(next.sources.find((s) => s.name === was), was).toMatchObject({ lifeYears: '1915–1973' });
+      expect(next.sources.find((s) => s.name === now)!.lifeYears, now).toBeUndefined();
+    }
+  });
+
+  it('a theme changed by one letter is another theme; other capitals are the same', () => {
+    const tag = (y: CommonplaceYear, name: string) => {
+      const { data, ids } = ensureNamed(y, 'themes', [name]);
+      return tidyNames(y, { ...data, lessons: data.lessons.map((l) => (l.number === '23#2' ? { ...l, themeIds: ids } : l)) });
+    };
+    const y = createSampleYear();
+    y.themes[0].name = 'daily living';
+    expect(tag(y, 'daily loving').themes.map((t) => [t.name, !!t.description])).toEqual([['daily living', true], ['ego', true], ['method', false], ['daily loving', false]]);
+  });
+
   it('an entry that was only a name goes with its last lesson', () => {
     const y = createSampleYear();
     const merlin = y.sources.find((s) => s.name === 'Merlin')!;
@@ -259,5 +279,15 @@ describe('withBody', () => {
   it('names for the whole lesson stay when the text changes', () => {
     const l3 = lesson(y, '23#3');
     expect(names(y, withBody(l3, 'Short. /\nTwo.').sourceIds)).toEqual(['Carl Jung']);
+  });
+});
+
+describe('ensureNamed', () => {
+  it('knows a name with marks inside that nobody sees, and keeps a new one without them', () => {
+    const y = createSampleYear();
+    const hidden = (name: string) => `${name.slice(0, 3)}${String.fromCodePoint(0x200b, 0xad)}${name.slice(3)}`;
+    const { data, ids } = ensureNamed(y, 'sources', [hidden('Alan Watts'), hidden('Seneca')]);
+    expect(ids[0]).toBe(id(y, 'Alan Watts'));
+    expect(data.sources.map((s) => s.name)).toEqual([...y.sources.map((s) => s.name), 'Seneca']);
   });
 });
