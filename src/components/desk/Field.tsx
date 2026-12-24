@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { insertText, useGrow, whenLeft } from '../../lib/hooks';
+import { insertText, useGrow, useText, whenLeft } from '../../lib/hooks';
 import { COLUMNS, type ColumnId } from '../../lib/table';
 import { PROSE } from './typing';
 
@@ -52,6 +52,7 @@ export function Field({ column, name, text, open, typed, picks, silent, locked, 
   /** A word still being composed, in a cell whose names are picked. */
   const [word, setWord] = useState<string | null>(null);
   const shown = open ? (typed ?? text) : (word ?? waiting(column, text));
+  useText(ref, shown);
   useGrow(ref, shown, open);
   useLayoutEffect(() => {
     const el = ref.current!;
@@ -74,7 +75,6 @@ export function Field({ column, name, text, open, typed, picks, silent, locked, 
         ref={ref}
         rows={1}
         className={open ? `cp-cell-editor cp-cell-editor-${column}` : 'cp-table-catcher'}
-        value={shown}
         readOnly={locked}
         dir="auto"
         enterKeyHint={PROSE.has(column) ? 'enter' : 'done'}

@@ -335,8 +335,10 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
       typing.current?.forget();
       typing.current = null;
       setWriting(null);
-      const result = pasteBlock(store.getSnapshot().data, [[text]], block, { rows: rows.map((l) => l.id), columns });
-      store.change(`Fill ${result.cells} cells`, result.data, { toast: `${result.cells} cells filled.` });
+      const now = store.getSnapshot().data;
+      const result = pasteBlock(now, [[text]], block, { rows: rows.map((l) => l.id), columns });
+      const said = sayPasted(result, now, 'filled');
+      if (!store.change(`Fill ${result.cells} cells`, result.data, { toast: said }) && !locked) store.toast(said);
       return;
     }
     // Where it goes on is settled before anything is written: a new number moves the lesson away.
@@ -380,12 +382,14 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
     if (!mark || !block) return;
     if (locked) return sayLocked();
     const { text, cells, heading, columns: named } = readPaste(plain, html, mark.at.column, data);
-    if (text !== undefined && block.rows.length === 0) return begun(text);
     const values = cells ?? (text === undefined ? [] : [[text]]);
-    if (values.length === 0) return;
+    const last = block.rows.length === 0; // the empty last row
+    if (values.length === 0 || (last && !values.flat().some((v) => v.trim()))) return store.toast('There is nothing to paste.');
+    if (last && text !== undefined) return begun(text);
     if (named ? named.includes('number') : hasNumbers(values, data)) {
-      const page = cellsToText(heading ? [heading, ...values] : values, data);
+      const page = cellsToText(heading ? [heading, ...values] : values, data, true);
       if (page) onPage(page, 'These cells carry lesson numbers, so they are matched by them. Look before they go in.');
+      else store.toast('These cells hold nothing but numbers.');
       return;
     }
     const result = pasteBlock(data, values, block.rows.length > 0 ? block : { rows: [], columns: [mark.at.column] }, { rows: rows.map((l) => l.id), columns }, named ?? null);
@@ -446,7 +450,7 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
       if (rows.length > 0) setMarked(stretch(oneCell({ row: rows[0].id, column: columns[0] }), { row: rows[rows.length - 1].id, column: columns[columns.length - 1] }, sheet));
     } else if (ctrl && key === 'd') {
       e.preventDefault();
-      if (!block || locked) return;
+      if (!block) return;
       // One cell: the one above it is copied down.
       const above = rows[rows.findIndex((l) => l.id === mark.at.row) - 1];
       const down = block.rows.length > 1 || !above ? block : { ...block, rows: [above.id, ...block.rows] };
@@ -602,10 +606,11 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
   const [steady] = useState(actions);
 
   const widths = columns.map((c) => {
+    if (c === 'number') return 'var(--cp-number)';
     const { width, least } = COLUMNS.find((x) => x.id === c)!;
     return `minmax(${least}px, ${c === 'text' ? '1fr' : c === 'reflection' || c === 'title' || c === 'original' ? '0.7fr' : `${width}px`})`;
   });
-  const least = columns.reduce((sum, c) => sum + COLUMNS.find((x) => x.id === c)!.least, 0);
+  const least = columns.reduce((sum, c) => sum + (c === 'number' ? 0 : COLUMNS.find((x) => x.id === c)!.least), 0);
 
   return (
     <div
@@ -621,7 +626,7 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
         e.stopPropagation();
         onSelect(new Set());
       }}
-      style={{ '--cp-columns': widths.join(' '), '--cp-table-width': `${least}px` } as React.CSSProperties}
+      style={{ '--cp-columns': widths.join(' '), '--cp-table-width': `calc(${least}px + var(--cp-number))` } as React.CSSProperties}
     >
       {!mark && (
         <div

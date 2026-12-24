@@ -305,12 +305,14 @@ function Head({ page, onPage, state, store, children }: { page: DeskPage; onPage
       </div>
       <span className="cp-spacer" />
       {children}
-      <button type="button" className="cp-icon-btn" disabled={!state.undo} onClick={() => store.undo()} aria-label="Undo" title={state.undo ? `Undo: ${state.undo}` : 'Nothing to undo'}>
-        <UndoIcon size={15} />
-      </button>
-      <button type="button" className="cp-icon-btn" disabled={!state.redo} onClick={() => store.redo()} aria-label="Redo" title={state.redo ? `Redo: ${state.redo}` : 'Nothing to redo'}>
-        <RedoIcon size={15} />
-      </button>
+      <span className="cp-desk-steps">
+        <button type="button" className="cp-icon-btn" disabled={!state.undo} onClick={() => store.undo()} aria-label="Undo" title={state.undo ? `Undo: ${state.undo}` : 'Nothing to undo'}>
+          <UndoIcon size={15} />
+        </button>
+        <button type="button" className="cp-icon-btn" disabled={!state.redo} onClick={() => store.redo()} aria-label="Redo" title={state.redo ? `Redo: ${state.redo}` : 'Nothing to redo'}>
+          <RedoIcon size={15} />
+        </button>
+      </span>
     </div>
   );
 }

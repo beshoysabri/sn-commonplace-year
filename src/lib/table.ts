@@ -10,9 +10,8 @@ import { createNewLesson } from './data';
 import { numberDispenser } from './numbering';
 import { knownIn, lessonOf } from './reading';
 import { findColumns, isLessonNumber, lessonsFromRows, rowsFromHtml, rowsFromText, looksLikeCells, type Column as Read, type Row } from './reading/cells';
-import { readWorks } from './reading/lesson';
 import { readWho } from './reading/names';
-import { isYes, normalizeBreaks, readDate, splitItems, western } from './reading/text';
+import { isYes, normalizeBreaks, readDate, splitMarked, western } from './reading/text';
 import type { CommonplaceYear, Lesson, UUID } from '../types/commonplace';
 
 export type ColumnId = 'number' | 'text' | 'who' | 'themes' | 'from' | 'date' | 'title' | 'reflection' | 'original';
@@ -25,9 +24,9 @@ export interface Column {
   least: number;
 }
 
-/** In the order they stand; the first six fit a pane of 800 pixels. */
+/** In the order they stand; the first six fit a pane of 800 pixels. The number's width grows with the text: see desk.css. */
 export const COLUMNS: Column[] = [
-  { id: 'number', label: 'Number', width: 84, least: 78 },
+  { id: 'number', label: 'Number', width: 78, least: 78 },
   { id: 'text', label: 'Text', width: 280, least: 226 },
   { id: 'who', label: 'Who', width: 150, least: 108 },
   { id: 'themes', label: 'Themes', width: 130, least: 96 },
@@ -122,16 +121,17 @@ export function setCell(data: CommonplaceYear, id: UUID, column: ColumnId, raw: 
       return { data: year, ...(problems.length > 0 ? { problem: problems[0] } : {}) };
     }
     case 'themes': {
-      const { data: year, ids } = ensureNamed(data, 'themes', splitItems(oneSign(text, '،', ','), ','));
+      const { data: year, ids } = ensureNamed(data, 'themes', itemsIn(data.themes.map((t) => t.name), text, ',').map((x) => x.text));
       return one((l) => ({ ...l, themeIds: ids }), year);
     }
     case 'from': {
-      const { data: year, ids } = ensureNamed(data, 'references', readWorks(oneSign(text, '؛', ';'), true).map((w) => w.title));
+      const { data: year, ids } = ensureNamed(data, 'references', itemsIn(data.references.map((r) => r.title), text, ';').map((x) => x.text));
       return one((l) => ({ ...l, referenceIds: ids }), year);
     }
     case 'who': {
       const quotes = splitSynthesis(lesson.body).length;
-      const read = readWho(keepWhole(data, text), quotes, () => true);
+      const known = keepWhole(data.sources.map((s) => s.name), text, /[;؛/\\]/, '[;؛]\\s*|\\s/\\s+');
+      const read = readWho(known, quotes, () => true);
       let year = data;
       const link = (names: string[]) => {
         const made = ensureNamed(year, 'sources', names.map(meant));
@@ -153,13 +153,27 @@ export function setCell(data: CommonplaceYear, id: UUID, column: ColumnId, raw: 
 /** The Arabic comma or semicolon for ours, but not inside a name that stands in quotation marks. */
 const oneSign = (text: string, arabic: string, ours: string) => text.replace(new RegExp(`"(?:[^"]|"")*"|${arabic}`, 'g'), (m) => (m === arabic ? ours : m));
 
-/** A name that is here already stays one, also with a slash in it: "Latin/English proverb" is not two people. */
-function keepWhole(data: CommonplaceYear, text: string): string {
+/**
+ * The names in a field, each for itself: a comma divides themes, a semicolon
+ * people and books, ours or the Arabic one. A name that is here already stays
+ * whole, also with such a sign in it, and so does one in quotation marks.
+ */
+export function itemsIn(names: string[], text: string, sign: ',' | ';'): Array<{ text: string; quoted: boolean }> {
+  const arabic = sign === ',' ? '،' : '؛';
+  const either = `[${sign}${arabic}]`;
+  return splitMarked(oneSign(keepWhole(names, text, new RegExp(either), `${either}\\s*`), arabic, sign), sign);
+}
+
+/**
+ * A name that is here already stays one, also with a sign in it that divides
+ * names: "Latin/English proverb" is not two people. `between` is what stands
+ * between two names; the longest is found first, for one may hold another.
+ */
+function keepWhole(names: string[], text: string, dividing: RegExp, between: string): string {
   let safe = text;
-  for (const { name } of data.sources) {
-    if (!/[/\\]/.test(name)) continue;
-    const there = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    safe = safe.replace(new RegExp(`(^|[;؛]\\s*|\\s/\\s+)${there}(?=\\s*(?:$|[;؛]|\\s/\\s))`, 'giu'), (_, before: string) => `${before}"${name.replace(/"/g, '""')}"`);
+  for (const name of names.filter((n) => dividing.test(n)).sort((a, b) => b.length - a.length)) {
+    const there = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[,،]/g, '[,،]').replace(/[;؛]/g, '[;؛]');
+    safe = safe.replace(new RegExp(`(^|${between})${there}(?=\\s*(?:$|${between}))`, 'giu'), (_, before: string) => `${before}"${name.replace(/"/g, '""')}"`);
   }
   return safe;
 }
@@ -262,10 +276,19 @@ export function fillDown(data: CommonplaceYear, { rows, columns }: Block): Commo
   let year = data;
   for (const c of columns) {
     if (c === 'number') continue;
-    const text = cellText(data, first, c);
-    for (const id of rows.slice(1)) year = setCell(year, id, c, text).data;
+    if (c === 'who' || c === 'themes' || c === 'from') year = updateLessons(year, rows.slice(1), (l) => withLinksOf(first, l, c));
+    else for (const id of rows.slice(1)) year = setCell(year, id, c, cellText(data, first, c)).data;
   }
   return tidyNames(data, year);
+}
+
+/** The very same people, themes or books: they are not looked up by their names, which may be written alike. */
+function withLinksOf(first: Lesson, lesson: Lesson, column: 'who' | 'themes' | 'from'): Lesson {
+  if (column === 'themes') return { ...lesson, themeIds: first.themeIds };
+  if (column === 'from') return { ...lesson, referenceIds: first.referenceIds };
+  // Names stand by their quotes where both have as many of them; else they are for the lesson as a whole.
+  const slots = first.bodyAttributions?.length === splitSynthesis(lesson.body).length ? first.bodyAttributions : [];
+  return withSlots(lesson, slots, slots.length > 0 ? sourcesOfTheWhole(first) : first.sourceIds);
 }
 
 // ---------------------------------------------------------------
@@ -310,10 +333,11 @@ const LIST_MARK = /^\s*(?:\d{1,3}[.)]|[-*•▪·o◦●])\s+(?=\S)/;
  * What the clipboard holds, as rows. A tab makes cells only where rows of them
  * stand under each other: behind a bullet or in front of a verse it is part of
  * the text, and the text goes whole into one cell. Names come one to a line.
+ * With `prose` it is known to be a text, whatever tabs are in it.
  */
-export function readClipboard(text: string, table: string[][] | null, column: ColumnId): string[][] {
+export function readClipboard(text: string, table: string[][] | null, column: ColumnId, prose = false): string[][] {
   if (table) return table;
-  const rows = text.includes('\t') ? rowsFromText(text.replace(/\n$/, '')) : [];
+  const rows = !prose && text.includes('\t') ? rowsFromText(text.replace(/\n$/, '')) : [];
   if (looksLikeCells(rows)) return rows.map((r) => r.cells);
   const plain = normalizeBreaks(text).replace(/\n+$/, '');
   return LONG.has(column) ? [[plain]] : plain.split('\n').map((l) => [l.replace(LIST_MARK, '')]);
@@ -347,7 +371,12 @@ export function readPaste(plain: string, html: string, column: ColumnId, data: C
   const doc = html.includes('<') ? new DOMParser().parseFromString(html, 'text/html') : null;
   const own = doc?.querySelector('[data-commonplace-columns]');
   if (own && !own.matches('table')) return { text: plain };
-  const cells = readClipboard(bareCell(plain, html), doc && isOnlyTable(doc) ? rowsFromHtml(html) : null, column);
+  const table = doc && isOnlyTable(doc) ? rowsFromHtml(html) : null;
+  // A picture, or nothing: that empties no cell.
+  if (!plain.trim() && (!table || doc!.querySelector('img'))) return {};
+  // Word and web pages say what they copy: without a table in it, a tab only stands between two halves of a verse.
+  const prose = !!doc && !doc.querySelector('table, pre, code') && !/monospace/i.test(html);
+  const cells = readClipboard(bareCell(plain, html), table, column, prose);
   if (cells.length === 0) return {};
   if (cells.length === 1 && cells[0].length === 1) return { text: cells[0][0] };
   if (own) {
@@ -468,11 +497,12 @@ export function pasteBlock(
 /**
  * Cells as lessons in our own text, for the Write page: a readable line can
  * be corrected, a row of tabs can't. An empty cell under a column that is
- * there empties the field, if the lesson has one.
+ * there empties the field, if the lesson has one. `sure`: these are cells, also
+ * when most of them are empty.
  */
-export function cellsToText(rows: string[][], data: CommonplaceYear): string | null {
+export function cellsToText(rows: string[][], data: CommonplaceYear, sure = false): string | null {
   const list: Row[] = rows.map((cells, i) => ({ cells, lines: [i, i] }));
-  if (!looksLikeCells(list)) return null;
+  if (!sure && !looksLikeCells(list)) return null;
   const known = new Map(data.lessons.map((l) => [numberKey(l.number), l]));
   const lessons = lessonsFromRows(list, knownIn(data));
   if (lessons.length === 0) return null;

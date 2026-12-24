@@ -17,6 +17,8 @@ import type { CommonplaceYear, Lesson, UUID } from '../../types/commonplace';
 import { meantBy, newNames } from './kinds';
 
 const SAVE_DELAY = 400;
+/** Who types without a pause is saved every so often all the same. */
+const LONGEST_DELAY = 2000;
 
 /** Passages: typing over them adds to them, a stray key must not wipe the words. */
 export const PROSE = new Set<ColumnId>(['text', 'reflection', 'original']);
@@ -56,6 +58,8 @@ export class Typing {
   private cell: string | null;
   private saved: string | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  /** When the first letter was typed that is not saved yet. */
+  private since: number | null = null;
   private busy = false;
   /** Changed here and on another device. */
   private both = false;
@@ -126,7 +130,8 @@ export class Typing {
     this.timer = null;
     // A cleared field is mostly about to be written anew: the old words go when he leaves it empty.
     if (WAITS.has(this.column) || !this.text.trim()) return;
-    this.timer = setTimeout(() => this.save(), SAVE_DELAY);
+    this.since ??= Date.now();
+    this.timer = setTimeout(() => this.save(), Math.min(SAVE_DELAY, this.since + LONGEST_DELAY - Date.now()));
   }
 
   private read(year: CommonplaceYear): string | null {
@@ -141,7 +146,7 @@ export class Typing {
 
   private save(): string | undefined {
     if (this.timer) clearTimeout(this.timer);
-    this.timer = null;
+    this.timer = this.since = null;
     if (this.text === this.saved) return undefined;
     const now = this.store.getSnapshot().data;
     // Nothing else has changed since the last time: all of it is written as if in one go, so

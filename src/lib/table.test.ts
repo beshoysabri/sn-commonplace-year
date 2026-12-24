@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createSampleYear } from './data';
+import { createNewTheme, createSampleYear } from './data';
 import { makePlan } from './plan';
 import { rowsFromHtml } from './reading/cells';
 import { bareCell, cellsToText, cellText, clearBlock, copyBlock, fillDown, hasNumbers, pasteBlock, readClipboard, readPaste, setCell, swapNumbers, type ColumnId } from './table';
@@ -188,6 +188,42 @@ describe('names in a cell', () => {
     expect(filled.sources.map((s) => s.name).filter((n) => /Latin|English/.test(n))).toEqual(['Latin/English proverb']);
   });
 
+  it('with a sign in it that divides names is one name, however it is written into a cell', () => {
+    const sample = createSampleYear();
+    const [a, b] = ids(sample, '23#1', '23#3');
+    const names = { themes: ['المزمور ٢٣', 'خوف، رعدة', 'خوف، رعدة، رجاء', 'calm, quiet', '#one'], from: ['Faust; A Tragedy', 'كليلة؛ ودمنة', 'Work / Life'], who: ['Martin Luther King, Jr.', 'AC / DC', 'Latin/English proverb', 'أبو؛ حيان'] };
+    const quoted = (list: string[]) => list.map((n) => `"${n}"`);
+    for (const [column, sign] of [['themes', ', '], ['from', '; '], ['who', '; ']] as const) {
+      const y = setCell(sample, a, column, quoted(names[column]).join(sign)).data;
+      const list = y[column === 'who' ? 'sources' : column === 'from' ? 'references' : 'themes'];
+      const has = (year: CommonplaceYear, id: string) => {
+        const l = year.lessons.find((x) => x.id === id)!;
+        return (column === 'who' ? l.sourceIds : column === 'from' ? l.referenceIds : l.themeIds).map((x) => list.findIndex((e) => e.id === x));
+      };
+      const all = has(y, a);
+      expect([new Set(all).size, all.includes(-1)], column).toEqual([names[column].length, false]);
+      expect(has(fillDown(y, { rows: [a, b], columns: [column] }), b), `${column} filled down`).toEqual(all);
+      // Copied and pasted, and typed without the marks: one after the other, and all in one field.
+      expect(has(setCell(y, b, column, cellText(y, y.lessons.find((l) => l.id === a)!, column)).data, b), `${column} pasted`).toEqual(all);
+      names[column].forEach((n, i) => expect(has(setCell(y, b, column, n).data, b), n).toEqual([all[i]]));
+      if (column !== 'who') expect(has(setCell(y, b, column, names[column].join(sign)).data, b), `${column} typed`).toEqual(all);
+    }
+  });
+
+  it('filled down is the same person or theme, not another one that is written alike', () => {
+    const sample = createSampleYear();
+    const [a, b] = ids(sample, '23#1', '23#3');
+    const [plain, plus] = [createNewTheme('C'), createNewTheme('C++')];
+    const y = setLink({ ...sample, themes: [...sample.themes, plain, plus] }, [a], 'themes', plus.id, true);
+    expect(lesson(fillDown(y, { rows: [a, b], columns: ['themes'] }), '23#3').themeIds).toEqual(lesson(y, '23#1').themeIds);
+    // Names stand by their quotes where there are as many, and else belong to the lesson.
+    const both = ids(sample, '23#2', '23#4');
+    const five = setCell(sample, both[1], 'text', lesson(sample, '23#2').body).data;
+    expect(cell(fillDown(five, { rows: both, columns: ['who'] }), '23#4', 'who')).toBe(cell(five, '23#2', 'who'));
+    const one = lesson(fillDown(sample, { rows: both, columns: ['who'] }), '23#4');
+    expect([one.sourceIds, one.bodyAttributions]).toEqual([lesson(sample, '23#2').sourceIds, undefined]);
+  });
+
   it('correcting one leaves the others where they were', () => {
     const y = createSampleYear();
     const id = lesson(y, '23#2').id;
@@ -231,6 +267,15 @@ describe('what a paste is', () => {
     const page = 'Self-Reliance\nTo be yourself.\nAuthor\tYear\nEmerson\t1841\nAnd that is all.';
     expect(readPaste(page, `<h2>Self-Reliance</h2><p>To be yourself.</p>${table([['Author', 'Year'], ['Emerson', '1841']])}<p>And that is all.</p>`, 'text', y)).toEqual({ text: page });
     expect(readPaste('•\tKabir\n•\tRumi', '', 'who', y)).toEqual({ cells: [['Kabir'], ['Rumi']] });
+  });
+
+  it('a verse with a tab between its halves is a text where the copy says so', () => {
+    const verse = 'على قدر أهل العزم تأتي العزائم\tوتأتي على قدر الكرام المكارم\nوتعظم في عين الصغير صغارها\tوتصغر في عين العظيم العظائم';
+    const html = `<html><body>${verse.split('\n').map((l) => `<p class="MsoNormal" dir="RTL">${l.replace('\t', '<span style="mso-tab-count:1"> </span>')}</p>`).join('')}</body></html>`;
+    expect(readPaste(verse, html, 'text', y)).toEqual({ text: verse });
+    // Rows from an answer in a chat stand in a block of code: those are cells.
+    const rows = 'The river flows.\tKabir\nWhat you seek is seeking you.\tRumi';
+    expect(readPaste(rows, `<pre><code>${rows}</code></pre>`, 'text', y).cells).toEqual([['The river flows.', 'Kabir'], ['What you seek is seeking you.', 'Rumi']]);
   });
 
   it('cells are cells, with the names of their columns when these stand above them', () => {

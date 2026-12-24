@@ -19,19 +19,29 @@ export function useEvent<A extends unknown[], R>(fn: (...args: A) => R): (...arg
  * or another part of Standard Notes, where this editor is a frame.
  */
 let away = false;
+/** Something in here is being pressed at this moment. */
+let pressing = false;
 if (typeof window !== 'undefined') {
   window.addEventListener('blur', () => (away = true));
   window.addEventListener('focus', () => (away = false));
+  const press = () => {
+    pressing = true;
+    setTimeout(() => (pressing = false));
+  };
+  window.addEventListener('mousedown', press, true);
 }
 
 /**
  * For `onBlur`: calls back when the focus has gone somewhere else in here. When
  * the window has lost it he may only have gone to copy a line, and the field
  * waits for him. (A frame says so a moment after the field has lost it.)
+ *
+ * After a press it is certain, and must not wait: Safari gives a button no focus
+ * and says nothing about it, and what he pressed, perhaps Undo, acts right away.
  */
 export function whenLeft(e: React.FocusEvent<HTMLElement>, left: () => void) {
   const field = e.currentTarget;
-  if (e.relatedTarget) left();
+  if (e.relatedTarget || pressing) left();
   // By then the field may be gone, and another one open in its place.
   else setTimeout(() => !away && field.isConnected && document.activeElement !== field && left());
 }
@@ -62,6 +72,37 @@ export function useMedia(query: string): boolean {
 
 /** Below this the Table is a list of cards. */
 export const NARROW = '(max-width: 699px)';
+
+/** Tells the stylesheet how high something is, for what has to keep clear of it. */
+export function useHeight(ref: RefObject<HTMLElement | null>, name: `--${string}`) {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const app = el?.closest<HTMLElement>('.app');
+    if (!el || !app || typeof ResizeObserver === 'undefined') return;
+    const seen = new ResizeObserver(() => app.style.setProperty(name, `${el.offsetHeight}px`));
+    seen.observe(el);
+    return () => {
+      seen.disconnect();
+      app.style.removeProperty(name);
+    };
+  }, [ref, name]);
+}
+
+/** Scrolling glides, except for who asked his device for less motion. */
+export const glide = (): ScrollBehavior => (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
+
+/**
+ * What a text area shows, in place of React's `value`: it holds its text itself
+ * and is only corrected where it differs. Under `value` each letter also
+ * rewrites the element's content, and a theme that styles by `:has()`, as
+ * Levanta does, then goes through every lesson on the page again.
+ */
+export function useText(ref: RefObject<HTMLTextAreaElement | null>, text: string) {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el && el.value !== text) el.value = text;
+  });
+}
 
 /** A text area that is as tall as its text, also when the phone is turned or its font arrives. */
 export function useGrow(ref: RefObject<HTMLTextAreaElement | null>, value: string, on = true) {

@@ -22,6 +22,8 @@ interface PickerProps {
 }
 
 const MOST = 320;
+/** What is written alike is one; a name of signs or pictures alone is only like itself. */
+const keyOf = (e: Entity) => textKey(entityName(e)) || entityName(e);
 
 /**
  * Names to tick. What is typed is taken as it is typed, unless it begins one
@@ -55,9 +57,9 @@ export function Picker({ kind, data, lessons, anchor, query = '', onPick, onClos
   const names = useMemo(() => {
     const now = new Map((data[kind] as Entity[]).map((e) => [e.id, e]));
     const known = new Set(first.map((e) => e.id));
-    const byName = new Map([...now.values()].map((e) => [textKey(entityName(e)), e]));
+    const byName = new Map([...now.values()].map((e) => [keyOf(e), e]));
     const made = [...now.values()].filter((e) => !known.has(e.id));
-    return [...made.filter((e) => !first.some((f) => textKey(entityName(f)) === textKey(entityName(e)))), ...first.map((e) => now.get(e.id) ?? byName.get(textKey(entityName(e))) ?? entityName(e))];
+    return [...made.filter((e) => !first.some((f) => keyOf(f) === keyOf(e))), ...first.map((e) => now.get(e.id) ?? byName.get(keyOf(e)) ?? entityName(e))];
   }, [data, kind, first]);
 
   const typed = useMemo(() => namesTyped(data, kind, text), [data, kind, text]);

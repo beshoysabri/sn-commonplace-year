@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { setImportant, updateLessons, type Entity } from '../../lib/ops';
 import { dirOf } from '../../lib/arabic';
 import { splitSynthesis } from '../../lib/fragments';
-import { useEvent, useGrow, useInSight, useLongPress, whenLeft } from '../../lib/hooks';
+import { glide, useEvent, useGrow, useInSight, useLongPress, useText, whenLeft } from '../../lib/hooks';
 import { CheckIcon, StarFilledIcon, StarOutlineIcon } from '../../lib/icons';
 import { writeDate } from '../../lib/lesson-text';
 import type { Missing } from '../../lib/missing';
@@ -198,7 +198,7 @@ function FillNames({ store, data, lesson, above, what }: { store: YearStore; dat
             className="cp-chip cp-chip-quiet"
             disabled={same.length === 0}
             onPointerDown={(ev) => ev.preventDefault()}
-            onClick={() => store.change(`Same ${KIND_WORDS[kind].title.toLowerCase()} on ${lesson.number}`, (y) => updateLessons(y, [lesson.id], (l) => ({ ...l, [FIELD[what]]: [...l[FIELD[what]], ...same] })))}
+            onClick={() => store.change(`Same ${KIND_WORDS[kind].many} on ${lesson.number}`, (y) => updateLessons(y, [lesson.id], (l) => ({ ...l, [FIELD[what]]: [...l[FIELD[what]], ...same] })))}
           >
             Same as above
           </button>
@@ -214,6 +214,7 @@ function FillText({ store, data, lesson, what }: { store: YearStore; data: Commo
   const typing = useRef<Typing | null>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const text = typed ?? cellText(data, lesson, what);
+  useText(area, text);
   useGrow(area, text);
   const hint = { date: '12 Mar', title: 'Your one-line version', reflection: 'What it means to you', who: 'A / B, a name for each quote' }[what as 'date' | 'title' | 'reflection' | 'who'];
 
@@ -245,7 +246,6 @@ function FillText({ store, data, lesson, what }: { store: YearStore; data: Commo
 
   const common = {
     className: 'cp-input',
-    value: text,
     placeholder: hint,
     'aria-label': `${what} of ${lesson.number}`,
     dir: 'auto' as const,
@@ -256,7 +256,7 @@ function FillText({ store, data, lesson, what }: { store: YearStore; data: Commo
       {what === 'reflection' ? (
         <textarea ref={area} rows={2} {...common} onChange={(e) => type(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && putBack()} />
       ) : (
-        <input {...common} enterKeyHint="next" onChange={(e) => type(e.target.value)} onKeyDown={(e) => (e.key === 'Escape' ? putBack() : onNext(e, commit))} />
+        <input {...common} value={text} enterKeyHint="next" onChange={(e) => type(e.target.value)} onKeyDown={(e) => (e.key === 'Escape' ? putBack() : onNext(e, commit))} />
       )}
     </div>
   );
@@ -274,5 +274,5 @@ function onNext(e: React.KeyboardEvent<HTMLInputElement>, commit: () => void) {
     return;
   }
   field.focus({ preventScroll: true });
-  next!.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  next!.scrollIntoView({ block: 'start', behavior: glide() });
 }

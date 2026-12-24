@@ -1,8 +1,7 @@
 import { ensureNamed, entityName, linkedIds, setLink, tidyNames, type Entity, type LinkKind } from '../../lib/ops';
-import { splitMarked } from '../../lib/reading/text';
 import { fold, textKey } from '../../lib/similar';
 import type { YearStore } from '../../lib/store';
-import { COLUMNS, type Pasted } from '../../lib/table';
+import { COLUMNS, itemsIn, type Pasted } from '../../lib/table';
 import type { CommonplaceYear, UUID } from '../../types/commonplace';
 
 export const KIND_WORDS: Record<LinkKind, { title: string; one: string; many: string; add: string }> = {
@@ -56,8 +55,7 @@ export function namesTyped(data: CommonplaceYear, kind: LinkKind, typed: string)
   if (!typed.trim()) return [];
   const whole = same(list, typed);
   if (whole) return [whole];
-  const items = splitMarked(typed.replace(/،/g, ',').replace(/؛/g, ';'), kind === 'themes' ? ',' : ';');
-  const names = items.flatMap(({ text, quoted }) =>
+  const names = itemsIn(list.map(entityName), typed, kind === 'themes' ? ',' : ';').flatMap(({ text, quoted }) =>
     quoted ? [same(list, text) ?? text] : (kind === 'themes' ? [text] : apart(list, text)).map((name) => meantBy(list, kind, name) ?? name),
   );
   const key = (n: Entity | string) => (typeof n === 'string' ? flat(n) : n.id);
@@ -113,12 +111,17 @@ export function sayNames(names: string[]): string {
   return said.length < 2 ? said.join('') : `${said.slice(0, -1).join(', ')} and ${said[said.length - 1]}`;
 }
 
-/** The names a change has made, for a message: a new name may be a slip. */
+/** The names that a change has made. */
+function madeIn(before: CommonplaceYear, after: CommonplaceYear, kind: LinkKind): string[] {
+  const had = new Set((before[kind] as Entity[]).map((e) => e.id));
+  return (after[kind] as Entity[]).filter((e) => !had.has(e.id)).map(entityName);
+}
+
+/** They are said in a message: a new name may be a slip. */
 export function newNames(before: CommonplaceYear, after: CommonplaceYear): string {
   return (['sources', 'references', 'themes'] as const)
     .flatMap((kind) => {
-      const had = new Set((before[kind] as Entity[]).map((e) => e.id));
-      const made = (after[kind] as Entity[]).filter((e) => !had.has(e.id)).map(entityName);
+      const made = madeIn(before, after, kind);
       const { one, many } = KIND_WORDS[kind];
       if (made.length === 0) return [];
       if (made.length === 1) return [`${sayNames(made)} is a new ${one}.`];
@@ -163,21 +166,21 @@ export function link(
 const times = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /** What a paste did, and what it could not do: "10 cells pasted, 2 lessons added, 4 cells had no place." */
-export function sayPasted(p: Pasted, before: CommonplaceYear): string {
+export function sayPasted(p: Pasted, before: CommonplaceYear, done: 'pasted' | 'filled' = 'pasted'): string {
   const news = (['sources', 'references', 'themes'] as const).flatMap((kind) => {
-    const n = p.data[kind].length - before[kind].length;
+    const n = madeIn(before, p.data, kind).length;
     return n > 0 ? [`${n} new ${n === 1 ? KIND_WORDS[kind].one : KIND_WORDS[kind].many}`] : [];
   });
   const [problem] = p.problems;
   const alone = p.cells + p.refused === 1 && p.added.length + p.noPlace + p.homeless === 0;
   if (alone) return problem ? `${problem}.` : newNames(before, p.data);
   const said = [
-    p.cells > 0 ? `${times(p.cells, 'cell')} pasted` : '',
+    p.cells > 0 ? `${times(p.cells, 'cell')} ${done}` : '',
     p.added.length > 0 ? `${lessonsWord(p.added.length)} added` : '',
     ...news,
     p.homeless > 0 ? `${times(p.homeless, 'row')} had no lesson` : '',
     p.noPlace > 0 ? `${times(p.noPlace, 'cell')} had no place` : '',
-    p.refused > 0 ? `${p.cells > 0 ? `${p.refused} not` : `${times(p.refused, 'cell')} not pasted`}: ${problem}` : (problem ?? ''),
+    p.refused > 0 ? `${p.cells > 0 ? `${p.refused} not` : `${times(p.refused, 'cell')} not ${done}`}: ${problem}` : (problem ?? ''),
   ].filter(Boolean);
   const unseen = p.unseen.map((c) => COLUMNS.find((x) => x.id === c)!.label);
   return `${said.join(', ')}.${unseen.length > 0 ? ` ${unseen.join(' and ')} ${unseen.length === 1 ? 'is' : 'are'} filled too, and not shown here.` : ''}`;
