@@ -24,7 +24,12 @@ const blank = (l: Line) => !l.s.trim();
 export function knownIn(data: CommonplaceYear, year = data.year): ReadOptions {
   const knows = (names: string[]) => {
     const keys = new Set(names.map((n) => textKey(n)).filter(Boolean));
-    return (name: string) => keys.has(textKey(name));
+    // The same words are asked about again and again.
+    const asked = new Map<string, boolean>();
+    return (name: string) => {
+      if (!asked.has(name)) asked.set(name, keys.has(textKey(name)));
+      return asked.get(name)!;
+    };
   };
   const lessons = new Map(data.lessons.map((l) => [numberKey(l.number), l]));
   return {
@@ -50,7 +55,8 @@ export function readLessons(raw: string, options: ReadOptions): Reading {
   const reading: Reading = { ...(page.year ? { year: page.year } : {}), ...(page.theme ? { theme: page.theme } : {}), lessons: [], leftOut: [...page.left], split: 'one', splits: [] };
   const count = new Map<Split, number>();
   for (const found of page.found) {
-    const lesson = 'lesson' in found ? found.lesson : asWritten(readBlock(found.block, options));
+    const read = 'lesson' in found ? found.lesson : readBlock(found.block, options);
+    const lesson = page.pictures ? asWritten(read) : read;
     if (!lesson) {
       const { start, head, lines: left } = (found as { block: { start?: Line; head?: Line; lines: Line[] } }).block;
       reading.leftOut.push(...(start ?? head ? [(start ?? head)!] : []), ...left);

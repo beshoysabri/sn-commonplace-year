@@ -1,5 +1,6 @@
 /** What other apps leave when text is copied out of them. */
 import { readDate, writesMonthFirst } from './dates';
+import type { ISODate } from '../../types/commonplace';
 import type { Above, Block } from './lesson';
 import { western } from './text';
 import type { Line, ReadOptions } from './types';
@@ -151,7 +152,8 @@ export function readMessage(s: string): Message | null {
   return null;
 }
 
-/** The day of a message. A chat writes all its days the same way round. */
-export function messageDay(message: Message, all: Message[], options: ReadOptions) {
-  return readDate(message.day, options.year, true, writesMonthFirst(all.map((m) => m.day)));
+/** The days of messages. A chat writes all of them the same way round. */
+export function messageDays(all: Message[], options: ReadOptions): (message: Message) => ISODate | null {
+  const monthFirst = writesMonthFirst(all.map((m) => m.day));
+  return (message) => readDate(message.day, options.year, true, monthFirst);
 }

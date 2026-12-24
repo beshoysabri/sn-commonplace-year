@@ -25,7 +25,7 @@ export function readHead(line: string, year: number): { year: number; theme?: st
 }
 
 /** The words of a heading, without the signs that make it one. */
-export const headingText = (s: string) => unmark(s.trim()).replace(/^#{1,6}\s+/, '').replace(/\s*[:：]$/, '').trim();
+export const headingText = (s: string) => unmark(s.trim()).replace(/^#{1,6}\s+/, '').replace(/[:：]$/, '').trim();
 
 export interface Heading {
   above: Above[];

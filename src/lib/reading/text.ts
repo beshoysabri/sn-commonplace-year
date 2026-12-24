@@ -11,7 +11,7 @@ export function cleanLines(raw: string): Line[] {
       '',
     )
     .split('\n')
-    .map((s, n) => ({ s: s.replace(/\s+$/, ''), n }));
+    .map((s, n) => ({ s: s.trimEnd(), n }));
 }
 
 export function normalizeBreaks(raw: string): string {
@@ -29,7 +29,7 @@ export function unmark(s: string): string {
 
 /** Links of a notes app and of Markdown, down to their words. */
 export const unlink = (s: string): string =>
-  s.replace(/\[\[(?:[^\]|]*\|)?([^\]]+)\]\]/g, '$1').replace(/\[([^\]]+)\]\((?:https?:|obsidian:|www\.)[^)\s]*\)/gi, '$1');
+  s.replace(/\[\[(?:[^[\]|]*\|)?([^[\]]+)\]\]/g, '$1').replace(/\[([^[\]]+)\]\((?:https?:|obsidian:|www\.)[^)\s]*\)/gi, '$1');
 
 /** Ends like a sentence. */
 export const SENTENCE_END = /[.!?…؟]["”“»’')]*$/;
@@ -89,16 +89,22 @@ export const isArabic = (s: string): boolean => /^[^\p{L}]*\p{Script=Arabic}/u.t
 
 const TAG = '#\\p{L}[\\p{L}\\p{N}_/-]*';
 const TAG_LINE = new RegExp(`^(?:${TAG}[,،;]?\\s*)+$`, 'u');
-const TAGS_BEHIND = new RegExp(`^(.*?\\S)((?:\\s+${TAG})+)\\s*$`, 'u');
+const ONE_TAG = new RegExp(`^${TAG}$`, 'u');
 
 export const tagsIn = (s: string): string[] => [...s.matchAll(new RegExp(TAG, 'gu'))].map((m) => m[0].slice(1));
 export const isTagLine = (s: string): boolean => TAG_LINE.test(s);
 
 /** Hashtags at the end of a line are its themes; inside a sentence they are words. */
 export function tagsBehind(line: string): { text: string; tags: string[] } {
-  const m = TAGS_BEHIND.exec(line);
+  if (!line.includes('#')) return { text: line, tags: [] };
+  // Words, and what is between them.
+  const parts = line.trimEnd().split(/(\s+)/);
+  let at = parts.length;
+  while (at > 1 && ONE_TAG.test(parts[at - 1])) at -= 2;
+  const text = parts.slice(0, at).join('');
   // "— #self" is a name, not a dash with a theme.
-  return m && /[\p{L}\p{N}]/u.test(m[1]) && !isTagLine(line) ? { text: m[1], tags: tagsIn(m[2]) } : { text: line, tags: [] };
+  if (at === parts.length || !/[\p{L}\p{N}]/u.test(text) || isTagLine(line)) return { text: line, tags: [] };
+  return { text, tags: tagsIn(parts.slice(at).join('')) };
 }
 
 // ---------------------------------------------------------------
@@ -226,7 +232,8 @@ export function splitThemes(text: string): string[] {
   return splitMarked(text, signs).flatMap(({ text: item, quoted }) => {
     if (quoted) return [item];
     return item
-      .split(/\s+(?=#\p{L})/u)
+      .replace(/\s#(?=\p{L})/gu, '\n#')
+      .split('\n')
       .map((t) => unmark(unlink(t)).replace(/^#(?=\p{L})/u, '').replace(/^_|_$|\.$/g, '').trim())
       .filter(Boolean);
   });

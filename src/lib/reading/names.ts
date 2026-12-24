@@ -109,13 +109,13 @@ function readWork(raw: string, isWork?: Knows): { title: string; year?: number; 
   let rest = marked ? unmark(marked[3]).replace(/^[\s,،]+/, '') : '';
   let year: number | undefined;
   const dropped: string[] = [];
-  const bracket = /^(.*?)\s*\(([^()]*?)[\s,]*(\d{4})\)\s*[,،]?\s*(.*)$/.exec(marked ? rest : title);
+  const bracket = /^(|.*?\S)\s*\(([^()]*?)[\s,]*(\d{4})\)\s*[,،]?\s*(.*)$/.exec(marked ? rest : title);
   if (bracket) {
     year = Number(bracket[3]);
     if (!marked) title = bracket[1];
     rest = [marked ? bracket[1] : '', bracket[2], bracket[4]].filter(Boolean).join(', ');
   }
-  const parts = title.split(/\s*[,،]\s*/).filter(Boolean);
+  const parts = title.split(/[,،]/).map((s) => s.trim()).filter(Boolean);
   while (!marked && parts.length > 0) {
     const last = parts[parts.length - 1];
     if (isYear(last) && year === undefined) year = Number(last);
@@ -124,7 +124,7 @@ function readWork(raw: string, isWork?: Knows): { title: string; year?: number; 
     parts.pop();
   }
   if (!marked) title = parts.join(', ');
-  for (const part of rest.split(/\s*[,،]\s*/).filter(Boolean)) {
+  for (const part of rest.split(/[,،]/).map((s) => s.trim()).filter(Boolean)) {
     if (isYear(part) && year === undefined) year = Number(part);
     else dropped.push(part);
   }
@@ -154,7 +154,7 @@ function commaIn(s: string): number {
 
 /** "(1813–1855)", "(c. 4 BC – AD 65)", "(born 1947)"; "(1854)" is the year of a book. */
 const LIFE_YEARS =
-  /\s*\(\s*(?:(?:b|c|ca|born)\.?\s*)?(?:AD\s*)?\d{1,4}\s*(?:BCE?|CE|AD)?\s*[–-]\s*(?:(?:c|d)\.\s*)?(?:AD\s*)?\d{1,4}\s*(?:BCE?|CE|AD)?\s*\)|\s*\(\s*(?:b|c|d|ca|born|died)\.?\s*\d{1,4}\s*(?:BCE?|CE|AD)?\s*\)/gi;
+  /\s?\(\s*(?:(?:b|c|ca|born)\.?\s*)?(?:AD\s*)?\d{1,4}\s*(?:BCE?|CE|AD)?\s*[–-]\s*(?:(?:c|d)\.\s*)?(?:AD\s*)?\d{1,4}\s*(?:BCE?|CE|AD)?\s*\)|\s?\(\s*(?:b|c|d|ca|born|died)\.?\s*\d{1,4}\s*(?:BCE?|CE|AD)?\s*\)/gi;
 
 /** One name with its work: "Marcus Aurelius, Meditations, V.16", "Walden by Henry David Thoreau". */
 export function readCredit(raw: string, isKnown?: Knows, isWork?: Knows): Credit {
@@ -242,7 +242,7 @@ function readBracket(name: string, isKnown?: Knows, isWork?: Knows): Credit {
 // ---------------------------------------------------------------
 
 /** The names of a line one by one: "A / B; C". */
-const partsOf = (text: string) => text.split(/\s+[/\\]\s+|[;؛]/).map((s) => s.trim()).filter((s) => s && s !== '?');
+const partsOf = (text: string) => text.split(/\s[/\\]\s|[;؛]/).map((s) => s.trim()).filter((s) => s && s !== '?');
 
 /** Could stand behind a dash as a name: a few words, no sentence. */
 function couldBeCredit(text: string, isKnown?: Knows, own = false): boolean {
@@ -455,8 +455,8 @@ export function readWho(
 ): WhoReading {
   const text = raw.trim();
   const people = (slot: string) => readPeople(slot, strict ? ';' : ';؛', isKnown, isWork);
-  const spaced = splitSlots(text, strict ? /\s+\/\s+/ : /\s+[/\\]\s+/);
-  const bare = strict ? spaced : splitSlots(text, /\s*[/\\]\s*/);
+  const spaced = splitSlots(text, strict ? /\s\/\s/ : /\s[/\\]\s/);
+  const bare = strict ? spaced : splitSlots(text, /[/\\]/);
   const slots =
     quotes > 1 && spaced.length !== quotes && (bare.length === quotes || spaced.length === 1) ? bare : spaced;
   const parts = (slots.length === 1 && !slots[0] ? [] : slots).map(people);

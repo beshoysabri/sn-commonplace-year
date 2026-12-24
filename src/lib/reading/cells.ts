@@ -185,12 +185,15 @@ function barTables(lines: string[]): Table[] {
   return out;
 }
 
+/** Stands for "\|", a bar inside a cell, while the others are looked for. */
+const INNER_BAR = '\u{e002}';
 const barCells = (line: string) =>
   line
     .trim()
-    .replace(/^\||(?<!\\)\|$/g, '')
-    .split(/(?<!\\)\|/)
-    .map((c) => c.replace(/\\\|/g, '|').replace(/\s*<br\s*\/?>\s*/gi, '\n').trim());
+    .replace(/\\\|/g, INNER_BAR)
+    .replace(/^\||\|$/g, '')
+    .split('|')
+    .map((c) => c.split(INNER_BAR).join('|').split(/<br\s*\/?>/i).map((s) => s.trim()).join('\n').trim());
 
 function tabTables(lines: string[], options: ReadOptions): Table[] {
   if (!lines.some((l) => l.includes('\t'))) return [];

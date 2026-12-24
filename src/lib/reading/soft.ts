@@ -1,0 +1,137 @@
+/** Everything without a number: paragraphs and lists one after the other, below days and headings. */
+import { headingText, isCommonLabel, isEscaped, readTopLabel } from './around';
+import { endOf } from './ends';
+import type { Above, Block } from './lesson';
+import { listAt, type List } from './lists';
+import { groupsOf, headingOf, isEmpty, kindOf, leave, look, standsAbove, type Around, type Group, type Page } from './page';
+import { paragraphs } from './paragraphs';
+import { readLabel, SENTENCE_END } from './text';
+import type { Line } from './types';
+
+/** Paragraphs and lists, one after the other. */
+export function soft(page: Page, lines: Line[], around: Around) {
+  let groups = groupsOf(lines);
+  if (groups.length === 0) return;
+  if (around.head && around.below && groups.length === 1 && !look(page, groups[0]).name && !listAt(page, groups, 0)) {
+    // "I will add the others later", between the head of a list and its numbers.
+    leave(page, ...groups[0]);
+    return;
+  }
+  let context = around.context ?? [];
+  if (!around.labelled && holdsForAll(page, groups)) {
+    const top = groups[0].flatMap((l) => readTopLabel(l, page.options, groups[0]) ?? []);
+    const said = new Set(top.map((a) => a.line));
+    leave(page, ...groups[0].filter((l) => !said.has(l)));
+    context = [...top, ...context];
+    groups = groups.slice(1);
+  }
+  const whole = groups.length;
+  /** A day or a Markdown heading holds until the next one. */
+  let section: Above[] = [];
+  /** How many lessons each day had so far. */
+  const days: number[] = [];
+  let waiting: Group[] = [];
+  let listed = !!around.above;
+  /** Where every day had one lesson, a second one may only stand below it by chance. */
+  const underDay = () => {
+    const [day] = section;
+    const stray = day?.gives.date && days.length > 1 && days.slice(0, -1).every((n) => n === 1) && days[days.length - 1] > 0;
+    return stray ? [{ ...day, check: `Its day stands further up: ${headingText(day.line.s)}` }] : section;
+  };
+  const flush = (list: boolean) => {
+    const here = { ...around, context: [...section, ...context], above: listed, below: list || (around.below && section.length === 0) };
+    const from = page.found.length;
+    paragraphs(page, waiting, here, waiting.length === whole && !around.above && !around.below);
+    for (const found of page.found.slice(from)) {
+      if ('block' in found) found.block.context = [...underDay(), ...context];
+      if (days.length > 0) days[days.length - 1] += 1;
+    }
+    waiting = [];
+  };
+  const daysAbove = standsAbove(groups.map((g) => kindOf(page, g)), 'date');
+  for (let i = 0; i < groups.length; ) {
+    const list = listAt(page, groups, i);
+    if (list) {
+      const heading = headingAbove(page, list, waiting);
+      flush(true);
+      listItems(page, list, { ...around, context: [...heading, ...underDay(), ...context] }, heading);
+      listed = true;
+      i = list.next;
+      continue;
+    }
+    const kind = kindOf(page, groups[i]);
+    const [first, ...rest] = groups[i];
+    const heading = (kind === 'date' && daysAbove) || kind === 'month' || /^\s*#{1,6}\s/.test(first.s) ? headingOf(page, first) : null;
+    if (heading && (kind === 'date' || kind === 'month' || /^\s*#/.test(first.s))) {
+      flush(false);
+      section = heading.above;
+      if (section[0]?.gives.date) days.push(0);
+      page.tops.push(...section);
+      if (heading.left) leave(page, first);
+      if (rest.length > 0) groups[i] = rest;
+      else i += 1;
+      continue;
+    }
+    waiting.push(groups[i]);
+    i += 1;
+  }
+  flush(false);
+  page.tops.push(...context.filter((a) => !around.context?.includes(a)));
+}
+
+/**
+ * One group of labels on top, and nothing below has its own: it holds for all.
+ * Otherwise labels above a text belong to that text.
+ */
+function holdsForAll(page: Page, groups: Group[]): boolean {
+  if (groups.length < 3 && !(groups[1] && listAt(page, groups, 1))) return false;
+  if (!groups[0].every(isCommonLabel)) return false;
+  const rest = groups.slice(1).map((g) => kindOf(page, g));
+  return !rest.includes('labels') || rest[rest.length - 1] === 'labels';
+}
+
+/** What stands above a list: right above it, or as the last paragraph before it. */
+function headingAbove(page: Page, list: List, waiting: Group[]): Above[] {
+  const { intro } = list;
+  const named = list.items.every((x) => look(page, x.lines).name);
+  const read = (line: Line): Above[] => {
+    const label = readLabel(line.s) ? readTopLabel(line, page.options) : null;
+    const heading = label ? { above: [label] } : readLabel(line.s) ? null : headingOf(page, line, named);
+    if (!heading || heading.left) leave(page, line);
+    page.tops.push(...(heading?.above ?? []));
+    return heading?.above ?? [];
+  };
+  if (intro.length > 0) return intro.flatMap(read);
+  const above = waiting[waiting.length - 1];
+  if (!above || isEscaped(above[0].s)) return [];
+  const kind = kindOf(page, above);
+  const alone = above.length === 1 && kind !== 'name' && kind !== 'long' && !!headingOf(page, above[0]);
+  if (kind !== 'labels' && !alone) return [];
+  // Labels that stand below a text belong to it.
+  if (kind === 'labels' && waiting.length > 1) return [];
+  waiting.pop();
+  return above.flatMap(read);
+}
+
+function listItems(page: Page, list: List, around: Around, heading: Above[]) {
+  let last: Block | null = null;
+  const top = list.items[0].group;
+  const together = list.items.filter((x) => x.group === top).length > 1;
+  for (const { mark, lines, group } of list.items) {
+    const [first, ...rest] = lines;
+    // Behind a gap in a list that has none before, the heading may not hold any more.
+    const context = together && group > top ? around.context?.map((a) => (heading.includes(a) ? { ...a, check: a.check ?? `Its heading stands further up: ${headingText(a.line.s)}` } : a)) : around.context;
+    const label = readLabel(first.s);
+    // A label in a bullet of its own belongs to the lesson above it.
+    if (last && list.split === 'bullets' && label && !(label.borrowed && SENTENCE_END.test(label.value))) {
+      last.lines.push(...lines);
+      continue;
+    }
+    const block: Block = { ...(mark.heading ? { head: first, lines: [] } : { lines: [first] }), bulleted: list.split === 'bullets', context, split: list.split, habits: page.habits };
+    const end = list.split === 'list' && !mark.heading ? endOf(page, block, rest) : rest.length;
+    block.lines.push(...rest.slice(0, end));
+    last = block;
+    page.found.push({ block });
+    if (!isEmpty(rest.slice(end))) soft(page, rest.slice(end), { ...around, above: true, below: true });
+  }
+}
