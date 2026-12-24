@@ -207,14 +207,14 @@ function withChoices(draft: Draft | null, text: string, data: CommonplaceYear): 
 // Lessons that are brought in
 // ---------------------------------------------------------------
 
-const texts = new WeakMap<object, Map<UUID, string>>();
+const texts = new WeakMap<readonly string[], Map<UUID, string>>();
 
-/** How the brought-in lessons looked when they were put on the page: as long as the note is open, whatever view he looks at. */
-export function broughtTexts(store: object): Map<UUID, string> {
-  let known = texts.get(store);
-  if (!known) texts.set(store, (known = new Map()));
-  return known;
-}
+/**
+ * How the brought-in lessons looked when they were put on this page. It goes
+ * with the page's own list of them: one that comes back with Undo has its own,
+ * and of one from another device, or out of the note, nothing is known.
+ */
+export const broughtTexts = (draft: Pick<Draft, 'loaded'> | null): Map<UUID, string> => new Map(draft?.loaded && texts.get(draft.loaded));
 
 /** The lessons that were brought onto the page, as they were then. */
 export function loadedOn(draft: Draft | null, data: CommonplaceYear, then: Map<UUID, string>): Loaded[] {
@@ -296,6 +296,7 @@ export function bringOnto(draft: Draft | null, data: CommonplaceYear, lessons: L
   if (fresh.length > 0) first.push(above ? above.split('\n').length + 1 : 0);
   for (const l of fresh) then.set(l.id, lessonToText(data, l));
   const loaded = [...new Set([...(draft?.loaded ?? []), ...lessons.flatMap((l) => (then.has(l.id) ? [numberIn(then.get(l.id)!, data)] : []))])];
+  texts.set(loaded, new Map(then));
   const since = draft?.since ?? lastChange(data);
   return {
     draft: { ...draft, text, ...(choices ? { choices } : {}), loaded, ...(since ? { since } : {}) },
@@ -399,6 +400,7 @@ export function leftAfterAdding(draft: Draft | null, plan: Plan, choices: Choice
   const text = left.map((i) => writeItem(i, i.read, (i.source.number && writtenNumber(i.source.number, inYear, true)) || i.lesson?.number || '#', plan.year)).join('\n\n');
   const numbers = new Set(left.flatMap((i) => (i.lesson ? [numberKey(i.lesson.number), numberKey(i.read.number ?? '')] : [])));
   const loaded = (draft?.loaded ?? []).filter((n) => numbers.has(numberKey(n)));
+  texts.set(loaded, broughtTexts(draft));
   const names = lessonsOnPage(text, data, NO_CHOICES);
   const isOut = names.length === left.length ? (i: number) => choices.as[left[i].key] === 'skip' : () => left.every((x) => choices.as[x.key] === 'skip');
   const as = Object.fromEntries(names.flatMap((l, i) => (isOut(i) ? [[l.key, 'skip' as const]] : [])));

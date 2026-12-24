@@ -129,8 +129,8 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
   const whole = !!draft?.whole;
   const loaded = useMemo(() => {
     const on = broughtIn ? { text: '', loaded: broughtIn, ...(since ? { since } : {}) } : null;
-    return on && whole ? loadedOnWhole(on, data) : loadedOn(on, data, broughtTexts(store));
-  }, [store, data, broughtIn, since, whole]);
+    return on && whole ? loadedOnWhole(on, data) : loadedOn(on, data, broughtTexts(on));
+  }, [data, broughtIn, since, whole]);
 
   // The reading comes a moment behind the typing, and what was decided comes with it.
   const now = useMemo(() => ({ text, choices }), [text, choices]);

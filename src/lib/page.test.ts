@@ -3,7 +3,7 @@ import corpus from './reading/reading.corpus.json';
 import { readAlike } from './compare';
 import { createEmptyYear } from './data';
 import { lessonsToText, lessonToText } from './lesson-text';
-import { bringOnto, choicesOf, followChoices, insertApart, leftAfterAdding, loadedOn, sayAdded, tidyPage, withText } from './page';
+import { bringOnto, broughtTexts, choicesOf, followChoices, insertApart, leftAfterAdding, loadedOn, sayAdded, tidyPage, withText } from './page';
 import { applyPlan, makePlan, NO_CHOICES, outcome, sayTally, tally, tickKey, type Choices, type Loaded } from './plan';
 import { lessonOf } from './reading';
 import { demoYear } from '../sample/demo';
@@ -375,6 +375,16 @@ describe('Edit as text', () => {
     const now = { ...y, lessons: y.lessons.map((l) => (l.number === '26#23' ? { ...l, body: `${l.body} Kindly.`, updatedAt: later } : l)) };
     expect(loadedOn(draft, now, new Map())).toMatchObject([{ movedOn: true }]);
     expect(makePlan(draft.text, now, loadedOn(draft, now, new Map())).items[0].changes).toMatchObject([{ on: false, why: 'Changed on another device since' }]);
+  });
+
+  it('each page knows how its own lessons looked: one that comes back with Undo takes nothing back', () => {
+    const first = bringOnto(null, y, [lesson(y, '26#23')], new Map()).draft;
+    const now = { ...y, lessons: y.lessons.map((l) => (l.number === '26#23' ? { ...l, body: `${l.body} Kindly.` } : l)) };
+    const second = bringOnto(first, now, [lesson(now, '26#23'), lesson(now, '26#24')], broughtTexts(first)).draft;
+    expect(second.text).toContain('Kindly.');
+    for (const page of [first, second]) expect(makePlan(page.text, now, loadedOn(page, now, broughtTexts(page))).items.map((i) => i.kind)).toEqual(page === first ? ['same'] : ['same', 'same']);
+    // Of a page from the note, or from another device, nothing is known but its numbers.
+    expect(broughtTexts({ loaded: [...second.loaded!] }).size + broughtTexts(null).size).toBe(0);
   });
 
   it('nor is that forgotten when more lessons are brought in, or the same one again', () => {

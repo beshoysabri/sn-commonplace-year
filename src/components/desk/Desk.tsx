@@ -126,7 +126,7 @@ export function Desk({ store, state, page, onPage, searchQuery, showImportantOnl
   /** Puts lessons on the page: below what is there, or where they belong when the page is the whole year. */
   const bring = (ids: UUID[]) => {
     const list = data.lessons.filter((l) => ids.includes(l.id));
-    const { draft: next, put, line } = draft?.whole ? bringBack(draft, data, list) : bringOnto(draft, data, list, broughtTexts(store));
+    const { draft: next, put, line } = draft?.whole ? bringBack(draft, data, list) : bringOnto(draft, data, list, broughtTexts(draft));
     if (put > 0) {
       // In a locked note he is told so, and stays where he is.
       if (!changePage(store, 'bring', next, `${plural(put, 'lesson')} put on the page.`)) return;
@@ -139,8 +139,8 @@ export function Desk({ store, state, page, onPage, searchQuery, showImportantOnl
   const bringAll = () => {
     setBare(false);
     if (!draft) return;
-    const { draft: next, put } = bringOnto(draft, data, data.lessons, broughtTexts(store));
-    changePage(store, 'bring', asWhole(next, loadedOn(next, data, broughtTexts(store)), data), put > 0 ? `${plural(put, 'lesson')} put on the page.` : undefined);
+    const { draft: next, put } = bringOnto(draft, data, data.lessons, broughtTexts(draft));
+    changePage(store, 'bring', asWhole(next, loadedOn(next, data, broughtTexts(next)), data), put > 0 ? `${plural(put, 'lesson')} put on the page.` : undefined);
   };
   /** What has just come from the page, in the Table. */
   const showInTable = ({ added, changed }: Applied, before: CommonplaceYear) => {

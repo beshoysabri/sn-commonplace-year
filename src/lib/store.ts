@@ -616,7 +616,11 @@ function mergeDrafts(was: Draft | null, mine: Draft | null, theirs: Draft | null
   }
   const both = mergeFields(was ?? { text: '' }, mine, theirs);
   if (mine.whole && theirs.whole) return mergeWhole(was, mine, theirs, both, data);
-  return { ...both, text: mergePage(was?.text ?? '', mine.text, theirs.text) };
+  // Where only one of them has done something, that is the page, with all that is known about it.
+  if (samePage(theirs, was, data)) return mine;
+  if (samePage(mine, was, data)) return theirs;
+  // How the lessons on it looked when they were brought is only known of either page, not of both together.
+  return { ...both, ...(both.loaded ? { loaded: [...both.loaded] } : {}), text: mergePage(was?.text ?? '', mine.text, theirs.text) };
 }
 
 type Read = Pick<StoreState, 'kind' | 'data' | 'draft' | 'otherText'> & { signs: Sign[]; homeless: number };
