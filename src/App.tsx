@@ -97,6 +97,9 @@ function App({ store: given }: { store?: YearStore }) {
     setPerson(null);
   }
 
+  // The note became plain text, on another device or from its history: its lessons are gone, and their windows.
+  if (kind === 'other' && dialog) setDialog(null);
+
   useEffect(() => {
     if (kind !== 'loading') return;
     const timer = setTimeout(() => setSlow(true), 4000);

@@ -18,7 +18,7 @@ import {
   type UUID,
 } from '../types/commonplace';
 import { ColorPicker } from './shared/ColorPicker';
-import { Field, LateField, Rate } from './shared/fields';
+import { Field, Gone, LateField, Rate } from './shared/fields';
 import { MergeInto } from './shared/MergeInto';
 import { Modal } from './shared/Modal';
 import { useLive } from './shared/useLive';
@@ -116,6 +116,7 @@ export function EntityWindow({ store, data, locked, kind, id, start, onClose, on
   return (
     <Modal live title={id ? entityName(saved ?? opened) : `New ${words.one}`} size={kind === 'themes' ? 'sm' : 'md'} onClose={close} first={() => (id ? null : field.current)}>
       <div className="cp-lesson-form">
+        {id && !saved && <Gone locked={locked} what={entityName(opened)} />}
         <div className="cp-form-field">
           <Field label={words.name}>
             <input ref={field} className="cp-input" value={entityName(form)} readOnly={locked} dir="auto" placeholder={words.example} onChange={(e) => set('title' in form ? { ...form, title: e.target.value } : { ...form, name: e.target.value })} />

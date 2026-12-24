@@ -88,6 +88,9 @@ export function useWindow(box: RefObject<HTMLElement | null>, { onClose, first }
       onPointerDown: (e: React.PointerEvent) => {
         pressed.current = e.target === e.currentTarget;
       },
+      onPointerUp: (e: React.PointerEvent) => {
+        if (e.target !== e.currentTarget) pressed.current = false;
+      },
       onClick: (e: React.MouseEvent) => {
         if (pressed.current && e.target === e.currentTarget) close();
         pressed.current = false;

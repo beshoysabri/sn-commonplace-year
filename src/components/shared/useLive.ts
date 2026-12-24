@@ -24,6 +24,20 @@ function placeIn(was: string, now: string, at: number): number {
   return found >= 0 ? found + near.length : Math.min(at, now.length);
 }
 
+/**
+ * `now` with the white space he has just typed at the end of a text. The note
+ * keeps none there, so a version from another device comes without it, and his
+ * next word would hang on the last one.
+ */
+function withEnds<T extends object>(now: T, typed: T): T {
+  const out = { ...now } as Record<string, unknown>;
+  for (const [key, text] of Object.entries(typed)) {
+    const kept = out[key] ?? '';
+    if (typeof text === 'string' && typeof kept === 'string' && text.startsWith(kept) && !text.slice(kept.length).trim()) out[key] = text;
+  }
+  return out as T;
+}
+
 interface LiveOptions<T> {
   store: YearStore;
   data: CommonplaceYear;
@@ -72,7 +86,7 @@ export function useLive<T extends object>({ store, data, locked, read, start, pu
   // Changed elsewhere (another device, Undo) while it is open.
   if (saved && !sameContent(saved, base)) {
     setBase(saved);
-    setForm(mergeFields(base, form, saved));
+    setForm(withEnds(mergeFields(base, form, saved), form));
   }
   useLayoutEffect(() => {
     live.current.form = form;
@@ -117,7 +131,10 @@ export function useLive<T extends object>({ store, data, locked, read, start, pu
 
   // The last letters too, when the app is left, another note is opened, or the window goes.
   useEffect(() => {
-    const done = store.onLastCall(() => {
+    const done = store.onLastCall((last) => {
+      // A date, a number or a name is written when its field is left.
+      const at = document.activeElement;
+      if (last && at instanceof HTMLElement && at.closest('[aria-modal="true"]')) at.blur();
       flush();
       cursor.current = cursorNow();
       // For the version that comes in now, not for what he types when he is back.

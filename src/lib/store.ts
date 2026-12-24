@@ -82,7 +82,7 @@ export class YearStore {
   private toasts = 0;
   private readonly stop: Array<() => void> = [];
   /** Windows that keep what is typed for a moment before they write it. */
-  private readonly waiting = new Set<() => void>();
+  private readonly waiting = new Set<(last: boolean) => void>();
   private receiving = false;
 
   constructor(bridge: StandardNotesBridge | null, standalone: Standalone | null = null) {
@@ -143,16 +143,16 @@ export class YearStore {
 
   /**
    * For a window that keeps what is typed for a moment: `write` is called when
-   * there is no later. The app is left, another note is opened, or a version
-   * from another device comes in, which must be merged with those words too.
+   * there is no later. The app is left, another note is opened (`last`), or a
+   * version from another device comes in, which must be merged with those words too.
    */
-  onLastCall(write: () => void): () => void {
+  onLastCall(write: (last: boolean) => void): () => void {
     this.waiting.add(write);
     return () => this.waiting.delete(write);
   }
 
-  private callIn() {
-    this.waiting.forEach((write) => write());
+  private callIn(last = false) {
+    this.waiting.forEach((write) => write(last));
   }
 
   private set(patch: Partial<StoreState>) {
@@ -179,7 +179,7 @@ export class YearStore {
     const note = b.note;
     if (!note) return;
     if (note.uuid !== this.state.noteId) {
-      this.callIn();
+      this.callIn(true);
       this.flush();
       const lost = this.dirty && this.state.kind === 'year';
       this.load(note.uuid, note.text, note.locked);
