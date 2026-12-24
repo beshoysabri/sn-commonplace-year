@@ -75,6 +75,29 @@ export function untouched(lines: string[], texts: Map<UUID, string>): Standing[]
   return out;
 }
 
+export interface HisPart {
+  /** The page with blank lines in the place of the lessons he left alone; every other line is where it was. */
+  text: string;
+  /** Those lessons. */
+  alone: Standing[];
+}
+
+const lately = new WeakMap<YearPage, Array<{ text: string; part: HisPart }>>();
+
+/** What he has written on a page of the year. The rest needs no reading: it says what the book says. */
+export function hisPart(text: string, data: CommonplaceYear): HisPart {
+  const page = yearPage(data);
+  const last = lately.get(page) ?? [];
+  const known = last.find((x) => x.text === text);
+  if (known) return known.part;
+  const lines = text.split('\n');
+  const alone = untouched(lines, page.texts);
+  for (const { lines: [from, to] } of alone) lines.fill('', from, to + 1);
+  const part = { text: lines.join('\n'), alone };
+  lately.set(page, [{ text, part }, ...last.slice(0, 3)]);
+  return part;
+}
+
 // ---------------------------------------------------------------
 // In the note
 // ---------------------------------------------------------------

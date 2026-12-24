@@ -9,6 +9,7 @@ import { numberKey } from './numbering';
 import { isLeftOut, isOpen, lessonsOnPage, makePlan, NO_CHOICES, numberIn, plural, sayApplied, writtenNumber, type Applied, type Choices, type OnPage, type Plan, type PlanItem } from './plan';
 import { readLessons, type ReadLesson } from './reading';
 import { fingerprint, likeness, textKey } from './similar';
+import { hisPart } from './year-page';
 import type { StoreState, YearStore } from './store';
 import type { CommonplaceYear, Draft, Lesson, PageChoices, UUID } from '../types/commonplace';
 
@@ -123,7 +124,8 @@ export function followChoices(choices: Choices, before: Known[], after: Known[])
   return renamed(choices, names);
 }
 
-function renamed(choices: Choices, names: Map<string, string>): Choices {
+/** What was decided, about the same lessons under other names. */
+export function renamed(choices: Choices, names: Map<string, string>): Choices {
   if (names.size === 0) return choices;
   const rename = <T,>(all: Record<string, T>, key: (k: string) => string) => Object.fromEntries(Object.entries(all).map(([k, v]) => [key(k), v]));
   return {
@@ -197,16 +199,17 @@ function withChoices(draft: Draft | null, text: string, data: CommonplaceYear): 
     const { as, ticks, remove, names } = choices;
     next.choices = { as, ticks, remove, names };
   } else if (Object.keys(choices.as).length + Object.keys(choices.ticks).length > 0) {
-    const last = lastRead.get(draft.choices!) ?? { text: draft.text, lessons: lessonsOnPage(draft.text, data, choices), lost: null };
+    const [was, now] = [draft.text, text].map((t) => (draft.whole ? hisPart(t, data).text : t));
+    const last = lastRead.get(draft.choices!) ?? { text: was, lessons: lessonsOnPage(was, data, choices), lost: null };
     lastRead.set(draft.choices!, last);
-    if (isElsewhere(last, text, choices)) return next;
+    if (isElsewhere(last, now, choices)) return next;
     // One letter is followed at a time: what he wrote elsewhere since is no part of this one.
-    const before = last.text === draft.text ? last.lessons : lessonsOnPage(draft.text, data, choices);
-    const lessons = lessonsOnPage(text, data, choices);
+    const before = last.text === was ? last.lessons : lessonsOnPage(was, data, choices);
+    const lessons = lessonsOnPage(now, data, choices);
     next.choices = followChoices(choices, before, lessons);
     const there = new Set(lessons.map((l) => l.key));
     const isLost = [...decided(next.choices as Choices)].some((key) => !there.has(key));
-    lastRead.set(next.choices, { text, lessons, lost: isLost ? changedLines(text, draft.text) : null });
+    lastRead.set(next.choices, { text: now, lessons, lost: isLost ? changedLines(now, was) : null });
   }
   return next;
 }
@@ -343,16 +346,20 @@ export function writeItem(item: PlanItem, r: ReadLesson, number: string, year: n
   return add(plain, r.from.flatMap((w) => (w.author || w.year ? [writeAside(`${w.title}: ${[w.author, w.year].filter(Boolean).join(', ')}`)] : [])));
 }
 
-/** All lessons of a page in our own form, and the lines that belong to none of them as notes, each at its place. */
-export function writePage({ items, reading }: Plan, numberOf: (item: PlanItem) => string, year: number): string {
+/** The number as it was written, or the one that it has or will get. */
+export const numberFor = (i: PlanItem, inYear: CommonplaceYear) => (i.source.number && writtenNumber(i.source.number, inYear, true)) || i.lesson?.number || i.number || '#';
+
+/** All lessons of a page as `say` writes them, and the lines that belong to none of them as notes, each at its place. */
+export function writePage({ items, reading }: Plan, say: (item: PlanItem) => string): string {
   const pieces = [
-    ...items.map((i) => ({ n: i.source.lines[0], note: false, text: writeItem(i, i.source, numberOf(i), year) })),
+    ...items.map((i) => ({ n: i.source.lines[0], note: false, text: say(i) })),
     ...reading.leftOut.map((l) => ({ n: l.n, note: true, text: writeAside(l.s) })),
   ].sort((a, b) => a.n - b.n || Number(a.note) - Number(b.note));
   return pieces.map((p, i) => (i === 0 ? '' : p.note && pieces[i - 1].note && pieces[i - 1].n === p.n - 1 ? '\n' : '\n\n') + p.text).join('');
 }
 
-const signature = (plan: Plan) =>
+/** What a plan does, to tell whether two texts mean the same for the year. */
+export const signature = (plan: Plan) =>
   JSON.stringify([
     plan.items.map((i) => [i.lesson?.id, i.like?.id, i.twin, i.deleted, i.number, i.changes.map((c) => [c.field, c.before, c.after, c.on]), i.asks]),
     plan.gone.map((l) => l.id),
@@ -370,7 +377,7 @@ export function tidyPage(text: string, data: CommonplaceYear, loaded: Loaded[], 
   const inYear = { ...data, year: plan.year };
   const { year, theme } = plan.reading;
   const head = year ? `${year}${theme ? `|${theme}` : ''}\n\n` : '';
-  const tidy = head + writePage(plan, (i) => (i.source.number && writtenNumber(i.source.number, inYear, true)) || i.lesson?.number || i.number || '#', plan.year);
+  const tidy = head + writePage(plan, (i) => writeItem(i, i.source, numberFor(i, inYear), plan.year));
   const names = lessonsOnPage(tidy, inYear, { ...choices, split: undefined }, loaded);
   if (names.length !== plan.items.length) return null;
   const next = { ...renamed(choices, new Map(plan.items.map((item, i) => [item.key, names[i].key]))) };

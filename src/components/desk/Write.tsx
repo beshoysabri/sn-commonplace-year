@@ -9,7 +9,7 @@ import { withHeadings } from '../../lib/reading/headings';
 import { normalizeBreaks } from '../../lib/reading/text';
 import type { YearStore } from '../../lib/store';
 import { cellsToText } from '../../lib/table';
-import { asRead, loadedOnWhole, nextOnPage, numberBelow, planWhole, putList, restingPage, waitsAt, wholeAfterAdding, withNext, withoutWaiting, writtenOn } from '../../lib/whole-page';
+import { loadedOnWhole, nextOnPage, numberBelow, planWhole, putList, restingPage, tidyWhole, waitsAt, wholeAfterAdding, withNext, withoutWaiting, writtenOn } from '../../lib/whole-page';
 import type { CommonplaceYear, Draft } from '../../types/commonplace';
 import { ErrorBoundary } from '../ErrorBoundary';
 import { Understood, type Choose } from './Understood';
@@ -169,8 +169,7 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
   };
 
   const tidy = useSteady(() => {
-    const page = whole ? asRead(text, data, loaded, choices) : { text: withoutWaiting(text, data), loaded };
-    const neat = tidyPage(page.text, data, page.loaded, choices);
+    const neat = whole ? tidyWhole(text, data, loaded, choices) : tidyPage(withoutWaiting(text, data), data, loaded, choices);
     if (!neat) store.toast('The page stays as it is. Written anew, it would be read differently.');
     else if (neat.text !== withoutWaiting(text, data).trimEnd()) changePage(store, 'tidy', { ...draft, text: neat.text, choices: neat.choices }, 'Page tidied.');
     else store.toast('The page is tidy already.');
