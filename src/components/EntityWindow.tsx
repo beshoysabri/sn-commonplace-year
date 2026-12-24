@@ -17,6 +17,7 @@ import {
   type Theme,
   type UUID,
 } from '../types/commonplace';
+import { clip } from './shared/clip';
 import { ColorPicker } from './shared/ColorPicker';
 import { Field, Gone, LateField, Rate } from './shared/fields';
 import { MergeInto } from './shared/MergeInto';
@@ -140,7 +141,7 @@ export function EntityWindow({ store, data, locked, kind, id, start, onClose, on
         </div>
         {kind === 'sources' && <PersonFields form={form as Source} locked={locked} set={set} />}
         {kind === 'themes' && <ThemeFields form={form as Theme} locked={locked} set={set} />}
-        {kind === 'references' && <BookFields form={form as Reference} locked={locked} set={set} />}
+        {kind === 'references' && <BookFields form={form as Reference} locked={locked} set={set} say={(text) => store.toast(text)} />}
         {!locked && saved && (
           <>
             <MergeInto
@@ -208,7 +209,13 @@ function ThemeFields({ form, locked, set }: FieldsProps<Theme>) {
   );
 }
 
-function BookFields({ form, locked, set }: FieldsProps<Reference>) {
+/** A year as he types it, before Christ with a minus; null for what is none. */
+function yearIn(text: string): number | null {
+  const year = western(text);
+  return /^-?\d{1,4}$/.test(year) && Number(year) !== 0 ? Number(year) : null;
+}
+
+function BookFields({ form, locked, set, say }: FieldsProps<Reference> & { say: (text: string) => void }) {
   return (
     <>
       <div className="cp-form-row-inline cp-form-row-author">
@@ -220,11 +227,13 @@ function BookFields({ form, locked, set }: FieldsProps<Reference>) {
           value={form.year === undefined ? '' : String(form.year)}
           locked={locked}
           placeholder="1978"
+          wrong={(text) => (text && !yearIn(text) ? 'A number, such as 1978 or -400.' : null)}
           onCommit={(text) => {
-            const year = western(text);
-            const isYear = /^-?\d{1,4}$/.test(year) && Number(year) !== 0;
-            if (isYear || !text) set({ ...form, year: isYear ? Number(year) : undefined }, true);
-            return isYear || !text;
+            const year = yearIn(text);
+            // What is none stays in the field, with what is wrong below it, and is said once more in case the window goes.
+            if (text && !year) say(`“${clip(text, 30)}” is not a year.`);
+            else set({ ...form, year: year ?? undefined }, true);
+            return true;
           }}
         />
       </div>

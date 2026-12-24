@@ -113,6 +113,33 @@ describe('the windows for the year, a person, a theme and a book', () => {
     expect(saved()!.year).toBe(2025);
   });
 
+  it('a year that is none is said, for the year itself and for a book', async () => {
+    const { user, saved } = openApp(yearOf(YEAR));
+    await view(user, 'Edit year');
+    const own = screen.getByRole('textbox', { name: 'Year' });
+    await user.clear(own);
+    await user.type(own, 'next year');
+    await user.tab();
+    expect(status()).toHaveTextContent('“next year” is not a year.');
+    expect(own).toHaveValue('2026');
+    await user.keyboard('{Escape}');
+
+    await view(user, 'References');
+    await user.click(screen.getByRole('button', { name: 'Edit Meditations' }));
+    const book = screen.getByRole('textbox', { name: /^Year/ });
+    await user.type(book, 'c. 180');
+    await user.tab();
+    // It stays in the field, so that he can put it right.
+    expect(book).toHaveValue('c. 180');
+    expect(screen.getByText('A number, such as 1978 or -400.')).toBeInTheDocument();
+    expect(status()).toHaveTextContent('“c. 180” is not a year.');
+    expect(saved()).toBeNull();
+    await user.clear(book);
+    await user.type(book, '١٨٠');
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(saved()!.references[0].year).toBe(180);
+  });
+
   describe('a name that is there already', () => {
     const doubles = () => {
       const y = yearOf(YEAR);

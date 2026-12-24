@@ -1303,7 +1303,7 @@ body.sn-embedded {
 }
 /* A year needs four digits' room and no more, on every screen. */
 .cp-form-row-inline.cp-form-row-year { grid-template-columns: 96px minmax(0, 1fr); gap: 12px; }
-.cp-form-row-inline.cp-form-row-author { grid-template-columns: minmax(0, 1fr) 96px; gap: 12px; }
+.cp-form-row-inline.cp-form-row-author { grid-template-columns: minmax(0, 1fr) 96px; gap: 12px; align-items: start; }
 
 .cp-input,
 .cp-textarea {

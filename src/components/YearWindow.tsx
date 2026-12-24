@@ -2,6 +2,7 @@ import { mergeFields, sameContent } from '../lib/identity';
 import { western } from '../lib/reading/text';
 import type { YearStore } from '../lib/store';
 import { DEFAULT_SETTINGS, type CommonplaceSettings, type CommonplaceYear } from '../types/commonplace';
+import { clip } from './shared/clip';
 import { Field, LateField } from './shared/fields';
 import { Modal } from './shared/Modal';
 import { useLive } from './shared/useLive';
@@ -50,6 +51,7 @@ export function YearWindow({ store, data, locked, onClose }: { store: YearStore;
             onCommit={(text) => {
               const year = /^\d{1,4}$/.test(western(text)) ? Number(western(text)) : 0;
               if (year > 0) set({ ...form, year }, true);
+              else if (text) store.toast(`“${clip(text, 30)}” is not a year.`);
               return year > 0;
             }}
           />
