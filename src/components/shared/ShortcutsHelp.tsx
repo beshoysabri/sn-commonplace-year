@@ -9,38 +9,38 @@ const DEFAULT_SHORTCUTS: ShortcutGroup[] = [
   {
     title: 'Views',
     items: [
-      { keys: ['1'], description: 'Book view' },
+      { keys: ['1'], description: 'Book' },
       { keys: ['2'], description: 'Desk' },
-      { keys: ['3'], description: 'Quotes view' },
-      { keys: ['4'], description: 'Calendar view' },
-      { keys: ['5'], description: 'People view' },
-      { keys: ['6'], description: 'Themes view' },
-      { keys: ['7'], description: 'References view' },
-      { keys: ['8'], description: 'Insights view' },
+      { keys: ['3'], description: 'Quotes' },
+      { keys: ['4'], description: 'Calendar' },
+      { keys: ['5'], description: 'People' },
+      { keys: ['6'], description: 'Themes' },
+      { keys: ['7'], description: 'References' },
+      { keys: ['8'], description: 'Insights' },
     ],
   },
   {
     title: 'Create',
     items: [
       { keys: ['n'], description: 'New lesson' },
-      { keys: ['a'], description: 'Write or paste many lessons' },
-      { keys: ['s'], description: 'New source' },
-      { keys: ['r'], description: 'New reference' },
+      { keys: ['a'], description: 'Write or paste several lessons' },
+      { keys: ['s'], description: 'New person' },
+      { keys: ['r'], description: 'New book' },
       { keys: ['t'], description: 'New theme' },
-      { keys: ['e'], description: 'Edit year summary / theme-of-year' },
+      { keys: ['e'], description: 'Edit the year, its theme and letter' },
     ],
   },
   {
     title: 'Navigation',
     items: [
-      { keys: ['/'], description: 'Focus search' },
-      { keys: ['i'], description: 'Toggle "important only" filter' },
-      { keys: ['p'], description: 'Toggle paper mode (Book view)' },
+      { keys: ['/'], description: 'Search' },
+      { keys: ['i'], description: 'Starred lessons only, or all' },
+      { keys: ['p'], description: 'Paper mode' },
       { keys: ['j'], description: 'Next lesson' },
       { keys: ['k'], description: 'Previous lesson' },
-      { keys: ['f'], description: 'Toggle important on focused lesson' },
-      { keys: ['Enter'], description: 'Open focused lesson' },
-      { keys: ['Esc'], description: 'Close modal / clear search' },
+      { keys: ['f'], description: 'Star the lesson you are on' },
+      { keys: ['Enter'], description: 'Open it' },
+      { keys: ['Esc'], description: 'Close a window, clear the search' },
     ],
   },
   {
@@ -59,7 +59,7 @@ const DEFAULT_SHORTCUTS: ShortcutGroup[] = [
   {
     title: 'Other',
     items: [
-      { keys: ['?'], description: 'Show this help overlay' },
+      { keys: ['?'], description: 'These shortcuts' },
       { keys: ['Ctrl', 'Z'], description: 'Undo, Ctrl Shift Z to redo' },
     ],
   },
@@ -75,7 +75,7 @@ export function ShortcutsHelp({
   shortcuts = DEFAULT_SHORTCUTS,
 }: ShortcutsHelpProps) {
   return (
-    <Modal title="Keyboard Shortcuts" onClose={onClose} size="md">
+    <Modal title="Keyboard shortcuts" onClose={onClose} size="md">
       <div className="cp-shortcuts">
         {shortcuts.map((group) => (
           <section key={group.title} className="cp-shortcut-group">

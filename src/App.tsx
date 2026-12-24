@@ -1,24 +1,23 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { createEmptyYear, createNewReference, createNewSource, createNewTheme, createSampleYear } from './lib/data';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createEmptyYear, createSampleYear } from './lib/data';
 import { onThisDayLessons } from './lib/calendar';
 import { NARROW, useMedia, useStore } from './lib/hooks';
+import { commandOf, keysTaken } from './lib/keys';
 import { parseMarkdown } from './lib/markdown';
-import { mergeEntities, removeEntity, type LinkKind } from './lib/ops';
+import { setImportant, type Entity, type LinkKind } from './lib/ops';
 import { YearStore, type Standalone } from './lib/store';
 import { readSnThemeIsDark, SN_THEME_CHANGED_EVENT } from './lib/theme-luminance';
-import { VIEW_MODES, type CommonplaceYear, type Lesson, type Reference, type Source, type Theme, type UUID, type ViewMode } from './types/commonplace';
+import { VIEW_MODES, type CommonplaceYear, type Lesson, type UUID, type ViewMode } from './types/commonplace';
 import { Desk, type DeskPage } from './components/desk/Desk';
+import { EntityWindow } from './components/EntityWindow';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ExportDialog } from './components/ExportDialog';
 import { Header } from './components/Header';
 import { LessonWindow } from './components/LessonWindow';
 import { OnThisDayBanner } from './components/OnThisDayBanner';
 import { PlainNote } from './components/PlainNote';
-import { ReferenceModal } from './components/ReferenceModal';
-import { SourceModal } from './components/SourceModal';
-import { ThemeModal } from './components/ThemeModal';
 import { Toast } from './components/Toast';
-import { YearSummaryModal } from './components/YearSummaryModal';
+import { YearWindow } from './components/YearWindow';
 import { ShortcutsHelp } from './components/shared/ShortcutsHelp';
 import { BookView } from './components/views/BookView';
 import { CalendarView } from './components/views/CalendarView';
@@ -58,9 +57,8 @@ function browserStorage(): Standalone {
 
 type Dialog =
   | { kind: 'lesson'; id: UUID | null; seed?: Partial<Lesson>; among: UUID[]; turn: number }
-  | { kind: 'source'; source: Source; isNew: boolean }
-  | { kind: 'reference'; reference: Reference; isNew: boolean }
-  | { kind: 'theme'; theme: Theme; isNew: boolean }
+  /** A person, a theme or a book; no id: a new one, and what it starts with. */
+  | { kind: 'entity'; list: LinkKind; id: UUID | null; start?: Entity }
   | { kind: 'year' }
   | { kind: 'export' }
   | { kind: 'shortcuts' };
@@ -103,15 +101,15 @@ function App({ store: given }: { store?: YearStore }) {
   }, [kind]);
 
   const paperMode = data.settings.paperMode;
-  // The parchment follows Standard Notes' own light or dark, read when it is on.
-  const [snThemeIsDark, setSnThemeIsDark] = useState(false);
-  useEffect(() => {
-    if (!paperMode) return;
-    const sync = () => setSnThemeIsDark(readSnThemeIsDark());
+  // Standard Notes' own light or dark: for the parchment, for a gold that can
+  // be read, and for the boxes and lists the browser draws itself.
+  const [dark, setDark] = useState(false);
+  useLayoutEffect(() => {
+    const sync = () => setDark(readSnThemeIsDark());
     sync();
     window.addEventListener(SN_THEME_CHANGED_EVENT, sync);
     return () => window.removeEventListener(SN_THEME_CHANGED_EVENT, sync);
-  }, [paperMode]);
+  }, []);
 
   const togglePaperMode = useCallback(() => {
     store.change('Paper mode', (y) => ({ ...y, settings: { ...y.settings, paperMode: !y.settings.paperMode } }));
@@ -127,26 +125,36 @@ function App({ store: given }: { store?: YearStore }) {
   const newLesson = useCallback(() => {
     if (!locked) openLesson(null, []);
   }, [locked, openLesson]);
+  const openEntity = useCallback(
+    (list: LinkKind, id: UUID | null, start?: Entity) => {
+      if (id || !locked) setDialog({ kind: 'entity', list, id, ...(start ? { start } : {}) });
+    },
+    [locked],
+  );
   const goWrite = useCallback(() => {
     setView('desk');
     setPage('write');
   }, []);
+  const star = useCallback(
+    (l: Lesson) => store.change(`${l.important ? 'Star off' : 'Star'} ${l.number}`, (y) => setImportant(y, [l.id], !l.important)),
+    [store],
+  );
 
-  // One-letter shortcuts, outside fields and dialogs.
+  // One-letter shortcuts, outside fields and windows. A window answers to Escape itself.
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || dialog) return;
       const target = e.target as HTMLElement | null;
       const typing = !!target?.closest?.('input, textarea, select, [contenteditable]');
-      if (e.key === 'Escape') {
-        if (dialog) setDialog(null);
-        else if (searchQuery && target === searchInputRef.current) setSearchQuery('');
-        else return;
+      if (e.key === 'Escape' && searchQuery && target === searchInputRef.current) {
+        setSearchQuery('');
         e.preventDefault();
         return;
       }
-      if (typing || dialog || kind !== 'year') return;
+      if (typing || kind !== 'year') return;
+      const command = commandOf(e);
       if ((e.metaKey || e.ctrlKey) && !e.altKey) {
-        const key = e.key.toLowerCase();
+        const key = command.toLowerCase();
         if (key === 'z') {
           e.preventDefault();
           if (e.shiftKey) store.redo();
@@ -157,7 +165,7 @@ function App({ store: given }: { store?: YearStore }) {
         }
         return;
       }
-      if (e.altKey) return;
+      if (e.altKey || keysTaken()) return;
       const actions: Record<string, () => void> = {
         '/': () => {
           setSearchOpen(true);
@@ -168,25 +176,25 @@ function App({ store: given }: { store?: YearStore }) {
         '?': () => setDialog({ kind: 'shortcuts' }),
         n: newLesson,
         a: goWrite,
-        s: () => setDialog({ kind: 'source', source: createNewSource(''), isNew: true }),
-        r: () => setDialog({ kind: 'reference', reference: createNewReference(''), isNew: true }),
-        t: () => setDialog({ kind: 'theme', theme: createNewTheme(''), isNew: true }),
+        s: () => openEntity('sources', null),
+        r: () => openEntity('references', null),
+        t: () => openEntity('themes', null),
         e: () => setDialog({ kind: 'year' }),
       };
       VIEW_MODES.forEach((v, i) => {
         actions[String(i + 1)] = () => setView(v);
       });
-      const action = actions[e.key];
+      const action = actions[command];
       if (!action) return;
       e.preventDefault();
       action();
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [dialog, kind, searchQuery, store, togglePaperMode, newLesson, goWrite]);
+  }, [dialog, kind, searchQuery, store, togglePaperMode, newLesson, openEntity, goWrite]);
 
   const shell = (children: React.ReactNode, className = '') => (
-    <div className={`app ${paperMode ? `cp-paper-mode ${snThemeIsDark ? 'cp-paper-mode-dark' : ''}` : ''} ${className}`}>
+    <div className={`app ${dark ? 'cp-dark' : 'cp-light'} ${paperMode ? `cp-paper-mode ${dark ? 'cp-paper-mode-dark' : ''}` : ''} ${className}`}>
       {children}
       <Toast toast={state.toast} onDismiss={(id) => store.dismissToast(id)} />
     </div>
@@ -213,19 +221,6 @@ function App({ store: given }: { store?: YearStore }) {
     );
   }
 
-  const cited = (field: 'sourceIds' | 'referenceIds' | 'themeIds', id: UUID) => data.lessons.filter((l) => l[field].includes(id)).length;
-  const save = <T extends { id: UUID }>(list: LinkKind, entity: T, name: string) =>
-    store.change(name, (y) => {
-      const all = y[list] as unknown as T[];
-      return { ...y, [list]: all.some((x) => x.id === entity.id) ? all.map((x) => (x.id === entity.id ? entity : x)) : [...all, entity] };
-    });
-  const merge = (list: LinkKind, from: UUID, into: UUID, said: string) =>
-    store.change(said, (y) => mergeEntities(y, list, from, into), { toast: `${said}.` });
-  const remove = (list: LinkKind, id: UUID, name: string) =>
-    store.change(`Delete ${name}`, (y) => removeEntity(y, list, id), { toast: `${name} deleted.` });
-  const change = (label: string) => (next: CommonplaceYear) => {
-    store.change(label, next);
-  };
   const writing = view === 'desk' && page === 'write' && narrow;
 
   return shell(
@@ -270,23 +265,23 @@ function App({ store: given }: { store?: YearStore }) {
       )}
       <ErrorBoundary resetKey={`${opened} ${view} ${page}`} text={() => store.noteText()}>
         {view === 'book' && (
-          <BookView data={data} onChange={change('Star')} onOpenLesson={openFromView} onEditYear={() => setDialog({ kind: 'year' })} onWriteMany={goWrite} showImportantOnly={showImportantOnly} searchQuery={searchQuery} />
+          <BookView data={data} onStar={star} onOpenLesson={openFromView} onEditYear={() => setDialog({ kind: 'year' })} onWriteMany={goWrite} showImportantOnly={showImportantOnly} searchQuery={searchQuery} />
         )}
         {view === 'desk' && (
           <Desk store={store} state={state} page={page} onPage={setPage} searchQuery={searchQuery} showImportantOnly={showImportantOnly} onOpenLesson={(id, among) => openLesson(id, among)} onNewLesson={newLesson} />
         )}
         {view === 'quotes' && (
-          <QuotesView data={data} onChange={change('Star')} onOpenLesson={openFromView} showImportantOnly={showImportantOnly} searchQuery={searchQuery} />
+          <QuotesView data={data} onStar={star} onOpenLesson={openFromView} showImportantOnly={showImportantOnly} searchQuery={searchQuery} />
         )}
         {view === 'calendar' && <CalendarView data={data} onOpenLesson={openFromView} showImportantOnly={showImportantOnly} searchQuery={searchQuery} />}
         {view === 'people' && (
-          <PeopleView data={data} onOpenLesson={openFromView} onOpenSource={(source) => setDialog({ kind: 'source', source, isNew: false })} onNewSource={() => setDialog({ kind: 'source', source: createNewSource(''), isNew: true })} />
+          <PeopleView data={data} onOpenLesson={openFromView} onOpenSource={(source) => openEntity('sources', source.id)} onNewSource={() => openEntity('sources', null)} />
         )}
         {view === 'themes' && (
-          <ThemesView data={data} onOpenLesson={openFromView} onOpenTheme={(theme) => setDialog({ kind: 'theme', theme, isNew: false })} onNewTheme={() => setDialog({ kind: 'theme', theme: createNewTheme(''), isNew: true })} />
+          <ThemesView data={data} onOpenLesson={openFromView} onOpenTheme={(theme) => openEntity('themes', theme.id)} onNewTheme={() => openEntity('themes', null)} />
         )}
         {view === 'references' && (
-          <ReferencesView data={data} onOpenLesson={openFromView} onOpenReference={(reference) => setDialog({ kind: 'reference', reference, isNew: false })} onNewReference={() => setDialog({ kind: 'reference', reference: createNewReference(''), isNew: true })} />
+          <ReferencesView data={data} onOpenLesson={openFromView} onOpenReference={(reference) => openEntity('references', reference.id)} onNewReference={() => openEntity('references', null)} />
         )}
         {view === 'insights' && (
           <Suspense fallback={<div className="cp-loading">Loading insights…</div>}>
@@ -305,52 +300,26 @@ function App({ store: given }: { store?: YearStore }) {
           among={dialog.among}
           onGo={(id, seed) => openLesson(id, dialog.among, seed)}
           onClose={() => setDialog(null)}
-          onMany={(text) => {
-            store.setDraft({ ...draft, text: [draft?.text.trimEnd(), text].filter(Boolean).join('\n\n') });
+          onDesk={() => {
             setDialog(null);
             goWrite();
           }}
         />
       )}
-      {dialog?.kind === 'source' && (
-        <SourceModal
-          source={dialog.source}
-          isNew={dialog.isNew}
-          citationCount={dialog.isNew ? 0 : cited('sourceIds', dialog.source.id)}
-          others={data.sources.filter((s) => s.id !== dialog.source.id)}
-          onSave={(s) => save('sources', s, dialog.isNew ? `Add ${s.name}` : `Edit ${s.name}`)}
-          onMerge={(into) => merge('sources', dialog.source.id, into.id, `${dialog.source.name} merged into ${into.name}`)}
-          onDelete={dialog.isNew ? undefined : () => remove('sources', dialog.source.id, dialog.source.name)}
+      {dialog?.kind === 'entity' && (
+        <EntityWindow
+          key={dialog.start ? 'again' : (dialog.id ?? 'new')}
+          store={store}
+          data={data}
+          locked={locked}
+          kind={dialog.list}
+          id={dialog.id}
+          start={dialog.start}
           onClose={() => setDialog(null)}
+          onAgain={(start) => openEntity(dialog.list, null, start)}
         />
       )}
-      {dialog?.kind === 'reference' && (
-        <ReferenceModal
-          reference={dialog.reference}
-          isNew={dialog.isNew}
-          citationCount={dialog.isNew ? 0 : cited('referenceIds', dialog.reference.id)}
-          others={data.references.filter((r) => r.id !== dialog.reference.id)}
-          onSave={(r) => save('references', r, dialog.isNew ? `Add ${r.title}` : `Edit ${r.title}`)}
-          onMerge={(into) => merge('references', dialog.reference.id, into.id, `${dialog.reference.title} merged into ${into.title}`)}
-          onDelete={dialog.isNew ? undefined : () => remove('references', dialog.reference.id, dialog.reference.title)}
-          onClose={() => setDialog(null)}
-        />
-      )}
-      {dialog?.kind === 'theme' && (
-        <ThemeModal
-          theme={dialog.theme}
-          isNew={dialog.isNew}
-          citationCount={dialog.isNew ? 0 : cited('themeIds', dialog.theme.id)}
-          others={data.themes.filter((t) => t.id !== dialog.theme.id)}
-          onSave={(t) => save('themes', t, dialog.isNew ? `Add ${t.name}` : `Edit ${t.name}`)}
-          onMerge={(into) => merge('themes', dialog.theme.id, into.id, `${dialog.theme.name} merged into ${into.name}`)}
-          onDelete={dialog.isNew ? undefined : () => remove('themes', dialog.theme.id, dialog.theme.name)}
-          onClose={() => setDialog(null)}
-        />
-      )}
-      {dialog?.kind === 'year' && (
-        <YearSummaryModal data={data} onSave={(patch) => store.change('Edit the year', (y) => ({ ...y, ...patch }))} onClose={() => setDialog(null)} />
-      )}
+      {dialog?.kind === 'year' && <YearWindow store={store} data={data} locked={locked} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'export' && <ExportDialog data={data} canSave={store.canDownload} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'shortcuts' && <ShortcutsHelp onClose={() => setDialog(null)} />}
     </>,

@@ -553,10 +553,8 @@
 .cp-replace-words { font-family: var(--font-serif); font-size: 0.9375rem; line-height: 1.5; unicode-bidi: plaintext; }
 
 /* -------- Lesson window -------- */
-.cp-window { max-width: 720px; height: auto; position: relative; }
+.cp-window { max-width: 720px; height: auto; }
 .cp-window-head { justify-content: flex-start; gap: 8px; padding: 12px 20px; }
-.cp-window-x { display: none; }
-.cp-window .cp-form-label { letter-spacing: 0; text-transform: none; font-size: 0.75rem; font-weight: 500; }
 .cp-window .cp-textarea { resize: none; overflow: hidden; min-height: 0; field-sizing: content; }
 .cp-window-text { font-size: 1.0625rem; }
 .cp-window-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -565,17 +563,25 @@
 .cp-window-quotes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .cp-window-quotes li { border-inline-start: 2px solid var(--cp-border); padding-inline-start: 12px; }
 .cp-window-quotes p { margin: 0 0 6px; font-family: var(--font-serif); font-size: 0.9375rem; line-height: 1.5; unicode-bidi: plaintext; text-align: start; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.cp-window-many { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; background: var(--cp-surface); border-radius: var(--cp-radius-xs); font-size: 0.875rem; }
+.cp-window-many p { margin: 0; flex: 1 0 100%; }
 .cp-window-more { align-self: flex-start; font-size: 0.8125rem; color: var(--cp-muted); }
 .cp-window-foot { display: flex; align-items: center; gap: 12px; margin-top: 4px; font-size: 0.8125rem; }
 .cp-window-delete { color: var(--cp-danger); display: inline-flex; align-items: center; gap: 6px; }
+.cp-window-count { color: var(--cp-muted); }
 .cp-merge-open { align-self: flex-start; font-size: 0.8125rem; color: var(--cp-muted); }
-.cp-merge { display: flex; gap: 8px; }
+.cp-merge { display: flex; align-items: center; gap: 8px; }
 .cp-form-note .cp-link { color: var(--cp-accent); }
 
-/* -------- Messages -------- */
-.cp-toast-place { position: fixed; left: 0; right: 0; bottom: 18px; z-index: 200; display: flex; justify-content: center; pointer-events: none; padding: 0 12px; }
+/* -------- Messages --------
+ * Over the page and under everything that opens on it: menus, lists and
+ * pickers are never covered. With a window open it stands below the window,
+ * which makes room for it (styles.css), and behind an open list. */
+.cp-toast-place { position: fixed; left: 0; right: 0; bottom: 18px; z-index: 15; display: flex; justify-content: center; pointer-events: none; padding: 0 12px; }
 .app:has(.cp-selbar) .cp-toast-place { bottom: 74px; }
 .app:has(.cp-write-foot) .cp-toast-place { bottom: 74px; }
+.app:has(.cp-modal-overlay) .cp-toast-place { z-index: 110; bottom: 14px; }
+.app:has(.cp-mschips-menu) .cp-toast-place { z-index: 90; }
 .cp-toast {
   pointer-events: auto;
   display: flex;
@@ -593,6 +599,12 @@
 }
 .cp-toast-action { background: none; border: none; padding: 4px 6px; font: inherit; font-weight: 600; color: var(--cp-accent); cursor: pointer; white-space: nowrap; }
 .cp-toast-close { background: none; border: none; padding: 6px; color: var(--cp-muted); cursor: pointer; display: inline-flex; }
+.cp-toast-action:focus-visible, .cp-toast-close:focus-visible { outline: 2px solid var(--cp-accent); border-radius: 4px; }
+@media (pointer: coarse) {
+  .cp-toast { gap: 4px; padding: 2px 2px 2px 16px; }
+  .cp-toast-action { min-height: 44px; padding: 4px 12px; }
+  .cp-toast-close { min-width: 44px; min-height: 44px; align-items: center; justify-content: center; }
+}
 
 /* -------- A note that isn't a year -------- */
 .cp-plain { flex: 1; min-height: 0; overflow-y: auto; padding: 9vh 24px 60px; width: 100%; max-width: 688px; margin: 0 auto; }
@@ -635,7 +647,7 @@
   .cp-window { max-width: none; max-height: 100%; border: none; border-radius: 0; }
   .cp-window-head { padding: 8px 12px 8px 16px; }
   .cp-window-head .cp-icon-btn { width: 40px; height: 40px; }
-  .cp-window .cp-modal-body { padding: 14px 16px 60px; }
+  .cp-window .cp-modal-body { padding: 14px 16px 24px; }
 }
 
 /* The keyboard is up: Standard Notes makes the pane that much lower. Only the
@@ -657,6 +669,10 @@
   .cp-desk-switch { gap: 14px; }
   .cp-desk-switch button { font-size: 1.0625rem; }
   .cp-desk-head .cp-icon-btn { width: 30px; }
+}
+@media (pointer: coarse) {
+  .cp-window-head .cp-star { min-width: 40px; min-height: 40px; align-items: center; justify-content: center; }
+  .cp-window-head .cp-icon-btn { width: 40px; height: 40px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cp-desk *, .cp-window * { transition: none !important; scroll-behavior: auto !important; }

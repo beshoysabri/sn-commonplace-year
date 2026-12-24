@@ -1,0 +1,97 @@
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useEvent } from '../../lib/hooks';
+
+/** The windows that are open, the last one on top: only that one answers to the keyboard. */
+const windows: HTMLElement[] = [];
+
+const CONTROLS = 'a[href], button, input, select, textarea, [tabindex]';
+
+function controls(box: HTMLElement): HTMLElement[] {
+  return [...box.querySelectorAll<HTMLElement>(CONTROLS)].filter(
+    (el) => el.tabIndex >= 0 && !el.matches(':disabled') && (typeof el.checkVisibility !== 'function' || el.checkVisibility()),
+  );
+}
+
+function giveBack(el: Element | null) {
+  if (!(el instanceof HTMLElement) || !el.isConnected || el === document.body) return;
+  // On a touch screen, a field that gets the focus brings the keyboard up.
+  const touch = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+  if (touch && el.matches('input, textarea')) return;
+  el.focus({ preventScroll: true });
+}
+
+interface WindowOptions {
+  onClose: () => void;
+  /** What gets the focus when it opens; the window itself when there is nothing. */
+  first?: () => HTMLElement | null | undefined;
+}
+
+/**
+ * What every window does: it takes the focus, keeps it inside, and gives it
+ * back to where it was; Escape and a press beside it close it. Whatever is
+ * still being typed in a field is written before it goes.
+ */
+export function useWindow(box: RefObject<HTMLElement | null>, { onClose, first }: WindowOptions) {
+  const [before] = useState(() => document.activeElement);
+  const pressed = useRef(false);
+
+  /** Leaves the field first: names, dates and numbers are written then. */
+  const leave = useEvent((then: () => void) => {
+    const el = document.activeElement;
+    if (el instanceof HTMLElement && box.current?.contains(el)) el.blur();
+    then();
+  });
+  const close = useEvent(() => leave(onClose));
+  const start = useEvent(() => first?.());
+
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    // The window before this one, when it goes from lesson to lesson, has just given the focus back.
+    const now = document.activeElement;
+    const opener = now && now !== document.body && !el.contains(now) ? now : before;
+    windows.push(el);
+    if (!el.contains(now)) (start() ?? el).focus({ preventScroll: true });
+
+    const keys = (e: KeyboardEvent) => {
+      if (windows[windows.length - 1] !== el || e.isComposing || e.defaultPrevented) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        close();
+      } else if (e.key === 'Tab') {
+        const list = controls(el);
+        if (list.length === 0) return;
+        const at = document.activeElement;
+        const inside = at instanceof HTMLElement && el.contains(at) && at !== el;
+        const edge = e.shiftKey ? list[0] : list[list.length - 1];
+        if (inside && at !== edge) return;
+        if (!inside && at === el && !e.shiftKey) return;
+        e.preventDefault();
+        (e.shiftKey ? list[list.length - 1] : list[0]).focus();
+      }
+    };
+    window.addEventListener('keydown', keys);
+    return () => {
+      window.removeEventListener('keydown', keys);
+      windows.splice(windows.indexOf(el), 1);
+      giveBack(opener);
+    };
+    // Once, when it opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return {
+    leave,
+    close,
+    /** For the shade around the window. A press counts there only when it begins and ends on it. */
+    shade: {
+      onPointerDown: (e: React.PointerEvent) => {
+        pressed.current = e.target === e.currentTarget;
+      },
+      onClick: (e: React.MouseEvent) => {
+        if (pressed.current && e.target === e.currentTarget) close();
+        pressed.current = false;
+      },
+    },
+  };
+}

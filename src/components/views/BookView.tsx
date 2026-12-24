@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CommonplaceYear, Lesson } from '../../types/commonplace';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { CommonplaceYear, Lesson, UUID } from '../../types/commonplace';
 import { ChapterOpener } from '../ChapterOpener';
 import { LessonBookEntry } from '../LessonBookEntry';
 import { EmptyState } from '../shared/EmptyState';
 import { BookOpenIcon } from '../../lib/icons';
+import { commandOf, keysTaken } from '../../lib/keys';
 import { filterLessons } from '../../lib/search';
 
 interface BookViewProps {
   data: CommonplaceYear;
-  onChange: (next: CommonplaceYear) => void;
+  onStar: (lesson: Lesson) => void;
   onOpenLesson: (lesson: Lesson) => void;
   onEditYear?: () => void;
   /** To the page where many lessons are pasted or typed. */
@@ -19,7 +20,7 @@ interface BookViewProps {
 
 export function BookView({
   data,
-  onChange,
+  onStar,
   onOpenLesson,
   onEditYear,
   onWriteMany,
@@ -34,79 +35,38 @@ export function BookView({
     return filterLessons(ls, data, searchQuery);
   }, [data, showImportantOnly, searchQuery]);
 
-  const [focusIndex, setFocusIndex] = useState<number>(-1);
-  const entryRefs = useRef<(HTMLElement | null)[]>([]);
-  const wrapRef = useRef<HTMLDivElement>(null);
+  /** The lesson the keyboard is on. By lesson, not by place: others come and go. */
+  const [focused, setFocused] = useState<UUID | null>(null);
+  const entries = useRef(new Map<UUID, HTMLElement>());
 
-  const togglePriority = useCallback(
-    (lessonId: string) => {
-      onChange({
-        ...data,
-        lessons: data.lessons.map((l) =>
-          l.id === lessonId
-            ? { ...l, important: !l.important, updatedAt: new Date().toISOString() }
-            : l,
-        ),
-      });
-    },
-    [data, onChange],
-  );
-
-  // Scroll focused lesson into view.
-  useEffect(() => {
-    if (focusIndex < 0) return;
-    const el = entryRefs.current[focusIndex];
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      el.focus({ preventScroll: true });
-    }
-  }, [focusIndex]);
-
-  // Keyboard navigation: j/k/f/space. Skip when user is typing in an input.
+  // j and k go through the lessons, f stars the one they are on.
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      const tag = target?.tagName?.toLowerCase();
-      if (tag === 'input' || tag === 'textarea' || target?.isContentEditable) {
-        return;
-      }
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-
-      switch (e.key) {
-        case 'j':
-        case 'ArrowDown':
-          e.preventDefault();
-          setFocusIndex((i) => Math.min(i + 1, lessons.length - 1));
-          break;
-        case 'k':
-        case 'ArrowUp':
-          e.preventDefault();
-          setFocusIndex((i) => Math.max(i - 1, 0));
-          break;
-        case ' ': {
-          const currentFocus = focusIndex;
-          if (currentFocus >= 0 && lessons[currentFocus]) {
-            e.preventDefault();
-            onOpenLesson(lessons[currentFocus]);
-          }
-          break;
-        }
-        case 'f': {
-          const currentFocus = focusIndex;
-          if (currentFocus >= 0 && lessons[currentFocus]) {
-            e.preventDefault();
-            togglePriority(lessons[currentFocus].id);
-          }
-          break;
-        }
+      if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || keysTaken()) return;
+      if (target?.closest?.('input, textarea, select, [contenteditable]')) return;
+      const at = lessons.findIndex((l) => l.id === focused);
+      const go = (to: number) => {
+        const el = entries.current.get(lessons[Math.max(0, Math.min(to, lessons.length - 1))]?.id ?? '');
+        if (!el) return;
+        e.preventDefault();
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.focus({ preventScroll: true });
+      };
+      const command = commandOf(e);
+      if (command === 'j' || command === 'ArrowDown') go(at + 1);
+      else if (command === 'k' || command === 'ArrowUp') go(at - 1);
+      else if (command === 'f' && at >= 0) {
+        e.preventDefault();
+        onStar(lessons[at]);
       }
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [focusIndex, lessons, onOpenLesson, togglePriority]);
+  }, [focused, lessons, onStar]);
 
   return (
-    <div className="cp-book-view" ref={wrapRef}>
+    <div className="cp-book-view">
       <div className="cp-book-column">
         <ChapterOpener data={data} onEdit={onEditYear} />
 
@@ -115,14 +75,14 @@ export function BookView({
             icon={<BookOpenIcon size={36} />}
             title={
               showImportantOnly
-                ? 'No important lessons yet'
+                ? 'No starred lessons yet'
                 : searchQuery
                   ? 'No matches for that search'
                   : 'A blank page'
             }
             description={
               showImportantOnly
-                ? 'Flag any lesson as important to see it here.'
+                ? 'Star a lesson to see it here.'
                 : searchQuery
                   ? 'Try different words, or clear the search.'
                   : 'Write your first lesson, or paste a list you already have.'
@@ -137,19 +97,20 @@ export function BookView({
           />
         )}
 
-        {lessons.map((l, idx) => (
+        {lessons.map((l) => (
           <LessonBookEntry
             key={l.id}
             ref={(el) => {
-              entryRefs.current[idx] = el;
+              if (el) entries.current.set(l.id, el);
+              else entries.current.delete(l.id);
             }}
             lesson={l}
             data={data}
             showNumbers={data.settings.showNumbersInBookView}
-            focused={focusIndex === idx}
-            onTogglePriority={() => togglePriority(l.id)}
+            focused={focused === l.id}
+            onTogglePriority={() => onStar(l)}
             onOpen={() => onOpenLesson(l)}
-            onFocus={() => setFocusIndex(idx)}
+            onFocus={() => setFocused(l.id)}
           />
         ))}
       </div>

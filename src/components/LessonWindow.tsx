@@ -1,18 +1,22 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { createNewLesson } from '../lib/data';
 import { splitSynthesis } from '../lib/fragments';
 import { useEvent, useGrow, useMedia } from '../lib/hooks';
-import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, StarFilledIcon, StarOutlineIcon, TrashIcon } from '../lib/icons';
-import { mergeFields } from '../lib/identity';
+import { ChevronLeftIcon, ChevronRightIcon, StarFilledIcon, StarOutlineIcon, TrashIcon } from '../lib/icons';
+import { mergeFields, sameContent } from '../lib/identity';
 import { writeDate } from '../lib/lesson-text';
-import { nextNumber, numberKey } from '../lib/numbering';
-import { ensureNamed, entityName, insertByNumber, removeLessons, tidyNames, withBody, withSlots, type Entity, type LinkKind } from '../lib/ops';
+import { nextNumber, numberDispenser, numberKey, typedNumber } from '../lib/numbering';
+import { ensureNamed, entityName, insertByNumber, linkedIds, removeLessons, tidyNames, withBody, withSlots, type Entity, type LinkKind } from '../lib/ops';
 import { applyPlan, makePlan } from '../lib/plan';
 import { readLessons } from '../lib/reading';
 import { readDate } from '../lib/reading/text';
 import type { YearStore } from '../lib/store';
 import type { CommonplaceYear, Lesson, UUID } from '../types/commonplace';
+import { byUse, KIND_WORDS } from './desk/kinds';
+import { Field, LateField } from './shared/fields';
 import { MultiSelectChips } from './shared/MultiSelectChips';
+import { useLive } from './shared/useLive';
+import { useWindow } from './shared/useWindow';
 
 interface LessonWindowProps {
   store: YearStore;
@@ -26,269 +30,371 @@ interface LessonWindowProps {
   among: UUID[];
   onGo: (id: UUID | null, seed?: Partial<Lesson>) => void;
   onClose: () => void;
-  /** Several lessons were pasted into this one. */
-  onMany: (text: string) => void;
+  /** To the page where several lessons are looked at before they go in. */
+  onDesk: () => void;
 }
 
-const SAVE_DELAY = 250;
+const KINDS = ['sources', 'themes', 'references'] as const;
+const FIELD = { sources: 'sourceIds', themes: 'themeIds', references: 'referenceIds' } as const;
+/** Several names typed at once: commas between themes; between people or books `;` or a slash, for a name can have a comma. */
+const DIVIDE = { sources: /[;؛]|\s\/\s/, themes: /[,،;؛]/, references: /[;؛]|\s\/\s/ };
+
+/** Names that were made here. They come into the year with the lesson, not before. */
+type Made = Array<{ kind: LinkKind; entity: Entity }>;
+
+const wordless = (l: Lesson) => ![l.body, l.title, l.reflection, l.originalText].some((s) => s?.trim());
 
 /**
- * One lesson. What he types is in the year a moment later, as one step to
- * undo: on a phone, Back closes the note without asking, so there is no Save
- * to forget. A new lesson exists from its first word.
+ * What was changed in the window of a lesson. A new one exists from its first
+ * word; one that was begun here and emptied again never was.
  */
-export function LessonWindow({ store, data, locked, id, seed, among, onGo, onClose, onMany }: LessonWindowProps) {
-  const [blank] = useState<Lesson>(() => createNewLesson(data.settings.autoNumber ? nextNumber(data) : '', seed));
-  const existing = data.lessons.find((l) => l.id === (id ?? blank.id));
-  const [form, setForm] = useState<Lesson>(existing ?? blank);
-  /** The lesson as this window last saw it in the year: only what differs from it is written. */
-  const [base, setBase] = useState<Lesson>(existing ?? blank);
-  const [session] = useState(() => `window-${Math.random()}`);
+function putLesson(y: CommonplaceYear, was: Lesson, form: Lesson, begun: boolean, made: Made): CommonplaceYear {
+  const now = y.lessons.find((l) => l.id === form.id);
+  if (wordless(form) && (!now || begun)) return now ? tidyNames(y, removeLessons(y, [now.id])) : y;
+  let year = y;
+  for (const { kind, entity } of made) {
+    if (linkedIds(form, kind).includes(entity.id) && !(year[kind] as Entity[]).some((e) => e.id === entity.id)) year = { ...year, [kind]: [...year[kind], entity] };
+  }
+  if (!now) {
+    // Another device may have taken its number in the meantime.
+    const numbers = numberDispenser(y);
+    return insertByNumber(year, [{ ...form, number: numbers.isTaken(form.number) ? numbers.next() : form.number }]);
+  }
+  const next = { ...mergeFields(was, form, now), number: now.number, updatedAt: new Date().toISOString() };
+  if (sameContent(next, now)) return y;
+  return tidyNames(y, { ...year, lessons: year.lessons.map((l) => (l === now ? next : l)) });
+}
+
+/** Another number, and the place that goes with it. */
+function withNumber(y: CommonplaceYear, id: UUID, number: string): CommonplaceYear {
+  const lesson = y.lessons.find((l) => l.id === id);
+  if (!lesson) return y;
+  return insertByNumber({ ...y, lessons: y.lessons.filter((l) => l !== lesson) }, [{ ...lesson, number, updatedAt: new Date().toISOString() }]);
+}
+
+/** One lesson. It saves by itself: see `useLive`. */
+export function LessonWindow({ store, data, locked, id, seed, among, onGo, onClose, onDesk }: LessonWindowProps) {
+  const [blank] = useState<Lesson>(() => createNewLesson(nextNumber(data), seed));
+  const own = id ?? blank.id;
+  const existing = data.lessons.find((l) => l.id === own);
+  const [made, setMade] = useState<Made>([]);
+  const making = useRef<Made>([]);
+  const { form, set, flush, drop, change } = useLive<Lesson>({
+    store,
+    data,
+    locked,
+    read: (y) => y.lessons.find((l) => l.id === own),
+    start: blank,
+    put: (y, was, form) => putLesson(y, was, form, !id, making.current),
+    label: (form) => `${id ? 'Edit' : 'Add'} ${existing?.number ?? form.number}`,
+  });
   const [open, setOpen] = useState(false);
+  /** A list was pasted where one lesson goes: he is asked, and nothing is saved before he answers. */
+  const [many, setMany] = useState<{ text: string; count: number } | null>(null);
   const touch = useMedia('(pointer: coarse)');
   const area = useRef<HTMLTextAreaElement>(null);
   const thought = useRef<HTMLTextAreaElement>(null);
   const box = useRef<HTMLDivElement>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const waiting = useRef<Lesson | null>(null);
   useGrow(area, form.body);
   useGrow(thought, form.reflection ?? '');
 
-  // Changed elsewhere (another device, Undo) while it is open: take that over.
-  if (existing && existing !== base && existing.updatedAt !== base.updatedAt) {
-    setBase(existing);
-    setForm(mergeFields(base, form, existing));
-  }
-
-  const write = useEvent((next: Lesson) => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
-    waiting.current = null;
-    const label = existing ? `Edit ${next.number}` : `Add ${next.number}`;
-    store.change(
-      label,
-      (y) => {
-        const now = y.lessons.find((l) => l.id === next.id);
-        const empty = !next.body.trim() && !next.title && !next.reflection && !next.originalText;
-        if (!now) return empty ? y : insertByNumber(y, [next]);
-        // Begun here and emptied again: it never was.
-        if (empty && !id) return tidyNames(y, removeLessons(y, [now.id]));
-        const merged = { ...mergeFields(base, next, now), updatedAt: new Date().toISOString() };
-        const taken = numberKey(merged.number) !== numberKey(now.number) && y.lessons.some((l) => l !== now && numberKey(l.number) === numberKey(merged.number));
-        if (taken || !merged.number.trim()) merged.number = now.number;
-        if (merged.number === now.number) return tidyNames(y, { ...y, lessons: y.lessons.map((l) => (l === now ? merged : l)) });
-        return insertByNumber({ ...y, lessons: y.lessons.filter((l) => l !== now) }, [merged]);
-      },
-      { key: session },
-    );
-    setBase(next);
-  });
-  const flush = useEvent(() => {
-    if (waiting.current) write(waiting.current);
-  });
-  /** Typing waits a moment; a tap is written at once. */
-  const set = useEvent((next: Lesson, now = false) => {
-    if (locked) return;
-    setForm(next);
-    if (now) {
-      write(next);
-      return;
-    }
-    waiting.current = next;
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(flush, SAVE_DELAY);
-  });
-  useEffect(() => () => flush(), [flush]);
-
-  const leave = (then: () => void) => {
+  const toPage = (list: { text: string; count: number }, toast?: string) => {
+    const page = store.getSnapshot().draft;
+    store.change(`Put ${list.count} lessons on the page`, (y) => y, {
+      draft: { ...page, text: [page?.text.trimEnd(), list.text].filter(Boolean).join('\n\n') },
+      ...(toast ? { toast } : {}),
+    });
+  };
+  const settle = () => {
     flush();
-    then();
+    // Not answered, and not lost.
+    if (many) toPage(many, `${many.count} lessons wait on the Desk.`);
   };
-  const place = existing ? among.indexOf(existing.id) : -1;
-  const before = place > 0 ? among[place - 1] : null;
-  const after = place >= 0 && place < among.length - 1 ? among[place + 1] : null;
-  const another = () => {
-    const { sourceIds, themeIds, referenceIds } = form;
-    leave(() => onGo(null, { sourceIds: form.bodyAttributions ? [] : sourceIds, themeIds, referenceIds }));
-  };
-
-  useEffect(() => {
-    // A tap on a lesson is mostly for reading it: only a new one brings the keyboard up.
-    if (!existing || !touch) area.current?.focus({ preventScroll: true });
-    // Once, when the window opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  /** Links by picking; a name that isn't there yet is made in the year first. */
-  const link = (kind: LinkKind, field: 'sourceIds' | 'themeIds' | 'referenceIds') => ({
-    options: (data[kind] as Entity[]).map((e) => ({ id: e.id, label: entityName(e), ...('role' in e && e.role ? { hint: e.role } : {}), ...('author' in e && e.author ? { hint: e.author } : {}) })),
-    selectedIds: form[field],
-    onChange: (ids: string[]) => {
-      if (field !== 'sourceIds') return set({ ...form, [field]: ids }, true);
-      const gone = form.sourceIds.filter((x) => !ids.includes(x));
-      const slots = (form.bodyAttributions ?? []).map((s) => s.filter((x) => !gone.includes(x)));
-      set(withSlots(form, slots, ids), true);
+  const { leave, shade } = useWindow(box, {
+    onClose: () => {
+      settle();
+      onClose();
     },
-    onCreate: (name: string) => makeNamed(kind, name),
+    // A tap on a lesson is mostly for reading it: only a new one brings the keyboard up.
+    first: () => (!id || !touch ? area.current : null),
   });
-  const makeNamed = (kind: LinkKind, name: string): string => {
-    let id = '';
-    store.change(`New name: ${name}`, (y) => {
-      const made = ensureNamed(y, kind, [name]);
-      id = made.ids[0];
-      return made.data;
-    }, { key: session });
-    return id || ensureNamed(data, kind, [name]).ids[0];
+  const done = () =>
+    leave(() => {
+      settle();
+      onClose();
+    });
+  const go = (to: UUID) =>
+    leave(() => {
+      settle();
+      onGo(to);
+    });
+  const around = among.filter((x) => data.lessons.some((l) => l.id === x));
+  const place = around.indexOf(own);
+  const before = place > 0 ? around[place - 1] : null;
+  const after = place >= 0 && place < around.length - 1 ? around[place + 1] : null;
+  const another = () =>
+    leave(() => {
+      settle();
+      const y = store.getSnapshot().data;
+      const now = y.lessons.find((l) => l.id === own);
+      const kept = (kind: LinkKind) => (now ? linkedIds(now, kind) : []);
+      onGo(null, { sourceIds: now?.bodyAttributions ? [] : kept('sources'), themeIds: kept('themes'), referenceIds: kept('references') });
+    });
+
+  const remember = useEvent((more: Made) => {
+    making.current = [...making.current, ...more];
+    setMade(making.current);
+  });
+  const make = useEvent((kind: LinkKind, name: string): UUID => {
+    const known = { ...data, [kind]: [...(data[kind] as Entity[]), ...making.current.filter((m) => m.kind === kind).map((m) => m.entity)] };
+    const { data: year, ids } = ensureNamed(known, kind, [name]);
+    if (year !== known) remember([{ kind, entity: (year[kind] as Entity[]).find((e) => e.id === ids[0])! }]);
+    return ids[0];
+  });
+  const names = (kind: LinkKind): Entity[] => {
+    const known = byUse(data, kind).map((x) => x.entity);
+    return [...known, ...made.filter((m) => m.kind === kind && !known.some((e) => e.id === m.entity.id)).map((m) => m.entity)];
+  };
+  /** What every field of names needs; picking writes at once. */
+  const chips = (kind: LinkKind, label = KIND_WORDS[kind].title) => {
+    const list = names(kind);
+    return {
+      label,
+      disabled: locked,
+      divide: DIVIDE[kind],
+      options: list.map((e) => {
+        const hint = 'role' in e ? e.role : 'author' in e ? e.author : undefined;
+        return { id: e.id, label: entityName(e), ...(hint ? { hint } : {}) };
+      }),
+      onCreate: (name: string) => make(kind, name),
+    };
   };
 
   const quotes = splitSynthesis(form.body);
   const slots = quotes.map((_, i) => form.bodyAttributions?.[i] ?? []);
+  /** The people of the lesson who said none of its quotes. */
+  const whole = form.sourceIds.filter((x) => !slots.some((s) => s.includes(x)));
+  const [hadWhole, setHadWhole] = useState(false);
+  if (quotes.length > 1 && whole.length > 0 && !hadWhole) setHadWhole(true);
 
-  const onPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
-    const text = e.clipboardData.getData('text/plain');
-    if (form.body.trim()) return;
+  /**
+   * A text that comes in at once, into an empty field: several lessons are
+   * asked about, and one with its name, its themes and the rest is put where
+   * they belong. False for a text that is just a text.
+   */
+  const take = (text: string): boolean => {
     const people = new Set(data.sources.map((s) => s.name));
     const read = readLessons(text, { year: data.year, isKnown: (n) => people.has(n) });
     if (read.lessons.length > 1) {
-      store.toast(`This looks like ${read.lessons.length} lessons.`, { label: 'Open them on the Desk', run: () => onMany(text) });
-      return;
+      setMany({ text, count: read.lessons.length });
+      return true;
     }
     const one = read.lessons[0];
-    if (!one || one.guessed.length > 0 || !(one.who || one.whoByQuote || one.reflection || one.themes)) return;
-    // “Quote” — Name: the name goes where names go.
-    e.preventDefault();
+    if (!one || one.guessed.length > 0 || !(one.who || one.whoByQuote || one.reflection || one.themes)) return false;
     const { data: year, added } = applyPlan({ ...data, lessons: [] }, makePlan(text, { ...data, lessons: [] }));
-    const made = year.lessons.find((l) => l.id === added[0]);
-    if (!made) return;
-    store.change('New names', (y) => ({ ...y, sources: year.sources, themes: year.themes, references: year.references }), { key: session });
-    set({ ...form, body: made.body, sourceIds: made.sourceIds, ...(made.bodyAttributions ? { bodyAttributions: made.bodyAttributions } : {}), themeIds: [...new Set([...form.themeIds, ...made.themeIds])], referenceIds: [...new Set([...form.referenceIds, ...made.referenceIds])], ...(made.reflection ? { reflection: made.reflection } : {}) }, true);
+    const lesson = year.lessons.find((l) => l.id === added[0]);
+    if (!lesson) return false;
+    remember(KINDS.flatMap((kind) => (year[kind] as Entity[]).filter((x) => !(data[kind] as Entity[]).some((y) => y.id === x.id)).map((entity) => ({ kind, entity }))));
+    const number = existing ? null : typedNumber(data, one.number ?? '');
+    const free = !!number && !data.lessons.some((l) => numberKey(l.number) === numberKey(number));
+    set(
+      {
+        ...lesson,
+        id: own,
+        number: free ? number : form.number,
+        title: lesson.title ?? form.title,
+        date: lesson.date ?? form.date,
+        reflection: lesson.reflection ?? form.reflection,
+        originalText: lesson.originalText ?? form.originalText,
+        originalLanguage: lesson.originalLanguage ?? form.originalLanguage,
+        linkedElsewhere: lesson.linkedElsewhere ?? form.linkedElsewhere,
+        linkedLessonIds: form.linkedLessonIds,
+        important: lesson.important || form.important,
+        visibility: lesson.visibility === 'shareable' ? 'shareable' : form.visibility,
+        sourceIds: lesson.sourceIds.length > 0 ? lesson.sourceIds : form.sourceIds,
+        themeIds: [...new Set([...form.themeIds, ...lesson.themeIds])],
+        referenceIds: [...new Set([...form.referenceIds, ...lesson.referenceIds])],
+        createdAt: form.createdAt,
+      },
+      true,
+    );
+    return true;
+  };
+  const onPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const { selectionStart, selectionEnd, value } = e.currentTarget;
+    const instead = !value.trim() || (selectionStart === 0 && selectionEnd === value.length);
+    if (instead && take(e.clipboardData.getData('text/plain'))) e.preventDefault();
+  };
+  const onText = (value: string) => {
+    // A phone's keyboard pastes without saying so: several lines, all at once.
+    if (!form.body.trim() && value.trim().includes('\n') && take(value)) return;
+    set(withBody(form, value));
+  };
+
+  const setNumber = (text: string): boolean => {
+    const number = typedNumber(data, text);
+    if (!number) return false;
+    if (data.lessons.some((l) => l.id !== own && numberKey(l.number) === numberKey(number))) {
+      store.toast(`${number} is another lesson.`);
+      return false;
+    }
+    flush();
+    if (existing) change(`Edit ${existing.number}`, (y) => withNumber(y, own, number));
+    else set({ ...form, number }, true);
+    return true;
+  };
+  const setDate = (text: string): boolean => {
+    const date = text ? readDate(text, data.year, true) : undefined;
+    // It stays in the field, with what is wrong below it, and is said once more in case the window goes.
+    if (date === null) store.toast(`“${text}” is not a date.`);
+    else set(withText(form, 'date', date ?? ''), true);
+    return true;
   };
 
   const has = { title: !!form.title, date: !!form.date, original: !!form.originalText, sharing: form.visibility === 'shareable' };
   const show = (field: keyof typeof has) => open || has[field];
-  const hidden = [!has.title && 'title', !has.date && 'date', !has.original && 'original', 'number', !has.sharing && 'sharing'].filter(Boolean).join(', ');
+  /** Without automatic numbers he is asked for one, and the next free one is there already. */
+  const asked = !id && !data.settings.autoNumber;
+  const hidden = [!has.title && 'title', !has.date && 'date', !has.original && 'original', !asked && 'number', !has.sharing && 'sharing'].filter(Boolean).join(', ');
   const star = form.important ? 'Remove star' : 'Star';
+  const numberField = <LateField key="number" label="Number" className="cp-window-number" value={existing?.number ?? form.number} locked={locked} onCommit={setNumber} />;
 
   return (
-    <div
-      className="cp-modal-overlay cp-window-overlay"
-      onPointerDown={(e) => {
-        if (e.target === e.currentTarget) leave(onClose);
-      }}
-    >
+    <div className="cp-modal-overlay cp-window-overlay" {...shade}>
       <div
         ref={box}
+        tabIndex={-1}
         className="cp-modal-content cp-modal-lg cp-window"
         role="dialog"
         aria-modal="true"
-        aria-label={existing ? `Lesson ${form.number}` : 'New lesson'}
+        aria-label={existing ? `Lesson ${existing.number}` : 'New lesson'}
         onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            e.stopPropagation();
-            leave(onClose);
-          } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-            e.preventDefault();
-            if (id) leave(onClose);
-            else another();
-          }
+          if (!(e.ctrlKey || e.metaKey) || e.key !== 'Enter') return;
+          e.preventDefault();
+          if (id) done();
+          else another();
         }}
       >
         <div className="cp-modal-header cp-window-head">
-          <span className="cp-modal-title">{existing ? form.number : 'New lesson'}</span>
+          <span className="cp-modal-title">{existing ? existing.number : 'New lesson'}</span>
           <button type="button" className={`cp-star ${form.important ? 'on' : ''}`} aria-label={star} title={star} aria-pressed={form.important} disabled={locked} onClick={() => set({ ...form, important: !form.important }, true)}>
             {form.important ? <StarFilledIcon size={16} /> : <StarOutlineIcon size={16} />}
           </button>
           <span className="cp-spacer" />
-          {existing && among.length > 1 && (
+          {existing && around.length > 1 && (
             <>
-              <button type="button" className="cp-icon-btn" disabled={!before} onClick={() => leave(() => onGo(before!))} aria-label="Previous lesson" title="Previous lesson">
+              <button type="button" className="cp-icon-btn" disabled={!before} onClick={() => go(before!)} aria-label="Previous lesson" title="Previous lesson">
                 <ChevronLeftIcon size={16} />
               </button>
-              <button type="button" className="cp-icon-btn" disabled={!after} onClick={() => leave(() => onGo(after!))} aria-label="Next lesson" title="Next lesson">
+              <button type="button" className="cp-icon-btn" disabled={!after} onClick={() => go(after!)} aria-label="Next lesson" title="Next lesson">
                 <ChevronRightIcon size={16} />
               </button>
             </>
           )}
-          <button type="button" className="cp-btn cp-btn-primary" onClick={() => leave(onClose)}>
+          <button type="button" className="cp-btn cp-btn-primary" onClick={done}>
             Done
           </button>
         </div>
 
         <div className="cp-modal-body">
           <div className="cp-lesson-form">
+            {asked && numberField}
             {show('title') && (
-              <label className="cp-form-field">
-                <span className="cp-form-label">Title</span>
+              <Field label="Title">
                 <input className="cp-input" value={form.title ?? ''} readOnly={locked} dir="auto" placeholder="Your one-line version" onChange={(e) => set(withText(form, 'title', e.target.value))} />
-              </label>
+              </Field>
             )}
-            <label className="cp-form-field">
-              <span className="cp-form-label">Text</span>
-              <textarea ref={area} className="cp-textarea cp-textarea-serif cp-window-text" value={form.body} readOnly={locked} rows={3} dir="auto" placeholder="“When you’re sad, learn something.”" onPaste={onPaste} onChange={(e) => set(withBody(form, e.target.value))} />
-              <span className="cp-form-hint">Several quotes? End each one with /</span>
-            </label>
+            <Field label="Text" hint="Several quotes? End each one with /">
+              <textarea ref={area} className="cp-textarea cp-textarea-serif cp-window-text" value={form.body} readOnly={locked} rows={3} dir="auto" placeholder="“When you’re sad, learn something.”" onPaste={onPaste} onChange={(e) => onText(e.target.value)} />
+            </Field>
+            {many && (
+              <div className="cp-window-many" role="group" aria-label="A list was pasted">
+                <p role="status">This looks like {many.count} lessons.</p>
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-primary"
+                  onClick={() => {
+                    flush();
+                    toPage(many);
+                    onDesk();
+                  }}
+                >
+                  Open them on the Desk
+                </button>
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-ghost"
+                  onClick={() => {
+                    setMany(null);
+                    set(withBody(form, many.text), true);
+                    area.current?.focus();
+                  }}
+                >
+                  Keep as one
+                </button>
+              </div>
+            )}
 
             {quotes.length > 1 ? (
-              <div className="cp-form-field">
-                <span className="cp-form-label">Who said which</span>
-                <ul className="cp-window-quotes">
-                  {quotes.map((q, i) => (
-                    <li key={i}>
-                      <p dir="auto">{q}</p>
-                      <MultiSelectChips
-                        {...link('sources', 'sourceIds')}
-                        selectedIds={slots[i]}
-                        onChange={(ids) => {
-                          const next = slots.map((s, k) => (k === i ? ids : s));
-                          const also = form.sourceIds.filter((x) => !slots.some((s) => s.includes(x)));
-                          set(withSlots(form, next, also), true);
-                        }}
-                        placeholder="Who said this?"
-                      />
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              <>
+                <div className="cp-form-field">
+                  <span className="cp-form-label">Who said which</span>
+                  <ul className="cp-window-quotes">
+                    {quotes.map((q, i) => (
+                      <li key={i}>
+                        <p dir="auto">{q}</p>
+                        <MultiSelectChips {...chips('sources', `Who said quote ${i + 1}`)} selectedIds={slots[i]} onChange={(ids) => set(withSlots(form, slots.map((s, k) => (k === i ? ids : s)), whole), true)} placeholder="Who said this?" />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                {(whole.length > 0 || hadWhole) && (
+                  <div className="cp-form-field">
+                    <span className="cp-form-label">For the lesson as a whole</span>
+                    <MultiSelectChips {...chips('sources', 'For the lesson as a whole')} selectedIds={whole} onChange={(ids) => set(withSlots(form, slots, ids), true)} placeholder="Add a name" />
+                  </div>
+                )}
+              </>
             ) : (
               <div className="cp-form-field">
                 <span className="cp-form-label">Who</span>
-                <MultiSelectChips {...link('sources', 'sourceIds')} placeholder="Add a name" />
+                <MultiSelectChips {...chips('sources')} selectedIds={form.sourceIds} onChange={(ids) => set(withSlots(form, [], ids), true)} placeholder="Add a name" />
               </div>
             )}
             <div className="cp-window-pair">
-              <div className="cp-form-field">
-                <span className="cp-form-label">From</span>
-                <MultiSelectChips {...link('references', 'referenceIds')} placeholder="Add a book" />
-              </div>
-              <div className="cp-form-field">
-                <span className="cp-form-label">Themes</span>
-                <MultiSelectChips {...link('themes', 'themeIds')} placeholder="Add a theme" />
-              </div>
+              {(['references', 'themes'] as const).map((kind) => (
+                <div key={kind} className="cp-form-field">
+                  <span className="cp-form-label">{KIND_WORDS[kind].title}</span>
+                  <MultiSelectChips {...chips(kind)} selectedIds={form[FIELD[kind]]} onChange={(ids) => set({ ...form, [FIELD[kind]]: ids }, true)} placeholder={KIND_WORDS[kind].add} />
+                </div>
+              ))}
             </div>
-            <label className="cp-form-field">
-              <span className="cp-form-label">Reflection</span>
+            <Field label="Reflection">
               <textarea ref={thought} className="cp-textarea" value={form.reflection ?? ''} readOnly={locked} rows={2} dir="auto" placeholder="What it means to you, in your own words" onChange={(e) => set(withText(form, 'reflection', e.target.value))} />
-            </label>
+            </Field>
 
-            {show('date') && <DateField year={data.year} value={form.date} locked={locked} onChange={(date) => set(withText(form, 'date', date ?? ''), true)} />}
+            {show('date') && (
+              <LateField
+                label="Date"
+                className="cp-window-date"
+                value={form.date ? writeDate(form.date, data.year) : ''}
+                locked={locked}
+                placeholder="12 Mar"
+                wrong={(text) => (text && readDate(text, data.year, true) === null ? 'Not a date. Try 12 Mar or 12 3.' : null)}
+                onCommit={setDate}
+              />
+            )}
             {show('original') && (
               <div className="cp-window-pair">
-                <label className="cp-form-field">
-                  <span className="cp-form-label">Original</span>
+                <Field label="Original">
                   <textarea className="cp-textarea cp-textarea-serif" value={form.originalText ?? ''} readOnly={locked} rows={2} dir="auto" onChange={(e) => set(withText(form, 'originalText', e.target.value))} />
-                </label>
-                <label className="cp-form-field">
-                  <span className="cp-form-label">Language</span>
-                  <input className="cp-input" value={form.originalLanguage ?? ''} readOnly={locked} onChange={(e) => set(withText(form, 'originalLanguage', e.target.value))} />
-                </label>
+                </Field>
+                <Field label="Language">
+                  <input className="cp-input" value={form.originalLanguage ?? ''} readOnly={locked} dir="auto" onChange={(e) => set(withText(form, 'originalLanguage', e.target.value))} />
+                </Field>
               </div>
             )}
-            {open && (
-              <label className="cp-form-field cp-window-number">
-                <span className="cp-form-label">Number</span>
-                <NumberField data={data} lesson={form} locked={locked} onChange={(number) => set({ ...form, number }, true)} onTaken={(n) => store.toast(`${n} is another lesson.`)} />
-              </label>
-            )}
+            {open && !asked && numberField}
             {show('sharing') && (
               <label className="cp-form-radio">
                 <input type="checkbox" checked={form.visibility === 'shareable'} disabled={locked} onChange={(e) => set({ ...form, visibility: e.target.checked ? 'shareable' : 'private' }, true)} />
@@ -307,9 +413,8 @@ export function LessonWindow({ store, data, locked, id, seed, among, onGo, onClo
                     type="button"
                     className="cp-link cp-window-delete"
                     onClick={() => {
-                      if (timer.current) clearTimeout(timer.current);
-                      waiting.current = null;
-                      store.change(`Delete ${form.number}`, (y) => tidyNames(y, removeLessons(y, [form.id])), { toast: `${form.number} deleted.` });
+                      drop();
+                      store.change(`Delete ${existing.number}`, (y) => tidyNames(y, removeLessons(y, [own])), { toast: `${existing.number} deleted.` });
                       if (after ?? before) onGo((after ?? before)!);
                       else onClose();
                     }}
@@ -325,9 +430,6 @@ export function LessonWindow({ store, data, locked, id, seed, among, onGo, onClo
             )}
           </div>
         </div>
-        <button type="button" className="cp-window-x" onClick={() => leave(onClose)} aria-label="Close" tabIndex={-1}>
-          <CloseIcon size={14} />
-        </button>
       </div>
     </div>
   );
@@ -339,41 +441,4 @@ function withText(l: Lesson, field: 'title' | 'reflection' | 'date' | 'originalT
   if (value) next[field] = value;
   else delete next[field];
   return next;
-}
-
-/** A date typed the way it is said; the year is the note's. */
-function DateField({ year, value, locked, onChange }: { year: number; value?: string; locked: boolean; onChange: (date: string | undefined) => void }) {
-  const said = value ? writeDate(value, year) : '';
-  const [text, setText] = useState(said);
-  const [seen, setSeen] = useState(said);
-  if (seen !== said) {
-    setSeen(said);
-    setText(said);
-  }
-  const read = useMemo(() => (text.trim() ? readDate(text, year, true) : undefined), [text, year]);
-  const commit = () => {
-    if (read === null || text === said) return;
-    onChange(read);
-  };
-  return (
-    <label className="cp-form-field cp-window-date">
-      <span className="cp-form-label">Date</span>
-      <input className="cp-input" value={text} readOnly={locked} placeholder="12 Mar" enterKeyHint="done" onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && !e.ctrlKey && commit()} />
-      {read === null && <span className="cp-form-hint">Not a date. Try 12 Mar or 12 3.</span>}
-    </label>
-  );
-}
-
-function NumberField({ data, lesson, locked, onChange, onTaken }: { data: CommonplaceYear; lesson: Lesson; locked: boolean; onChange: (n: string) => void; onTaken: (n: string) => void }) {
-  const [text, setText] = useState(lesson.number);
-  const commit = () => {
-    const n = text.trim();
-    if (!n || n === lesson.number) return setText(lesson.number);
-    if (data.lessons.some((l) => l.id !== lesson.id && numberKey(l.number) === numberKey(n))) {
-      onTaken(n);
-      return setText(lesson.number);
-    }
-    onChange(n);
-  };
-  return <input className="cp-input" value={text} readOnly={locked} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && !e.ctrlKey && commit()} />;
 }

@@ -181,10 +181,8 @@ export const Header = forwardRef<HTMLElement, HeaderProps>(function Header(
           type="button"
           className={`cp-btn cp-btn-ghost cp-btn-icon cp-hdr-important ${showImportantOnly ? 'active' : ''}`}
           onClick={onToggleImportant}
-          title={
-            showImportantOnly ? 'Showing important only' : 'Show important only'
-          }
-          aria-label="Important only"
+          title={showImportantOnly ? 'Only starred lessons are shown (i)' : 'Starred only (i)'}
+          aria-label="Starred only"
           aria-pressed={showImportantOnly}
         >
           {showImportantOnly ? (
@@ -197,7 +195,7 @@ export const Header = forwardRef<HTMLElement, HeaderProps>(function Header(
           type="button"
           className={`cp-btn cp-btn-ghost cp-btn-icon cp-hdr-paper ${paperMode ? 'active' : ''}`}
           onClick={onTogglePaperMode}
-          title={paperMode ? 'Paper mode on' : 'Paper mode'}
+          title={paperMode ? 'Paper mode is on (p)' : 'Paper mode (p)'}
           aria-label="Paper mode"
           aria-pressed={paperMode}
         >

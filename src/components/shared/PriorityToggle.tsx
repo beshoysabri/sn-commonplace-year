@@ -18,7 +18,7 @@ export function PriorityToggle({
 }: PriorityToggleProps) {
   const label =
     ariaProps['aria-label'] ??
-    (important ? 'Unflag as important' : 'Mark as important');
+    (important ? 'Remove star' : 'Star');
 
   return (
     <button

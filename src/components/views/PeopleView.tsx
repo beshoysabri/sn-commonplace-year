@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
 import type { CommonplaceYear, Lesson, Source } from '../../types/commonplace';
 import { EmptyState } from '../shared/EmptyState';
-import { PriorityToggle } from '../shared/PriorityToggle';
+import { clip } from '../shared/clip';
 import { LessonNumberBadge } from '../shared/LessonNumberBadge';
+import { StarMark } from '../shared/LessonRow';
 import { DatePill } from '../shared/DatePill';
+import { pressable } from '../shared/pressable';
 import {
   UserSilhouetteIcon,
   PlusIcon,
@@ -11,6 +13,8 @@ import {
 } from '../../lib/icons';
 import { asInk, asLine, hexToRgba, contrastColor } from '../../lib/colors';
 import { initials } from '../../lib/arabic';
+import { compareNumbers } from '../../lib/numbering';
+import { fold } from '../../lib/similar';
 
 interface PeopleViewProps {
   data: CommonplaceYear;
@@ -43,10 +47,9 @@ export function PeopleView({
   }, [data.lessons]);
 
   const sorted = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = fold(query.trim());
     const arr = data.sources.filter(
-      (s) =>
-        !q || s.name.toLowerCase().includes(q) || (s.role ?? '').toLowerCase().includes(q),
+      (s) => !q || fold(s.name).includes(q) || fold(s.role ?? '').includes(q),
     );
     switch (sort) {
       case 'name':
@@ -72,7 +75,7 @@ export function PeopleView({
     if (!selected) return [];
     return data.lessons
       .filter((l) => l.sourceIds.includes(selected.id))
-      .sort((a, b) => a.number.localeCompare(b.number));
+      .sort((a, b) => compareNumbers(a.number, b.number));
   }, [data.lessons, selected]);
 
   // Co-citation ranking: which sources most frequently appear alongside
@@ -102,11 +105,11 @@ export function PeopleView({
       <div className="cp-people-view cp-people-empty">
         <EmptyState
           icon={<UserSilhouetteIcon size={32} />}
-          title="No sources yet"
-          description="Sources are the people and works that shaped your year. Add one as you cite it."
+          title="No people yet"
+          description="Whoever you name in a lesson gets a page here, with everything you took from them."
           action={
             <button className="cp-btn cp-btn-primary" onClick={onNewSource}>
-              <PlusIcon size={14} /> New source
+              <PlusIcon size={14} /> New person
             </button>
           }
         />
@@ -121,7 +124,8 @@ export function PeopleView({
           <input
             type="search"
             className="cp-input cp-people-sidebar-search"
-            placeholder="Filter sources…"
+            placeholder="Find a person…"
+            aria-label="Find a person"
             value={query}
             dir="auto"
             onChange={(e) => setQuery(e.target.value)}
@@ -130,9 +134,9 @@ export function PeopleView({
             className="cp-input cp-people-sidebar-sort"
             value={sort}
             onChange={(e) => setSort(e.target.value as SortKey)}
-            aria-label="Sort sources"
+            aria-label="Order"
           >
-            <option value="citations">Most cited</option>
+            <option value="citations">Most lessons</option>
             <option value="name">Name</option>
             <option value="reverence">Reverence</option>
           </select>
@@ -142,28 +146,31 @@ export function PeopleView({
             const n = citations.get(s.id) ?? 0;
             const isActive = s.id === selected?.id;
             return (
-              <li
-                key={s.id}
-                className={`cp-people-item ${isActive ? 'active' : ''}`}
-                onClick={() => setSelectedId(s.id)}
-              >
-                <span
-                  className="cp-people-avatar"
-                  style={{
-                    background: s.color,
-                    color: contrastColor(s.color),
-                  }}
-                  aria-hidden="true"
+              <li key={s.id}>
+                <button
+                  type="button"
+                  className={`cp-people-item ${isActive ? 'active' : ''}`}
+                  aria-current={isActive || undefined}
+                  onClick={() => setSelectedId(s.id)}
                 >
-                  {initials(s.name)}
-                </span>
-                <span className="cp-people-item-name">{s.name}</span>
-                <span className="cp-people-item-count">{n}</span>
+                  <span
+                    className="cp-people-avatar"
+                    style={{
+                      background: s.color,
+                      color: contrastColor(s.color),
+                    }}
+                    aria-hidden="true"
+                  >
+                    {initials(s.name)}
+                  </span>
+                  <span className="cp-people-item-name" dir="auto">{s.name}</span>
+                  <span className="cp-people-item-count">{n}</span>
+                </button>
               </li>
             );
           })}
           {sorted.length === 0 && (
-            <li className="cp-people-item-empty">No sources match.</li>
+            <li className="cp-people-item-empty">Nobody by that name.</li>
           )}
         </ul>
       </aside>
@@ -172,7 +179,6 @@ export function PeopleView({
           <SourcePage
             source={selected}
             lessons={lessonsForSelected}
-            data={data}
             coCitations={coCitations}
             onOpenLesson={onOpenLesson}
             onOpenSource={(s) => {
@@ -183,8 +189,8 @@ export function PeopleView({
         ) : (
           <EmptyState
             icon={<UserSilhouetteIcon size={32} />}
-            title="Select a source"
-            description="Pick someone on the left to see everything you learned from them this year."
+            title="Choose a person"
+            description="You see everything you took from them this year."
           />
         )}
       </section>
@@ -195,7 +201,6 @@ export function PeopleView({
 function SourcePage({
   source,
   lessons,
-  data,
   coCitations,
   onOpenLesson,
   onOpenSource,
@@ -203,7 +208,6 @@ function SourcePage({
 }: {
   source: Source;
   lessons: Lesson[];
-  data: CommonplaceYear;
   coCitations: Array<{ source: Source; count: number }>;
   onOpenLesson: (lesson: Lesson) => void;
   onOpenSource: (source: Source) => void;
@@ -245,7 +249,7 @@ function SourcePage({
           type="button"
           className="cp-btn cp-btn-ghost cp-btn-icon"
           onClick={onEditSource}
-          title="Edit source"
+          title="Edit this person"
         >
           <EditIcon size={14} /> Edit
         </button>
@@ -257,37 +261,27 @@ function SourcePage({
 
       <div className="cp-source-count">
         {lessons.length === 0
-          ? 'Not cited in any lesson yet.'
-          : `Cited in ${lessons.length} lesson${lessons.length === 1 ? '' : 's'}.`}
+          ? 'On no lesson yet.'
+          : `On ${lessons.length} lesson${lessons.length === 1 ? '' : 's'}`}
       </div>
 
       <ol className="cp-source-timeline">
         {lessons.map((l) => (
-          <li
-            key={l.id}
-            className="cp-source-lesson"
-            onClick={() => onOpenLesson(l)}
-          >
-            <div className="cp-source-lesson-head">
-              <LessonNumberBadge number={l.number} />
-              {l.date && <DatePill date={l.date} />}
-              <PriorityToggle
-                important={l.important}
-                onToggle={() => {
-                  /* toggling here would bubble; keep read-only in People */
-                }}
-                aria-label={
-                  l.important ? 'Important' : 'Not marked important'
-                }
-              />
+          <li key={l.id}>
+            <div className="cp-source-lesson" {...pressable(() => onOpenLesson(l))}>
+              <div className="cp-source-lesson-head">
+                <LessonNumberBadge number={l.number} />
+                {l.date && <DatePill date={l.date} />}
+                <StarMark lesson={l} />
+              </div>
+              {l.title && <div className="cp-source-lesson-title" dir="auto">{l.title}</div>}
+              <p className="cp-source-lesson-body" dir="auto">
+                {clip(l.body.replace(/\s*\/\s*/g, ' / '), 260)}
+              </p>
+              {l.reflection && (
+                <p className="cp-source-lesson-reflection" dir="auto">— {clip(l.reflection, 160)}</p>
+              )}
             </div>
-            {l.title && <div className="cp-source-lesson-title" dir="auto">{l.title}</div>}
-            <p className="cp-source-lesson-body" dir="auto">
-              {truncate(l.body.replace(/\s*\/\s*/g, ' / '), 260)}
-            </p>
-            {l.reflection && (
-              <p className="cp-source-lesson-reflection" dir="auto">— {truncate(l.reflection, 160)}</p>
-            )}
           </li>
         ))}
       </ol>
@@ -316,14 +310,6 @@ function SourcePage({
           </div>
         </section>
       )}
-
-      {/* silence the unused-param lint by referencing data at least once */}
-      <span hidden aria-hidden="true" data-sources={data.sources.length} />
     </article>
   );
-}
-
-function truncate(s: string, n: number): string {
-  const flat = s.replace(/\s+/g, ' ').trim();
-  return flat.length > n ? flat.slice(0, n - 1) + '…' : flat;
 }

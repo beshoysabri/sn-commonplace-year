@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { CommonplaceYear, ISODate, Lesson } from '../../types/commonplace';
 import { EmptyState } from '../shared/EmptyState';
-import { LessonNumberBadge } from '../shared/LessonNumberBadge';
-import { PriorityToggle } from '../shared/PriorityToggle';
+import { LessonRow } from '../shared/LessonRow';
 import { DatePill } from '../shared/DatePill';
 import { CalendarIcon } from '../../lib/icons';
 import { MONTHS_LONG, WEEKDAYS_SHORT, todayIso } from '../../lib/dates';
@@ -12,6 +11,7 @@ import {
   isoDateFor,
   monthGrid,
 } from '../../lib/calendar';
+import { filterLessons } from '../../lib/search';
 
 interface CalendarViewProps {
   data: CommonplaceYear;
@@ -28,18 +28,10 @@ export function CalendarView({
 }: CalendarViewProps) {
   const [activeDate, setActiveDate] = useState<ISODate | null>(null);
 
-  const visible = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return data.lessons.filter((l) => {
-      if (showImportantOnly && !l.important) return false;
-      if (!q) return true;
-      const hay = [l.title, l.body, l.reflection, l.number]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase();
-      return hay.includes(q);
-    });
-  }, [data.lessons, showImportantOnly, searchQuery]);
+  const visible = useMemo(
+    () => filterLessons(data.lessons, data, searchQuery).filter((l) => !showImportantOnly || l.important),
+    [data, showImportantOnly, searchQuery],
+  );
 
   const byDate = useMemo(() => groupLessonsByDate(visible), [visible]);
   const datedLessonCount = useMemo(
@@ -97,23 +89,7 @@ export function CalendarView({
           </h3>
           <ul className="cp-calendar-popover-lessons">
             {byDate.get(activeDate)!.map((l) => (
-              <li
-                key={l.id}
-                className="cp-calendar-popover-lesson"
-                onClick={() => onOpenLesson(l)}
-              >
-                <LessonNumberBadge number={l.number} />
-                <span className="cp-calendar-popover-body" dir="auto">
-                  {l.title ?? truncate(l.body, 160)}
-                </span>
-                <PriorityToggle
-                  important={l.important}
-                  onToggle={() => {
-                    /* view-only */
-                  }}
-                  aria-label={l.important ? 'Important' : 'Not important'}
-                />
-              </li>
+              <LessonRow key={l.id} lesson={l} onOpen={onOpenLesson} />
             ))}
           </ul>
         </div>
@@ -126,28 +102,12 @@ export function CalendarView({
         </h3>
         {undated.length === 0 ? (
           <p className="cp-calendar-undated-empty">
-            Every visible lesson carries a date.
+            Every lesson shown has a date.
           </p>
         ) : (
           <ul className="cp-calendar-popover-lessons">
             {undated.map((l) => (
-              <li
-                key={l.id}
-                className="cp-calendar-popover-lesson"
-                onClick={() => onOpenLesson(l)}
-              >
-                <LessonNumberBadge number={l.number} />
-                <span className="cp-calendar-popover-body" dir="auto">
-                  {l.title ?? truncate(l.body, 160)}
-                </span>
-                <PriorityToggle
-                  important={l.important}
-                  onToggle={() => {
-                    /* view-only */
-                  }}
-                  aria-label={l.important ? 'Important' : 'Not important'}
-                />
-              </li>
+              <LessonRow key={l.id} lesson={l} onOpen={onOpenLesson} />
             ))}
           </ul>
         )}
@@ -248,9 +208,4 @@ function MonthCell({
       </div>
     </div>
   );
-}
-
-function truncate(s: string, n: number): string {
-  const flat = s.replace(/\s+/g, ' ').trim();
-  return flat.length > n ? flat.slice(0, n - 1) + '…' : flat;
 }

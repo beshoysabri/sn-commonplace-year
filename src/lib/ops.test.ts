@@ -4,6 +4,8 @@ import {
   ensureNamed,
   insertByNumber,
   mergeEntities,
+  nameTaken,
+  putEntity,
   removeEntity,
   removeLessons,
   renumber,
@@ -13,7 +15,7 @@ import {
   tidyNames,
   withBody,
 } from './ops';
-import type { CommonplaceYear, Lesson } from '../types/commonplace';
+import type { CommonplaceYear, Lesson, Source } from '../types/commonplace';
 
 const lesson = (y: CommonplaceYear, number: string) => y.lessons.find((l) => l.number === number)!;
 const names = (y: CommonplaceYear, ids: string[] = []) => ids.map((id) => y.sources.find((s) => s.id === id)?.name);
@@ -107,11 +109,68 @@ describe('names', () => {
     expect(mergeEntities(y, 'sources', 'nobody', id(y, 'Rumi'))).toBe(y);
   });
 
+  it('what was typed a moment ago counts more in a merge than what stood there', () => {
+    const y = createSampleYear();
+    const watts = y.sources.find((s) => s.name === 'Alan Watts')!;
+    Object.assign(watts, { role: 'typed now', notes: 'Swiss psychiatrist.' });
+    const next = mergeEntities(y, 'sources', watts.id, id(y, 'Carl Jung'), ['role', 'name']);
+    const jung = next.sources.find((s) => s.name === 'Carl Jung')!;
+    expect(jung).toMatchObject({ role: 'typed now', lifeYears: '1875–1961', color: '#7C3AED' });
+    // The same words are not written twice.
+    expect(jung.notes!.match(/Swiss psychiatrist/g)).toHaveLength(1);
+    expect(next.sources.some((s) => s.name === 'Alan Watts')).toBe(false);
+  });
+
   it('deletes a person everywhere', () => {
     const y = createSampleYear();
     const rumi = id(y, 'Rumi');
     const next = removeEntity(y, 'sources', rumi);
     expect(JSON.stringify(next)).not.toContain(rumi);
+  });
+});
+
+describe('the window of a person, a theme or a book', () => {
+  const y = createSampleYear();
+  const rumi = y.sources.find((s) => s.name === 'Rumi')!;
+  const put = (form: Partial<Source>, begun = false, year = y, was = rumi) => putEntity(year, 'sources', was, { ...was, ...form }, begun);
+  const now = (year: CommonplaceYear) => year.sources.find((s) => s.id === rumi.id);
+
+  it('writes the fields that were changed, over what is there now', () => {
+    const elsewhere = { ...y, sources: y.sources.map((s) => (s === rumi ? { ...s, notes: 'From the phone.' } : s)) };
+    expect(now(put({ role: 'poet' }, false, elsewhere))).toMatchObject({ role: 'poet', notes: 'From the phone.' });
+    expect(now(put({ role: '  ' }))).not.toHaveProperty('role');
+    expect(put({})).toBe(y);
+    expect(put({ name: ' Rumi ' })).toBe(y);
+  });
+
+  it('keeps the name while the new one is empty or somebody else’s, and writes the rest', () => {
+    expect(now(put({ name: '', role: 'poet' }))).toMatchObject({ name: 'Rumi', role: 'poet' });
+    expect(now(put({ name: 'carl  jung', role: 'poet' }))).toMatchObject({ name: 'Rumi', role: 'poet' });
+    expect(nameTaken(y, 'sources', rumi.id, 'CARL JUNG')?.id).toBe(id(y, 'Carl Jung'));
+    expect(nameTaken(y, 'sources', rumi.id, 'Rûmî')).toBeNull();
+  });
+
+  it('two spellings that an old note has can be corrected, not made the same', () => {
+    const double = { ...y, sources: [...y.sources, { ...rumi, id: 'other', name: 'Rūmī' }] };
+    expect(now(put({ name: 'RUMI' }, false, double))!.name).toBe('RUMI');
+    expect(now(put({ name: 'Rūmī' }, false, double))!.name).toBe('Rumi');
+  });
+
+  it('one that was begun there is in the year while it has a name of its own', () => {
+    const blank = { ...rumi, id: 'new', name: '', role: undefined, lifeYears: undefined, color: '#4C6B8A' };
+    const typed = (year: CommonplaceYear, form: Partial<Source>) => putEntity(year, 'sources', blank, { ...blank, ...form }, true);
+    expect(typed(y, { role: 'poet' })).toBe(y);
+    const begun = typed(y, { name: 'Kab' });
+    expect(begun.sources.at(-1)).toMatchObject({ id: 'new', name: 'Kab' });
+    expect(typed(begun, { name: 'Kabir' }).sources.map((s) => s.id)).toEqual(y.sources.map((s) => s.id));
+    // With something written about it, it is not thrown away.
+    expect(typed(begun, { name: 'Kabir', notes: 'Weaver.' }).sources.at(-1)).toMatchObject({ name: 'Kab', notes: 'Weaver.' });
+  });
+
+  it('one that was removed on another device comes back only when something was changed here', () => {
+    const without = { ...y, sources: y.sources.filter((s) => s !== rumi) };
+    expect(put({}, false, without)).toBe(without);
+    expect(now(put({ role: 'poet' }, false, without))).toMatchObject({ name: 'Rumi', role: 'poet' });
   });
 });
 
@@ -183,6 +242,18 @@ describe('withBody', () => {
   it('one quote left: its name is the lesson’s', () => {
     const next = withBody(l, quotes[2]);
     expect(read(next)).toEqual({ slots: undefined, all: ['Kabir'] });
+  });
+
+  it('whoever said the only quote keeps it when others come beside it', () => {
+    const l4 = lesson(y, '23#4');
+    const quote = l4.body;
+    expect(read(withBody(l4, `${quote} /\nAnother.`))).toEqual({ slots: [['Alan Watts'], []], all: ['Alan Watts'] });
+    expect(read(withBody(l4, `Before it. /\n${quote}`)).slots).toEqual([[], ['Alan Watts']]);
+    // While the slash has nothing behind it, there is still one quote.
+    expect(read(withBody(l4, `${quote} /`)).slots).toBeUndefined();
+    expect(read(withBody(withBody(l4, `${quote} /\nAnother.`), quote))).toEqual({ slots: undefined, all: ['Alan Watts'] });
+    // Rewritten as a whole: the first is as good as any, and the name is not lost.
+    expect(read(withBody(l4, 'One. /\nTwo.')).slots).toEqual([['Alan Watts'], []]);
   });
 
   it('names for the whole lesson stay when the text changes', () => {
