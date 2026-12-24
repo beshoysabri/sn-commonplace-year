@@ -256,10 +256,12 @@ export class YearStore {
    * device had not seen goes on top of it, and is saved again.
    */
   private receive(text: string) {
+    const before = this.state.data;
     this.receiving = true;
     this.callIn();
     this.receiving = false;
-    if (this.dirty) this.saveSoon();
+    // Whatever comes of that version: what was typed is saved.
+    if (this.state.data !== before) this.saveSoon();
     const read = readNote(text);
     if (read.kind !== 'year' || this.state.kind !== 'year') {
       this.load(this.state.noteId ?? '', text, this.state.locked);
