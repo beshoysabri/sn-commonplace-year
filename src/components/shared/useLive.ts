@@ -6,6 +6,24 @@ import type { CommonplaceYear } from '../../types/commonplace';
 
 const SAVE_DELAY = 250;
 
+type TextField = HTMLInputElement | HTMLTextAreaElement;
+
+/** Where he is typing, and what stands there. */
+function cursorNow(): { field: TextField; text: string; at: number } | null {
+  const el = document.activeElement;
+  const isText = el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && el.selectionStart !== null);
+  return isText ? { field: el, text: el.value, at: el.selectionStart ?? 0 } : null;
+}
+
+/** Where a place in a text is after the text has changed round it. */
+function placeIn(was: string, now: string, at: number): number {
+  if (now.startsWith(was.slice(0, at))) return at;
+  if (now.endsWith(was.slice(at))) return now.length - (was.length - at);
+  const near = was.slice(Math.max(0, at - 16), at);
+  const found = now.indexOf(near);
+  return found >= 0 ? found + near.length : Math.min(at, now.length);
+}
+
 interface LiveOptions<T> {
   store: YearStore;
   data: CommonplaceYear;
@@ -49,6 +67,7 @@ export function useLive<T extends object>({ store, data, locked, read, start, pu
   const [note] = useState(() => store.getSnapshot().noteId);
   const live = useRef({ form, base, waits: false });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cursor = useRef<ReturnType<typeof cursorNow>>(null);
 
   // Changed elsewhere (another device, Undo) while it is open.
   if (saved && !sameContent(saved, base)) {
@@ -58,6 +77,12 @@ export function useLive<T extends object>({ store, data, locked, read, start, pu
   useLayoutEffect(() => {
     live.current.form = form;
     live.current.base = base;
+    // The text in which he is typing came anew from another device: a browser puts the cursor behind it.
+    const { field, text, at } = cursor.current ?? {};
+    cursor.current = null;
+    if (!field || field !== document.activeElement || field.value === text) return;
+    const place = placeIn(text!, field.value, at!);
+    field.setSelectionRange(place, place);
   });
 
   const drop = useEvent(() => {
@@ -92,7 +117,14 @@ export function useLive<T extends object>({ store, data, locked, read, start, pu
 
   // The last letters too, when the app is left, another note is opened, or the window goes.
   useEffect(() => {
-    const done = store.onLastCall(flush);
+    const done = store.onLastCall(() => {
+      flush();
+      cursor.current = cursorNow();
+      // For the version that comes in now, not for what he types when he is back.
+      setTimeout(() => {
+        cursor.current = null;
+      });
+    });
     return () => {
       done();
       flush();
