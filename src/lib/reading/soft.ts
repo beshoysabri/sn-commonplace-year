@@ -5,8 +5,8 @@ import { endOf } from './ends';
 import type { Above, Block } from './lesson';
 import { listAt, type List } from './lists';
 import { groupsOf, headingOf, isEmpty, kindOf, leave, look, standsAbove, type Around, type Group, type Page } from './page';
-import { paragraphs } from './paragraphs';
-import { isEscaped, opensQuote, readLabel, SENTENCE_END, unmark } from './text';
+import { paragraphs, saysFor } from './paragraphs';
+import { isEscaped, isTagLine, opensQuote, readLabel, SENTENCE_END, unmark } from './text';
 import { namesInTurn } from './turns';
 import type { Line } from './types';
 
@@ -114,7 +114,7 @@ function headingAbove(page: Page, list: List, waiting: Group[]): Above[] {
   // Under somebody's name nobody else is named.
   const named = list.items.some((x) => look(page, x.lines).name);
   const read = (line: Line, _: number, beside: Line[]): Above[] => {
-    const label = readLabel(line.s) ? readTopLabel(line, page.options, beside) : null;
+    const label = readLabel(line.s) || isTagLine(line.s) ? saysFor(page, line, beside) : null;
     const heading = label ? { above: [label] } : readLabel(line.s) ? null : headingOf(page, line, named);
     if (!heading || heading.left) leave(page, line);
     page.tops.push(...(heading?.above ?? []));

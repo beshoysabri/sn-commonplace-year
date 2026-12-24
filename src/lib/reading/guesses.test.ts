@@ -242,3 +242,38 @@ describe('divided the way he chose', () => {
     expect(read('26#1\nOne.\n\n#\nTwo.').split).toBe('numbers');
   });
 });
+
+describe('a day below bullets', () => {
+  const lessons = (text: string) => read(text).lessons.map((l) => [l.body, l.date]);
+
+  it('that comes again and again is of the one above it', () => {
+    expect(lessons('- Reply before lunch.\n\n12 March 2026\n\n- Bring an umbrella.\n\n14 March 2026')).toEqual([['Reply before lunch.', '2026-03-12'], ['Bring an umbrella.', '2026-03-14']]);
+  });
+
+  it('that stands at the end alone may be for all of them, and is asked about', () => {
+    expect(lessons('- Reply before lunch.\n- Bring an umbrella.\n\n12 March 2026').slice(0, 2)).toEqual([['Reply before lunch.', undefined], ['Bring an umbrella.', undefined]]);
+    expect(checks('- Reply before lunch.\n- Bring an umbrella.\n\n12 March 2026')[2]).toEqual(['It stands outside the list']);
+  });
+});
+
+describe('one label or one day on top', () => {
+  const [one, two] = ['“You can tell whether a man is clever by his answers.”', '“Nations are but their morals.”'];
+  const pages = [`${one} — Naguib Mahfouz\n${two} — Ahmed Shawqi`, `${one}\n— Naguib Mahfouz\n${two}\n— Ahmed Shawqi`, `- ${one} — Naguib Mahfouz\n- ${two} — Ahmed Shawqi`];
+
+  it.each([
+    ['Themes: wit', { themes: ['wit'] }],
+    ['#wit', { themes: ['wit'] }],
+    ['12 March 2026', { date: '2026-03-12' }],
+    ['Date: 12 March 2026', { date: '2026-03-12' }],
+    ['From: The Beggar', { from: [{ title: 'The Beggar' }] }],
+    ['التاريخ: ١٢ مارس ٢٠٢٦', { date: '2026-03-12' }],
+  ])('%s holds for all below it, when none of them has its own', (top, gives) => {
+    for (const page of pages) for (const gap of ['\n', '\n\n']) {
+      expect(read(top + gap + page).lessons, top + gap + page).toMatchObject([{ body: one, who: ['Naguib Mahfouz'], ...gives }, { body: two, who: ['Ahmed Shawqi'], ...gives }]);
+    }
+  });
+
+  it('and only for the first one when another has its own', () => {
+    expect(read(`Themes: wit\n${one} — Naguib Mahfouz\nThemes: morals\n${two} — Ahmed Shawqi`).lessons.map((l) => l.themes)).toEqual([['wit'], ['morals']]);
+  });
+});

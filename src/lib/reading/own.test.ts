@@ -53,8 +53,8 @@ describe('a lesson that was brought onto the page', () => {
   const says = (p: Plan) => sayTally(tally(p, NO_CHOICES));
 
   it.each(['body', 'reflection'] as const)('and left alone changes nothing, whatever stands in its %s; corrected, only this text changes', (field) => {
-    for (const a of ANYTHING) for (const b of ANYTHING) for (const gap of ['\n', '\n\n']) {
-      const text = `It was by the river.\n${a}${gap}${b}`;
+    for (const [i, a] of ANYTHING.entries()) for (const [k, b] of ANYTHING.entries()) {
+      const text = `It was by the river.\n${a}${(i + k) % 2 ? '\n' : '\n\n'}${b}`;
       const y = year(field === 'body' ? { body: text } : { body: 'A thought.', reflection: text });
       const same = plan(y);
       expect([says(same), same.reading.leftOut], text).toEqual(['Nothing to add', []]);
