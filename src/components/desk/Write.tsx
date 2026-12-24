@@ -48,6 +48,8 @@ export function Write({ store, data, draft, locked, startAt, onDone, onClose }: 
     setSideNow(next);
   };
   const [line, setLine] = useState(startAt ?? 0);
+  /** What was pasted is looked through from its beginning, though the caret stands at its end. */
+  const justPasted = useRef(false);
   const [looking, setLooking] = useState<{ check: Check; turn: number } | null>(null);
 
   // Undo, or another device, changed the page.
@@ -120,6 +122,8 @@ export function Write({ store, data, draft, locked, startAt, onDone, onClose }: 
   });
 
   const onPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    justPasted.current = true;
+    setLine(-1);
     const el = e.currentTarget;
     const plain = e.clipboardData.getData('text/plain');
     const html = e.clipboardData.getData('text/html');
@@ -191,6 +195,7 @@ export function Write({ store, data, draft, locked, startAt, onDone, onClose }: 
   });
 
   const onKeyDown = (e: React.KeyboardEvent) => {
+    justPasted.current = false;
     if (!e.ctrlKey && !e.metaKey) return;
     const key = commandOf(e.nativeEvent).toLowerCase();
     if (e.key === 'Enter') {
@@ -293,7 +298,10 @@ export function Write({ store, data, draft, locked, startAt, onDone, onClose }: 
         placeholder={'24#12\n“When you’re sad, learn something.”\n— Merlin\nThemes: learning\n\nPaste or type as many lessons as you like. You see each one before it goes into the book.'.replace('24#', `${String(data.year % 100).padStart(2, '0')}#`)}
         onChange={(e) => type(e.target.value)}
         onPaste={onPaste}
-        onSelect={(e) => setLine(e.currentTarget.value.slice(0, e.currentTarget.selectionStart).split('\n').length - 1)}
+        onPointerDown={() => (justPasted.current = false)}
+        onSelect={(e) => {
+          if (!justPasted.current) setLine(e.currentTarget.value.slice(0, e.currentTarget.selectionStart).split('\n').length - 1);
+        }}
         onKeyDown={onKeyDown}
       />
     </div>

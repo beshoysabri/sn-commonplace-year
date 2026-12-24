@@ -178,11 +178,18 @@ function withText(l: Lesson, body: string): Lesson {
 }
 
 /** A work is known by its title and author: there is more than one "Confessions". */
-function sameWork(data: CommonplaceYear, work: Work): { mine?: Reference; title: string } {
-  const key = textKey(work.title);
-  const same = data.references.filter((r) => r.title === work.title || textKey(r.title) === key);
-  const mine = same.find((r) => !work.author || !r.author || probablySameName(r.author, work.author));
-  return { mine, title: mine || same.length === 0 ? work.title : `${work.title} (${work.author})` };
+function sameWork(data: CommonplaceYear, { title, author }: Work): { mine?: Reference; title: string } {
+  const key = textKey(title);
+  const same = data.references.filter((r) => r.title === title || textKey(r.title) === key);
+  const mine = same.find((r) => !author || (r.author ? probablySameName(r.author, author) : mayBeBy(data, r, author)));
+  return { mine, title: mine || same.length === 0 ? title : `${title} (${author})` };
+}
+
+/** Where a book doesn't say who wrote it, the names of its lessons do. */
+function mayBeBy(data: CommonplaceYear, book: Reference, author: string): boolean {
+  const names = new Map(data.sources.map((s) => [s.id, s.name]));
+  const people = data.lessons.flatMap((l) => (l.referenceIds.includes(book.id) ? l.sourceIds.map((id) => names.get(id) ?? '') : []));
+  return people.length === 0 || people.some((name) => probablySameName(name, author));
 }
 
 /** The title it has in this book, or will get. */

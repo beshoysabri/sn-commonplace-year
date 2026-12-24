@@ -378,7 +378,18 @@ function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: 
   const reading2 = { ...reading, leftOut: placeAsides(page, items, reading.leftOut) };
   // One or two numbers that are taken are said on their cards; a whole list of them is said once.
   const ownCount = !pairs.believed && pairs.astray > 2;
-  giveNumbers(items, data, reading, choices, { brought, had }, pairs.believed, ownCount);
+
+  const onPage = new Set(items.flatMap((i) => [i.lesson?.id, choices.as[i.key] === 'new' ? i.like?.id : undefined]));
+  const standing = new Set(numbers.map((n) => n && numberKey(n)));
+  /** Another lesson has that number now: the one that was brought with it is still here. */
+  const isOther = (l: Loaded) => !!l.movedOn && !!l.number && standing.has(numberKey(l.number));
+  const gone = loaded.flatMap((l) => {
+    const lesson = onPage.has(l.id) || isOther(l) ? null : data.lessons.find((x) => x.id === l.id);
+    return lesson ? [lesson] : [];
+  });
+  // One that he wanted deleted and that is back on the page keeps its number.
+  const removed = new Set(gone.flatMap((l) => (choices.remove.includes(l.id) ? [l.id] : [])));
+  giveNumbers(items, data, reading, choices, { brought, had, removed }, pairs.believed, ownCount);
   for (const item of items) {
     if (item.changes.some((c) => c.why === MOVED_ON && !(choices.ticks[tickOf(item, c)] ?? false))) item.notes.push('Both the page and the book were changed');
   }
@@ -386,20 +397,7 @@ function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: 
   for (const item of items) if (losesDivision(item, choices)) item.notes.push('With fewer quotes, its names stand for the lesson as a whole');
   for (const item of items) if (item.lesson && item.kind !== 'same' && item.changes.length === 0) item.kind = 'same';
 
-  const onPage = new Set(items.flatMap((i) => [i.lesson?.id, choices.as[i.key] === 'new' ? i.like?.id : undefined]));
-  const standing = new Set(numbers.map((n) => n && numberKey(n)));
-  /** Another lesson has that number now: the one that was brought with it is still here. */
-  const isOther = (l: Loaded) => !!l.movedOn && !!l.number && standing.has(numberKey(l.number));
-  return {
-    items,
-    gone: loaded.flatMap((l) => {
-      const lesson = onPage.has(l.id) || isOther(l) ? null : data.lessons.find((x) => x.id === l.id);
-      return lesson ? [lesson] : [];
-    }),
-    names,
-    ownCount,
-    reading: reading2,
-  };
+  return { items, gone, names, ownCount, reading: reading2 };
 }
 
 /** Lines that stand in no lesson and were used all the same. */
@@ -511,10 +509,11 @@ function findTwins(items: PlanItem[], year: number, judge: (r: ReadLesson, lesso
 // Numbers
 // ---------------------------------------------------------------
 
-/** What was brought onto the page: by lesson, and by the number it had then. */
+/** What was brought onto the page: by lesson, and by the number it had then; and which of it goes from the book. */
 interface Then {
   brought: Map<UUID, Loaded>;
   had: Map<string, Loaded>;
+  removed: Set<UUID>;
 }
 
 /**
@@ -523,7 +522,7 @@ interface Then {
  * leave is free for the new ones, what they take is taken.
  */
 function giveNumbers(items: PlanItem[], data: CommonplaceYear, reading: Reading, choices: Choices, then: Then, believed: boolean, ownCount: boolean) {
-  const removed = new Set(choices.remove);
+  const { removed } = then;
   const moves = new Map<UUID, { item: PlanItem; change: Change }>();
   for (const item of items) {
     if (!item.lesson || !item.read.number || moves.has(item.lesson.id)) continue;
@@ -623,11 +622,20 @@ function renumbered(lesson: Lesson, number: string, data: CommonplaceYear, choic
 // Names
 // ---------------------------------------------------------------
 
+const worksHere = new WeakMap<CommonplaceYear, Map<string, string>>();
+
 /** Puts his answers in the place of the names he was asked about, and says a book as this year knows it. */
 function answers(data: CommonplaceYear, choices: Choices): (r: ReadLesson) => ReadLesson {
   const titles = keysOfNames(data.references);
+  const found = worksHere.get(data) ?? new Map<string, string>();
+  worksHere.set(data, found);
   /** There may be two "Confessions": the second one has its author behind the title. */
-  const here = (w: Work): Work => (w.author && titles.has(textKey(w.title)) ? { ...w, title: titleHere(data, w) } : w);
+  const here = (w: Work): Work => {
+    if (!w.author || !titles.has(textKey(w.title))) return w;
+    const id = `${w.title}\n${w.author}`;
+    if (!found.has(id)) found.set(id, titleHere(data, w));
+    return { ...w, title: found.get(id)! };
+  };
   if (!Object.values(choices.names).some(Boolean)) return (r) => (r.from?.some((w) => w.author) ? { ...r, from: r.from.map(here) } : r);
   const say = (kind: LinkKind) => (name: string) => {
     const answer = choices.names[nameKey(kind, name)];
