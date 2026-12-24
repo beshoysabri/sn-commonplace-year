@@ -920,6 +920,20 @@ describe('picking names', () => {
     expect(document.activeElement).toHaveAccessibleName('Themes, 26#3, work, calm');
   });
 
+  it('with a finger: a tap on the next cell goes on there, a tap on a star only closes the list', async () => {
+    const app = await openTable();
+    const tap = (target: Element) => app.user.pointer({ keys: '[TouchA]', target });
+    for (const row of [3, 4]) {
+      await tap(cell(row, THEMES));
+      await tap(screen.getByRole('option', { name: 'path' }));
+    }
+    await tap(within(cell(0, NUMBER)).getByRole('button', { name: 'Star' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const y = app.saved()!;
+    expect(['26#4', '26#5'].map((n) => themes(y, lesson(y, n)!))).toEqual([['path'], ['path']]);
+    expect(y.lessons.some((l) => l.important)).toBe(false);
+  });
+
   it('begin a lesson in the empty last row', async () => {
     const app = await openTable();
     await click(app, 6, WHO);

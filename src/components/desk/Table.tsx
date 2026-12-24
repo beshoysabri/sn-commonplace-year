@@ -731,6 +731,8 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
           lessons={picking.ids.flatMap((id) => lessons.get(id) ?? [])}
           anchor={() => box.current?.querySelector('.cp-td.at')?.getBoundingClientRect() ?? null}
           query={picking.query}
+          // A theme for one lesson after the other: two taps each, on the cell and on the name.
+          goesOn="[data-cell]:not(.cp-td-number)"
           onPick={(names, on) => link(store, PICKED[mark.at.column]!, picking.ids, names, on, (y) => (picking.ids.includes(blank.id) ? begin(y) : y))}
           onClose={(next) => {
             setPicking(null);
