@@ -3,6 +3,8 @@
   "name": "Commonplace Year",
   "content_type": "SN|Component",
   "area": "editor-editor",
+  "note_type": "markdown",
+  "file_type": "md",
   "version": "0.2.0",
   "description": "A commonplace book editor for Standard Notes, one year per note: paste, write and edit lessons in bulk, read them as a book.",
   "url": "https://beshoysabri.github.io/sn-commonplace-year/index.html?v=0.2.0",
