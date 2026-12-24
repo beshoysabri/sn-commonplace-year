@@ -290,12 +290,12 @@ describe('an open cell', () => {
     await app.user.keyboard(' All day.');
     // The row above has become lower meanwhile: the browser finds only the table under the finger.
     fireEvent.pointerDown(cell(2, DATE), { pointerType: 'touch' });
-    fireEvent.click(table);
+    fireEvent.click(table, { detail: 1 });
     expect([marked(), editor()?.value]).toEqual(['2:5', '3 Mar']);
     expect(lesson(app.saved(), '26#2')!.body).toBe('Most important thing first. All day.');
     // A tap beside the cells is for none of them.
     fireEvent.pointerDown(table, { pointerType: 'touch' });
-    fireEvent.click(table);
+    fireEvent.click(table, { detail: 1 });
     expect(marked()).toBeNull();
   });
 
