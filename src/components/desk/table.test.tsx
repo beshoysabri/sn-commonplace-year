@@ -558,6 +558,16 @@ describe('the keys', () => {
   });
 });
 
+describe('the column of numbers', () => {
+  it('has room for the longest of them', async () => {
+    const width = () => document.querySelector<HTMLElement>('.cp-table')!.style.getPropertyValue('--cp-number');
+    const app = await openTable();
+    expect(width()).toBe('');
+    app.arrives((y) => ({ ...y, lessons: y.lessons.map((l, i) => ({ ...l, number: `2026#${99 + i}` })) }));
+    expect(width()).toBe('5.325rem');
+  });
+});
+
 describe('the View menu', () => {
   const choose = async (app: App, name: string, role = 'menuitemcheckbox') => {
     await app.user.click(screen.getByRole('button', { name: 'View' }));

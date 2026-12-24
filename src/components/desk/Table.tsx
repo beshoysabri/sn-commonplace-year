@@ -613,6 +613,8 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
     return `minmax(${least}px, ${c === 'text' ? '1fr' : c === 'reflection' || c === 'title' || c === 'original' ? '0.7fr' : `${width}px`})`;
   });
   const least = columns.reduce((sum, c) => sum + (c === 'number' ? 0 : COLUMNS.find((x) => x.id === c)!.least), 0);
+  // "26#100" fits its column. "2026#100" needs more room, or its last sign goes under the words beside it.
+  const signs = rows.reduce((most, l) => Math.max(most, l.number.length), 7);
 
   return (
     <div
@@ -628,7 +630,13 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
         e.stopPropagation();
         onSelect(new Set());
       }}
-      style={{ '--cp-columns': widths.join(' '), '--cp-table-width': `calc(${least}px + var(--cp-number))` } as React.CSSProperties}
+      style={
+        {
+          '--cp-columns': widths.join(' '),
+          '--cp-table-width': `calc(${least}px + var(--cp-number))`,
+          ...(signs > 7 ? { '--cp-number': `${(4.875 + 0.45 * (Math.min(signs, 14) - 7)).toFixed(3)}rem` } : {}),
+        } as React.CSSProperties
+      }
     >
       {!mark && (
         <div
