@@ -69,10 +69,15 @@ type Known = Pick<OnPage, 'key' | 'text'>;
 
 const keyOfTick = (tick: string) => tick.slice(0, tick.lastIndexOf('|'));
 
+/** The names a lesson had before, while he wrote on: the first ones, and the latest. */
+const earlier = new Map<string, string[]>();
+
 /**
  * A lesson is known by its number and first words, so correcting one of them
  * gives it another name. What stands before and after the place where he
- * writes is as it was; so what is in between is the same lesson still.
+ * writes is as it was; so what is in between is the same lesson still. Words
+ * written in front of a lesson belong to it until a blank line stands between
+ * them: then the one that has its old name back is the one he decided about.
  */
 export function followChoices(choices: Choices, before: Known[], after: Known[]): Choices {
   const used = new Set([...Object.keys(choices.as), ...Object.keys(choices.ticks).map(keyOfTick)]);
@@ -85,15 +90,26 @@ export function followChoices(choices: Choices, before: Known[], after: Known[])
   const stayed = new Set(after.map((x) => x.key));
   const free = new Set(fresh.filter((x) => !before.some((o) => o.key === x.key)));
   const names = new Map<string, string>();
+  const prints = old.map((o) => fingerprint(o.text));
+  /** The lesson it became: much like it, and more like it than like any other that stood there. */
+  const become = (i: number): Known | undefined => {
+    let best: { x: Known; score: number } | undefined;
+    for (const x of free) {
+      const print = fingerprint(x.text);
+      const score = likeness(prints[i], print);
+      if (score >= 0.4 && score > (best?.score ?? 0) && prints.every((p) => likeness(p, print) <= score)) best = { x, score };
+    }
+    return best?.x;
+  };
   old.forEach((o, i) => {
     if (!used.has(o.key) || stayed.has(o.key)) return;
-    const print = fingerprint(o.text);
-    const next =
-      old.length === fresh.length
-        ? fresh[i]
-        : [...free].map((x) => ({ x, score: likeness(print, fingerprint(x.text)) })).filter((c) => c.score >= 0.4).sort((a, b) => b.score - a.score)[0]?.x;
+    const was = earlier.get(o.key) ?? [];
+    const next = old.length === fresh.length ? fresh[i] : ([...free].find((x) => was.includes(x.key)) ?? become(i));
     if (!next || !free.delete(next)) return;
     names.set(o.key, next.key);
+    if (earlier.size > 500) earlier.clear();
+    earlier.set(next.key, [...was.slice(0, 20), ...was.slice(20).slice(-200), o.key]);
+    earlier.delete(o.key);
   });
   return renamed(choices, names);
 }
@@ -161,14 +177,18 @@ export function broughtTexts(store: object): Map<UUID, string> {
 /** The lessons that were brought onto the page, as they were then. */
 export function loadedOn(draft: Draft | null, data: CommonplaceYear, then: Map<UUID, string>): Loaded[] {
   const lessons = new Map(data.lessons.map((l) => [l.id, l]));
+  const deleted = [...then].filter(([id]) => !lessons.has(id)).map(([, text]) => text);
   const byNumber = new Map(data.lessons.map((l) => [numberKey(l.number), l]));
   const kept = new Map([...then].filter(([id]) => lessons.has(id)).map(([id, text]) => [numberKey(numberIn(text, data)), { id, text }]));
   return (draft?.loaded ?? []).flatMap((n): Loaded[] => {
     // The number it had then: in the Table it may have got another one since.
     const known = kept.get(numberKey(n));
-    if (known) return [known];
+    if (known) return [{ ...known, number: n }];
     const l = byNumber.get(numberKey(n));
-    return l ? [{ id: l.id, text: lessonToText(data, l), ...(draft!.since && l.updatedAt > draft!.since ? { movedOn: true } : {}) }] : [];
+    const text = deleted.find((t) => t === n || t.startsWith(`${n} `) || t.startsWith(`${n}\n`));
+    // Not in the book any more, or not under this number.
+    if (!l || text) return [{ id: '', text: text ?? n, number: n }];
+    return [{ id: l.id, text: lessonToText(data, l), number: n, ...(draft!.since && l.updatedAt > draft!.since ? { movedOn: true } : {}) }];
   });
 }
 
@@ -188,7 +208,7 @@ export function bringOnto(draft: Draft | null, data: CommonplaceYear, lessons: L
   const here = draft?.text.trimEnd() ?? '';
   const loadedNow = loadedOn(draft, data, then);
   // What is remembered of an earlier page would be compared with this one.
-  for (const id of [...then.keys()]) if (!loadedNow.some((l) => l.id === id)) then.delete(id);
+  for (const [id, text] of [...then]) if (!loadedNow.some((l) => l.id === id || l.text === text)) then.delete(id);
   const items = here ? makePlan(here, data, loadedNow, choicesOf(draft)).items : [];
   const lines = here ? here.split('\n') : [];
   const on = new Map(items.flatMap((i) => (i.lesson ?? i.like ? [[(i.lesson ?? i.like)!.id, i] as const] : [])));
@@ -274,7 +294,7 @@ function write(item: PlanItem, r: ReadLesson, number: string, year: number): str
 
 const signature = (plan: Plan) =>
   JSON.stringify([
-    plan.items.map((i) => [i.lesson?.id, i.like?.id, i.twin, i.number, i.changes.map((c) => [c.field, c.before, c.after, c.on]), i.asks]),
+    plan.items.map((i) => [i.lesson?.id, i.like?.id, i.twin, i.deleted, i.number, i.changes.map((c) => [c.field, c.before, c.after, c.on]), i.asks]),
     plan.gone.map((l) => l.id),
     plan.yearFrom,
   ]);
@@ -321,7 +341,9 @@ export function leftAfterAdding(draft: Draft | null, plan: Plan, choices: Choice
 /** "3 lessons added. 1 is left on the page. 2 lines that belonged to no lesson are gone." */
 export function sayAdded(applied: Applied, plan: Plan, choices: Choices): string {
   const left = plan.items.filter((i) => choices.as[i.key] === 'skip').length;
-  const lost = plan.reading.leftOut.length + plan.items.filter((i) => i.kind === 'none' && !isLeftOut(i, choices)).length;
+  // Notes to himself under a lesson go with it, unless the lesson stays.
+  const notes = plan.items.reduce((n, i) => n + (choices.as[i.key] === 'skip' ? 0 : i.asides.length), 0);
+  const lost = plan.reading.leftOut.length + plan.items.filter((i) => i.kind === 'none' && !isLeftOut(i, choices)).length + notes;
   return [
     `${sayApplied(applied)}.`,
     left > 0 ? `${plural(left, 'lesson')} left on the page.` : '',

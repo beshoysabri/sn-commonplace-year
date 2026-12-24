@@ -14,7 +14,7 @@
  * What is shown is what will be written, to the letter.
  */
 import { splitSynthesis } from './fragments';
-import { joinItems, lessonToText, readOwn, writeDate, writeWho } from './lesson-text';
+import { joinItems, lessonToText, readOwn, slotsOf, writeDate, writeWho } from './lesson-text';
 import { takesAway } from './match';
 import { mend } from './mend';
 import { numberKey } from './numbering';
@@ -32,20 +32,25 @@ export interface Change {
   why?: string;
   /** It can't be ticked either: the number belongs to another lesson. */
   blocked?: boolean;
-  /** It moves out of the text into a field of its own, so it goes with the tick of the text. */
+  /** It goes with the tick of the text: one doesn't make sense without the other. */
   with?: 'body';
+  /** It stood in the text until now, and moves into a field of its own. */
+  moves?: boolean;
 }
 
 /** Lessons that were brought onto the page, and how they looked then. */
 export interface Loaded {
+  /** Empty when the book has no such lesson any more. */
   id: UUID;
   text: string;
+  /** The number it was brought under. */
+  number?: string;
   /** Changed on another device since; the page may be the older one. */
   movedOn?: boolean;
 }
 
 export const MOVED_ON = 'The book has changed since';
-const ELSEWHERE = 'Changed on another device since';
+export const ELSEWHERE = 'Changed on another device since';
 
 const FIELDS = ['title', 'important', 'body', 'who', 'also', 'from', 'themes', 'date', 'reflection', 'original', 'links', 'shareable'] as const;
 type Part = (typeof FIELDS)[number];
@@ -57,7 +62,8 @@ const EMPTY: ReadLesson = { body: '', emptied: [], guessed: [], checks: [], line
 
 /** Names of quotes only where there are quotes to divide; else they are the lesson's as a whole. */
 export function plainNames(r: ReadLesson): ReadLesson {
-  const { who, whoByQuote, also, ...rest } = r;
+  const { who, whoByQuote: said, also, ...rest } = r;
+  const whoByQuote = said && slotsOf(r);
   if (whoByQuote && whoByQuote.length > 1 && whoByQuote.some((s) => s.length > 0)) return { ...rest, whoByQuote, ...(also ? { also } : {}) };
   const all = [...(whoByQuote?.flat() ?? who ?? []), ...(also ?? [])];
   return { ...rest, ...(who || whoByQuote || also ? { who: [...new Set(all)] } : {}) };
@@ -185,7 +191,9 @@ function remembered<T>(all: WeakMap<CommonplaceYear, Map<string, T>>, data: Comm
 
 /** How the reader sees a text of ours, and whether it says the same as what was written. */
 function readBoth(text: string, written: ReadLesson, options: ReadOptions): Own {
-  const seen = readLessons(text, options).lessons[0] ?? written;
+  const { lessons } = readLessons(text, options);
+  // Where the reader makes two lessons of it, the first of them is not this one.
+  const seen = lessons.length === 1 ? lessons[0] : written;
   return { text, written, seen, faithful: FIELDS.every((f) => valueOf(seen, f, options.year, true).key === valueOf(written, f, options.year, true).key) };
 }
 
@@ -299,7 +307,7 @@ function compareBrought(r: ReadLesson, block: string, brought: Loaded, today: Ow
       if (isText(field) && !literal && today.written[field] !== book[field]) {
         const own = today.written[field] ?? '';
         read[field] = mend(own, book[field] ?? '', is[field]!);
-        [before, after] = [own, read[field]].map((s) => (field === 'original' ? withLanguage(s, is) : s));
+        [before, after] = field === 'original' ? [withLanguage(own, today.written), withLanguage(read[field]!, is)] : [own, read[field]!];
         if (before === after) continue;
       }
       const why = moved ?? (field !== 'also' && is.guessed.includes(field) ? 'A guess' : field === 'body' && isCutShort(book.body, is.body) ? 'Much shorter than the lesson' : undefined);
@@ -309,7 +317,16 @@ function compareBrought(r: ReadLesson, block: string, brought: Loaded, today: Ow
       else if (old.shown) changes.push({ field, before: now.shown, after: '', on: false, why: 'No longer on the page' });
     }
   }
-  return { read, changes };
+  return { read, changes: withQuotes(changes, is, book) };
+}
+
+/** With a quote more or less, the names of the quotes go with the text: they would stand at other quotes without it. */
+function withQuotes(changes: Change[], page: ReadLesson, book: ReadLesson): Change[] {
+  const text = changes.find((c) => c.field === 'body');
+  if (!text || quotesOf(page) === quotesOf(book)) return changes;
+  const { on, why } = text;
+  // A name that is not taken for a reason of its own needs no other one.
+  return changes.map((c) => (c.field === 'who' && (c.on || !on) ? { field: c.field, before: c.before, after: c.after, on, ...(why ? { why } : {}), with: 'body' } : c));
 }
 
 /** It comes from a list or a chat: what it doesn't say, or says shorter, means nothing by itself. */
@@ -340,7 +357,7 @@ function comparePasted(r: ReadLesson, lesson: Lesson, own: Own, data: Commonplac
     if (isText(field)) {
       const mine = own.written[field] ?? '';
       read[field] = mend(mine, book[field] ?? '', is[field]!);
-      [before, after] = [mine, read[field]].map((s) => (field === 'original' ? withLanguage(s, is) : s));
+      [before, after] = field === 'original' ? [withLanguage(mine, own.written), withLanguage(read[field]!, is)] : [mine, read[field]!];
       if (before === after) continue;
     }
     const why = field !== 'also' && is.guessed.includes(field) ? 'A guess' : takenAway(field, is, book, year);
@@ -352,7 +369,8 @@ function comparePasted(r: ReadLesson, lesson: Lesson, own: Own, data: Commonplac
     for (const k of ['who', 'whoByQuote', 'also'] as const) delete read[k];
     Object.assign(read, partOf(own.written, 'who'));
   }
-  if (inside.size > 0) changes.push(...changesInside());
+  if (inside.size === 0) return { read, changes: withQuotes(changes, is, book) };
+  changes.push(...changesInside());
   return { read, changes: FIELDS.flatMap((f) => changes.filter((c) => c.field === f)) };
 
   /** What differs in a text that holds its name, or his own words, as well. */
@@ -375,7 +393,7 @@ function comparePasted(r: ReadLesson, lesson: Lesson, own: Own, data: Commonplac
     read.body = isSame('body') ? book.body : mend(book.body, book.body, is.body);
     const moves = [...inside].map((field): Change => {
       if (!speaksOf(is, field)) Object.assign(read, partOf(book, field));
-      return { field, before: '', after: value(read, field).shown, ...state, with: 'body' };
+      return { field, before: '', after: value(read, field).shown, ...state, with: 'body', moves: true };
     });
     return [{ field: 'body', before: mine, after: read.body, ...state }, ...moves];
   }

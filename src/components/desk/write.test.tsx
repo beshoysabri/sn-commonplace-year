@@ -1,9 +1,11 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openApp, yearOf } from '../../test/openApp';
 import { NARROW } from '../../lib/hooks';
 import { serializeMarkdown } from '../../lib/markdown';
+import { NO_CHOICES, planReading } from '../../lib/plan';
 import type { CommonplaceYear } from '../../types/commonplace';
+import { Understood } from './Understood';
 
 const YEAR = `26#1
 The obstacle on the road helps us on this road.
@@ -140,6 +142,35 @@ describe('steps on the page', () => {
     expect(saved()!.draft!.text).toBe('New words');
   });
 
+  it('Ctrl+Z beside the field, on a card or nowhere, never takes the last list out of the book', async () => {
+    const { user, desk, saved } = await writing('Festina lente.\n\nKnow thyself.');
+    await user.click(await screen.findByRole('button', { name: 'Add 2 lessons' }));
+    await desk('Write');
+    await user.click(field());
+    await user.paste('One thing.\n\nAnother thing.');
+    await user.click(within(card('Another thing.')).getByRole('button', { name: 'Leave out' }));
+    await user.keyboard('{Control>}z{/Control}');
+    act(() => (document.activeElement as HTMLElement).blur());
+    await user.keyboard('{Control>}z{/Control}{Control>}y{/Control}');
+    // With the Arabic layout on, the same key writes another letter.
+    fireEvent.keyDown(document.body, { key: 'ئ', code: 'KeyZ', ctrlKey: true });
+    expect(saved()!.lessons).toHaveLength(5);
+    expect(field().value).toBe('One thing.\n\nAnother thing.');
+    // What was done to the page is taken back from there as well.
+    await user.click(screen.getByRole('button', { name: 'Tidy the page' }));
+    expect(field().value).toBe('26#6\nOne thing.\n\n#\nAnother thing.');
+    await user.keyboard('{Control>}z{/Control}');
+    expect(field().value).toBe('One thing.\n\nAnother thing.');
+    await user.keyboard('{Control>}{Shift>}z{/Shift}{/Control}');
+    expect(field().value).toBe('26#6\nOne thing.\n\n#\nAnother thing.');
+  });
+
+  it('a tidy page says that it is one', async () => {
+    const { user } = await writing('26#4\nFestina lente.');
+    await user.click(screen.getByRole('button', { name: 'Tidy the page' }));
+    expect(within(message()).getByText('The page is tidy already.')).toBeInTheDocument();
+  });
+
   it('going on writing sends the message of the last step away', async () => {
     const { user } = await writing('1. Festina lente.\n2. Know thyself.');
     await user.click(screen.getByRole('button', { name: 'Tidy the page' }));
@@ -188,6 +219,28 @@ describe('Edit as text', () => {
     expect(saved()!.lessons[2].body).toBe('Answer the message you have been avoiding. Kindly.');
   });
 
+  it('a lesson deleted on another device meanwhile does not come back by itself', async () => {
+    const { sn, user, desk, saved } = openApp(yearOf(YEAR));
+    await desk('Table');
+    await select(user, '26#2', '26#3');
+    const there = saved()!;
+    sn.openNote(serializeMarkdown({ ...there, lessons: there.lessons.filter((l) => l.number !== '26#3') }));
+    expect(await screen.findByText('deleted from the book')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Nothing to add' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Take it' }));
+    await user.click(await screen.findByRole('button', { name: 'Add 1 lesson' }));
+    expect(lessons(saved())).toEqual(lessons(yearOf(YEAR)));
+  });
+
+  it('in a locked note he is told so, and stays on the Table', async () => {
+    const app = openApp(yearOf(YEAR), { locked: true });
+    await app.desk('Table');
+    await select(app.user, '26#3');
+    expect(within(message()).getByText(/locked/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Your page')).toBeNull();
+    expect(app.sn.saves()).toHaveLength(0);
+  });
+
   it('remembers what was brought while he looks at another view', async () => {
     const { user, desk, saved, sn } = openApp(yearOf(YEAR));
     await desk('Table');
@@ -220,7 +273,8 @@ describe('on a phone nothing goes in before it was seen', () => {
   it('he stays on Check when the phone is turned, and begins on the page when he comes back to it', async () => {
     const turn = onPhone();
     const { user } = await writing('One thing.\n\nAnother thing.');
-    await user.click(screen.getByRole('button', { name: 'Check 2 lessons' }));
+    // A list that is pasted leads to Check by itself.
+    await screen.findByRole('button', { name: 'Back to the page' });
     await user.click(within(card('Another thing.')).getByRole('button', { name: 'Leave out' }));
     turn();
     expect(field()).toBeInTheDocument();
@@ -283,6 +337,23 @@ describe('what he decides stays with the lesson', () => {
     await user.click(await said());
     expect(lessons(again.saved())).toEqual([...lessons(yearOf(YEAR))!, '26#4 Keep this one for the book.']);
     expect(again.saved()!.lessons[2]).toMatchObject({ sourceIds: [], themeIds: [expect.any(String)] });
+  });
+
+  it('when all of the page is deleted and taken back, but not in another note', async () => {
+    const { user, saved, sn, desk } = await writing(LIST);
+    await user.click(within(card(/private/)).getByRole('button', { name: 'Leave out' }));
+    const [text, kept] = [field().value, serializeMarkdown(saved()!)];
+    fireEvent.change(field(), { target: { value: '' } });
+    expect(saved()!.draft).toBeUndefined();
+    fireEvent.change(field(), { target: { value: text } });
+    expect(await screen.findByRole('button', { name: 'Add 1 and change 1' })).toBeInTheDocument();
+    expect(within(card(/private/)).getByRole('button', { name: 'Take it' })).toBeInTheDocument();
+    // Cut here, pasted there: there it is a page like any other.
+    fireEvent.change(field(), { target: { value: '' } });
+    act(() => sn.openNote(kept.replace(/\n@draft:[\s\S]*?\n---/, '\n---').replace(/^@choices.*\n/m, ''), { uuid: 'note-2' }));
+    await desk('Write');
+    fireEvent.change(field(), { target: { value: text } });
+    expect(await screen.findByRole('button', { name: 'Add 2 and change 1' })).toBeInTheDocument();
   });
 
   it('a lesson that was left out stays on the page with its name, book and themes; Undo gives all of it back', async () => {
@@ -348,6 +419,17 @@ describe('the cards', () => {
     await user.click(screen.getByRole('button', { name: 'Add 2 lessons' }));
     expect(lessons(saved())!.slice(-2)).toEqual(['26#4 Answer the message you have been avoiding all week.', '26#5 A wholly different thought about bread.']);
     expect(saved()!.lessons[3].themeIds).toEqual([]);
+  });
+
+  it('a number with only a theme can’t be added as a lesson of its own', () => {
+    const y = yearOf(YEAR);
+    const read = { number: '26#3', body: '', themes: ['work'], emptied: [], guessed: [], checks: [], lines: [0, 1] as [number, number] };
+    const plan = planReading({ lessons: [read], leftOut: [], split: 'numbers' }, '26#3\nThemes: work', y);
+    const nothing = () => {};
+    render(<Understood data={y} plan={plan} choices={NO_CHOICES} checks={[]} looking={null} line={0} onChoose={nothing} onGoTo={nothing} onGoToItem={nothing} onTidy={nothing} onCheck={nothing} />);
+    expect(screen.getByRole('checkbox', { name: /Themes/ })).toBeChecked();
+    expect(screen.getByRole('button', { name: 'Leave out' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add as new' })).toBeNull();
   });
 
   it('say all that will be saved, also what the Book doesn’t print', async () => {

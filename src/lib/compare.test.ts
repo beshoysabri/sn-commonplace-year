@@ -233,3 +233,99 @@ describe('a lesson as the first Import wrote it: the name and his own words insi
 it('NO_CHOICES is never written to', () => {
   expect(NO_CHOICES).toEqual({ as: {}, ticks: {}, remove: [], names: {} });
 });
+
+describe('names go with the quotes they belong to', () => {
+  it('a quote taken out with its name: one tick for both, whether it starts ticked or not', () => {
+    const page = textOf(y, '26#05').replace(/“That.*” \/\n/, '').replace('Marcus Aurelius / ', '');
+    const p = makePlan(page, y, bring(y, '26#05'));
+    expect(p.items[0].changes).toMatchObject([
+      { field: 'body', on: false, why: 'Much shorter than the lesson' },
+      { field: 'who', before: 'Marcus Aurelius / Friedrich Nietzsche', after: 'Friedrich Nietzsche', on: false, why: 'Much shorter than the lesson', with: 'body' },
+    ]);
+    // It used to take Marcus Aurelius out of the lesson, and leave his words in it.
+    expect(applyPlan(y, p).data).toBe(y);
+    expect(tickOf(p.items[0], p.items[0].changes[1])).toBe(tickOf(p.items[0], p.items[0].changes[0]));
+    const yes = choose({ ticks: { [tickOf(p.items[0], p.items[0].changes[0])]: true } });
+    const { data } = applyPlan(y, makePlan(page, y, bring(y, '26#05'), yes), yes);
+    expect(says(data, '26#05')).toMatchObject({ body: '“What does not kill me makes me stronger.”', who: ['Friedrich Nietzsche'] });
+  });
+
+  it('a quote more that is not taken brings no name into the lesson', () => {
+    // The list has a word less in the old quote, so the text isn't ticked.
+    const text = '26#20\nNo man is an island; every man is a piece of the continent, a part of the main. /\nKnow thyself.\n— John Donne / Pausanias';
+    const p = makePlan(text, y);
+    expect(p.items[0].changes).toMatchObject([{ field: 'body', on: false }, { field: 'who', on: false, with: 'body' }]);
+    expect(applyPlan(y, p).data).toBe(y);
+  });
+
+  it('a quote more goes in without waiting for the answer about its name', () => {
+    const p = makePlan('26#25\nMake haste slowly. /\nHe who has a why can bear any how.\n— Augustus / Nietzsche', y);
+    expect(p.items[0].changes).toMatchObject([{ field: 'body', on: true }, { field: 'who', on: false, why: 'Waits for your answer below' }]);
+    expect(p.items[0].changes[1].with).toBeUndefined();
+    expect(button(p)).toBe('Change 1 lesson');
+  });
+
+  it('one quote exchanged for another, with its name: nobody of before is left in the lesson', () => {
+    const page = textOf(y, '26#05')
+      .replace(/“That.*” \/\n/, '')
+      .replace('stronger.”', 'stronger.” /\nThe wound is the place where the light enters you.')
+      .replace('Marcus Aurelius / Friedrich Nietzsche', 'Friedrich Nietzsche / Rumi');
+    const p = makePlan(page, y, bring(y, '26#05'));
+    expect(listed(p)[1]).toEqual(['who', 'Marcus Aurelius / Friedrich Nietzsche', 'Friedrich Nietzsche / Rumi', true]);
+    const { data } = applyPlan(y, p);
+    expect(says(data, '26#05')).toMatchObject({ whoByQuote: [['Friedrich Nietzsche'], ['Rumi']] });
+    expect(says(data, '26#05').also).toBeUndefined();
+  });
+
+  it('a name that stands for the lesson as a whole still does with a second quote', () => {
+    const page = textOf(y, '26#06').replace('by detail.', 'by detail. /\nSimplify, simplify.');
+    const { data } = applyPlan(y, makePlan(page, y, bring(y, '26#06')));
+    expect(says(data, '26#06')).toMatchObject({ body: 'Our life is frittered away by detail. /\nSimplify, simplify.', who: ['Henry David Thoreau'] });
+    expect(says(data, '26#06').whoByQuote).toBeUndefined();
+  });
+
+  it('a last quote without a name is one after the note was opened again, too', () => {
+    // The note leaves an empty place at the end out.
+    const [aurelius] = lesson(y, '26#05').sourceIds;
+    const book = update(y, '26#05', { sourceIds: [aurelius], bodyAttributions: [[aurelius]] });
+    const page = textOf(book, '26#05');
+    expect(page).toContain('\n— Marcus Aurelius / ?\n');
+    const loaded = bring(book, '26#05');
+    expect(button(makePlan(page, book, loaded))).toBe('Nothing to add');
+    const p = makePlan(page.replace('on this road', 'along this road').replace('Aurelius / ?', 'Aurelius / Friedrich Nietzsche'), book, loaded);
+    expect(listed(p).map((c) => [c[0], c[1], c[3]])).toEqual([['body', lesson(y, '26#05').body, true], ['who', 'Marcus Aurelius / ?', true]]);
+    expect(says(applyPlan(book, p).data, '26#05').whoByQuote).toEqual([['Marcus Aurelius'], ['Friedrich Nietzsche']]);
+  });
+});
+
+describe('small things that were changed without a word, or not at all', () => {
+  it('the language of an original can be corrected', () => {
+    const p = makePlan('26#10\nThe heart has its reasons, which reason does not know.\nOriginal (old french): Le cœur a ses raisons que la raison ne connaît point.', y);
+    expect(listed(p)).toEqual([['original', 'Le cœur a ses raisons que la raison ne connaît point. · french', 'Le cœur a ses raisons que la raison ne connaît point. · old french', true]]);
+    expect(says(applyPlan(y, p).data, '26#10').language).toBe('old french');
+    // Without one, the page says nothing about it.
+    expect(makePlan('26#10\nThe heart has its reasons, which reason does not know.\nOriginal: Le cœur a ses raisons que la raison ne connaît point.', y).items[0].kind).toBe('same');
+  });
+
+  it('a new paragraph in a text he edits is a change, also where the text has stars in it', () => {
+    const book = update(y, '26#17', { body: 'If I cannot say it in *one* sentence, I have not learned it yet. So I try again.' });
+    const page = textOf(book, '26#17').replace('yet. So', 'yet.\n\nSo');
+    const p = makePlan(page, book, bring(book, '26#17'));
+    expect(button(p)).toBe('Change 1 lesson');
+    expect(says(applyPlan(book, p).data, '26#17').body).toBe('If I cannot say it in *one* sentence, I have not learned it yet.\n\nSo I try again.');
+  });
+
+  it('a second book with the title of another one is known when the list comes again', () => {
+    const list = '“One.” — Augustine, Confessions\n\n“Two.” — Jean-Jacques Rousseau, Confessions';
+    const empty = createEmptyYear(2026);
+    const book = after(empty, list);
+    expect(book.references.map((r) => r.title)).toEqual(['Confessions', 'Confessions (Jean-Jacques Rousseau)']);
+    expect(button(makePlan(list, book))).toBe('Nothing to add');
+  });
+
+  it('a link at the end of his own words is there once when the lesson is pasted back', () => {
+    const book = update(y, '26#17', { reflection: 'A talk about it:\n\nhttps://example.com/talk?id=12' });
+    const p = makePlan(`${textOf(book, '26#17')}\nShareable: yes`, book);
+    expect(listed(p)).toEqual([['shareable', '', 'yes', true]]);
+  });
+});

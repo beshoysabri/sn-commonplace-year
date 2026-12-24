@@ -52,6 +52,18 @@ describe('only the changed words go into the lesson’s own text', () => {
     expect(mend(own, own, 'First the thought.\nThen the deed.\n\nAnd a day of rest.')).toBe('First the thought.\nThen the deed.\n\nAnd a day of rest.');
   });
 
+  it('a new quote without marks gets none, where the others have theirs on the page', () => {
+    const own = '“That which is an obstacle on the road helps us on this road.” /\n“What does not kill me makes me stronger.”';
+    const page = '“What does not kill me makes me stronger.” /\n“That which is an obstacle on the road helps us on this road.” /\nSlow is smooth.';
+    expect(mend(own, own, page)).toBe(page);
+  });
+
+  it('a paragraph that begins behind new words is one', () => {
+    const own = 'I keep waiting for a map. The first step is the map.';
+    expect(mend(own, own, 'Not long ago I stood there.\n\nThe first step is the map.')).toBe('Not long ago I stood there.\n\nThe first step is the map.');
+    expect(mend('I read this one before every interview.', 'I read this one before every interview.', 'Quiet, at the window.\n\nbefore noon, mostly.')).toBe('Quiet, at the window.\n\nbefore noon, mostly.');
+  });
+
   it('a page that breaks its lines elsewhere brings no line breaks', () => {
     const own = 'Hold fast to the hours that are yours, and let the others go where they want to go.';
     expect(mend(own, own, 'Hold fast to the\nfew hours that are\nyours, and let the\nothers go where they want to go.')).toBe('Hold fast to the few hours that are yours, and let the others go where they want to go.');

@@ -204,7 +204,7 @@ function put(own: string, seen: string, page: string): string | null {
   const pageGap = (gap: string) => (believed || lineBreaks(gap) !== 1 ? gap : ' ');
 
   const stars = starsOf(mine.tokens);
-  const out: Array<{ gap: string; text: string; around: Around | null }> = [];
+  const out: Array<{ gap: string; text: string; around: Around | null; kept?: boolean }> = [];
   let [i, j] = [0, 0];
   let carried = '';
   for (const [toI, toJ] of [...pairs, [mine.tokens.length, theirs.tokens.length]]) {
@@ -233,9 +233,11 @@ function put(own: string, seen: string, page: string): string | null {
       if (fresh.length > 0 && gone.length === 0) gap = first ? pageGap(after) : stronger(gap, pageGap(after));
       // Two quotes that became one stand on one line, as on the page.
       else if (gone[gone.length - 1]?.text === '/') gap = pageGap(after);
+      // Behind new words a new paragraph begins where the page has one.
+      else if (fresh.length > 0) gap = lineBreaks(after) === 2 ? after : gap;
       // A line that lost its first word is a line still.
-      else if (fresh.length === 0) for (const g of gone) if (lineBreaks(g.gap) > lineBreaks(gap)) gap = g.gap;
-      out.push({ gap: out.length === 0 ? mine.tokens[0].gap : gap, text: carried + kept.text, around: mine.around[kept.part] });
+      else for (const g of gone) if (lineBreaks(g.gap) > lineBreaks(gap)) gap = g.gap;
+      out.push({ gap: out.length === 0 ? mine.tokens[0].gap : gap, text: carried + kept.text, around: mine.around[kept.part], kept: true });
       carried = '';
     }
     [i, j] = [toI + 1, toJ + 1];
@@ -247,13 +249,16 @@ function put(own: string, seen: string, page: string): string | null {
     if (piece.text === '/') quotes.push([piece], []);
     else quotes[quotes.length - 1].push(piece);
   }
+  const marked = theirs.around.some((a) => a.open);
   const text = quotes
     .map((list, k) => {
       if (list.length === 0 || k % 2 === 1) return list.map((p) => p.gap + p.text).join('');
       const there = theirs.around[k / 2];
       // Where the page sets its marks inside, around its lines, they are taken as they stand.
       const placed = !there.open && theirs.tokens.some((t) => t.part === k / 2 && hasQuote(t.text));
-      const { open, close } = (placed ? null : list.find((p) => p.around)?.around) ?? there;
+      // A quote without a word of the old one has none, where the page gives them to the others.
+      const mark = list.find((p) => p.kept) ?? (there.open || !marked ? list.find((p) => p.around) : undefined);
+      const { open, close } = (placed ? null : mark?.around) ?? there;
       return `${list[0].gap}${open}${list.map((p, n) => (n === 0 ? '' : p.gap) + p.text).join('')}${close}`;
     })
     .join('');

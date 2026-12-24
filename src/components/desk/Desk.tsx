@@ -120,8 +120,10 @@ export function Desk({ store, state, page, onPage, searchQuery, showImportantOnl
   const bring = (ids: UUID[] | null) => {
     const list = data.lessons.filter((l) => !ids || ids.includes(l.id));
     const { draft: next, put, line } = bringOnto(draft, data, list, broughtTexts(store));
-    if (put > 0) changePage(store, 'bring', next, `${plural(put, 'lesson')} put on the page.`);
-    else store.toast(list.length === 1 ? `${list[0].number} is on the page already.` : 'They are on the page already.');
+    if (put > 0) {
+      // In a locked note he is told so, and stays where he is.
+      if (!changePage(store, 'bring', next, `${plural(put, 'lesson')} put on the page.`)) return;
+    } else store.toast(list.length === 1 ? `${list[0].number} is on the page already.` : 'They are on the page already.');
     setStartAt(line);
     clear();
     onPage('write');

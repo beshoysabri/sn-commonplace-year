@@ -15,6 +15,8 @@ import { Understood, type Choose } from './Understood';
 type Side = 'page' | 'read';
 /** Turning the phone builds the page anew; he stays on the side he was on. */
 const sides = new WeakMap<YearStore, Side>();
+/** The page as it was before he deleted all of it: with Ctrl+Z, or pasted back into the same note, it is that page again. */
+const emptied = new WeakMap<YearStore, { noteId: string | null; draft: Draft }>();
 
 interface WriteProps {
   store: YearStore;
@@ -61,9 +63,12 @@ export function Write({ store, data, draft, locked, startAt, onDone, onClose }: 
     setText(clean);
     setPushed(clean.trim() ? clean : '');
     // "Page tidied. Undo" speaks of the page as it was before he went on writing.
-    const { toast, undo } = store.getSnapshot();
+    const { toast, undo, noteId, draft: now } = store.getSnapshot();
     if (toast && isPageStep(undo) && undo !== PAGE_STEPS.clear) store.dismissToast(toast.id);
-    store.setDraft(withText(store.getSnapshot().draft, clean, data));
+    if (now && !clean.trim()) emptied.set(store, { noteId, draft: now });
+    const last = emptied.get(store);
+    const back = last && last.noteId === noteId && last.draft.text === clean ? last.draft : null;
+    store.setDraft(withText(now ?? back, clean, data));
   };
 
   const choices = choicesOf(draft);
@@ -111,6 +116,7 @@ export function Write({ store, data, draft, locked, startAt, onDone, onClose }: 
     const done = tidyPage(text, data, loaded, choices);
     if (!done) store.toast('The page stays as it is. Written anew, it would be read differently.');
     else if (done.text !== text) changePage(store, 'tidy', { ...draft, text: done.text, choices: done.choices }, 'Page tidied.');
+    else store.toast('The page is tidy already.');
   });
 
   const onPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
@@ -205,6 +211,27 @@ export function Write({ store, data, draft, locked, startAt, onDone, onClose }: 
   };
 
   const blank = !text.trim();
+  // Wherever he pressed last, on a card or beside it: as long as something stands on the page
+  // Ctrl+Z speaks of the page, never of the lessons that went into the book before.
+  const onKeyBeside = useSteady((e: KeyboardEvent) => {
+    const el = e.target as HTMLElement | null;
+    const isField = !!el?.closest?.('textarea, select, [contenteditable], input:not([type=checkbox])');
+    if (blank || isField || !(e.ctrlKey || e.metaKey) || e.altKey || document.querySelector('[aria-modal="true"]')) return;
+    // With the Arabic layout on, the key Z writes another letter.
+    const key = (e.key <= '~' ? e.key : e.code.replace('Key', '')).toLowerCase();
+    if (key !== 'z' && key !== 'y') return;
+    e.preventDefault();
+    e.stopPropagation();
+    const { undo, redo } = stepsOnPage(store, store.getSnapshot());
+    if (key === 'y' || e.shiftKey) {
+      if (redo) store.redo();
+    } else if (undo) store.undo();
+  });
+  useEffect(() => {
+    window.addEventListener('keydown', onKeyBeside, true);
+    return () => window.removeEventListener('keydown', onKeyBeside, true);
+  }, [onKeyBeside]);
+
   const undoable = stepsOnPage(store, store.getSnapshot()).undo;
   const takeBack = !blank || isPageStep(undoable) ? undoable : null;
 
