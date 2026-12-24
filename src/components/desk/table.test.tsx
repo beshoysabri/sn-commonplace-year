@@ -397,6 +397,44 @@ describe('what is marked', () => {
     expect(line()).toContain('Without a theme: 12');
   });
 
+  it('is let alone by Delete, cut, paste and Ctrl+D while lessons were chosen last', async () => {
+    const app = await openTable();
+    const change = async () => {
+      await app.user.keyboard('{Delete}{Backspace}{Control>}d{/Control}');
+      fireEvent.cut(document.activeElement!, { clipboardData: { setData: () => {} } });
+      fireEvent.paste(document.activeElement!, { clipboardData: { getData: (type: string) => (type === 'text/html' ? '' : 'Pasted.') } });
+    };
+    await click(app, 3, TEXT);
+    await app.user.click(screen.getByRole('checkbox', { name: 'Select 26#1' }));
+    await app.user.click(screen.getByRole('checkbox', { name: 'Select 26#2' }));
+    await change();
+    expect(app.sn.saves()).toHaveLength(0);
+    expect(screen.getByText('2 lessons are selected. What you can do with them is in the bar below.')).toBeInTheDocument();
+    // Copying takes what he has chosen.
+    const held: Record<string, string> = {};
+    fireEvent.copy(document.activeElement!, { clipboardData: { setData: (type: string, text: string) => (held[type] = text) } });
+    expect(held['text/plain'].split('\n').map((l) => l.split('\t')[0])).toEqual(['Number', '26#1', '26#2']);
+    // He goes to a cell: now it is meant, by the mouse or by the keys.
+    await click(app, 3, DATE);
+    await app.user.keyboard('{Delete}{ArrowUp}{Delete}');
+    expect(app.saved()!.lessons.map((l) => l.date)).toEqual(['2026-03-01', '2026-03-02', undefined, undefined, undefined, undefined]);
+    expect(screen.getByRole('toolbar')).toHaveTextContent('2 lessons');
+  });
+
+  it('is emptied by Delete, with a word about it when a passage goes', async () => {
+    const app = await openTable();
+    const message = () => screen.getByRole('status').textContent;
+    await click(app, 3, DATE);
+    await app.user.keyboard('{Delete}');
+    expect(message()).toBe('');
+    await click(app, 3, TEXT);
+    await app.user.keyboard('{Delete}');
+    expect(message()).toContain('Text of 26#4 cleared.');
+    expect([lesson(app.saved(), '26#4')!.body, lesson(app.saved(), '26#4')!.date]).toEqual(['', undefined]);
+    await app.user.click(within(screen.getByRole('status')).getByRole('button', { name: 'Undo' }));
+    expect(lesson(app.saved(), '26#4')!.body).toBe('The heart has its reasons.');
+  });
+
   it('counts only the lessons that are still there', async () => {
     const app = await openTable();
     await click(app, 1, THEMES);
