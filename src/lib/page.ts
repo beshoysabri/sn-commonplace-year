@@ -23,9 +23,12 @@ export const PAGE_STEPS = {
   cells: 'Cells on the page',
   bring: 'Edit as text',
   list: 'A list on the page',
+  discard: 'Discard the changes',
 } as const;
 const STEPS = new Set<string>(Object.values(PAGE_STEPS));
 export const isPageStep = (label: string | null): boolean => !!label && STEPS.has(label);
+/** All that was on it is gone from the page, and comes back beside whatever he has written since. */
+export const isClearing = (label: string | null): boolean => label === PAGE_STEPS.clear || label === PAGE_STEPS.discard;
 
 /** The texts that steps have left on the page. */
 const leftBySteps = new WeakMap<object, Set<string>>();
@@ -46,7 +49,7 @@ export function stepsOnPage(store: YearStore, { draft, undo, redo }: Pick<StoreS
   if (!draft) return { undo, redo };
   const untouched = !!leftBySteps.get(store)?.has(draft.text);
   return {
-    undo: isPageStep(undo) && (untouched || undo === PAGE_STEPS.clear) ? undo : null,
+    undo: isPageStep(undo) && (untouched || isClearing(undo)) ? undo : null,
     redo: isPageStep(redo) ? redo : null,
   };
 }
@@ -315,7 +318,7 @@ const LABELS = { title: 'Title', who: 'Who', from: 'From', themes: 'Themes', dat
 const SETTLED = 'Divided line by line';
 
 /** A lesson of the page in our own form, with everything it says there, and every doubt about it that its card shows. */
-function write(item: PlanItem, r: ReadLesson, number: string, year: number): string {
+export function writeItem(item: PlanItem, r: ReadLesson, number: string, year: number): string {
   const doubts = item.lesson && item.changes.length === 0 ? lostWords(r) : r.checks.filter((c) => c !== SETTLED);
   // Those that stand there already keep their places, so that a tidy page stays as it is.
   const notes = [...new Set([...item.asides, ...doubts])].map(writeAside);
@@ -358,7 +361,7 @@ export function tidyPage(text: string, data: CommonplaceYear, loaded: Loaded[], 
   const inYear = { ...data, year: plan.year };
   const numberOf = (i: PlanItem) => (i.source.number && writtenNumber(i.source.number, inYear, true)) || i.lesson?.number || i.number || '#';
   const pieces = [
-    ...plan.items.map((i) => ({ n: i.source.lines[0], note: false, text: write(i, i.source, numberOf(i), plan.year) })),
+    ...plan.items.map((i) => ({ n: i.source.lines[0], note: false, text: writeItem(i, i.source, numberOf(i), plan.year) })),
     ...plan.reading.leftOut.map((l) => ({ n: l.n, note: true, text: writeAside(l.s) })),
   ].sort((a, b) => a.n - b.n || Number(a.note) - Number(b.note));
   const { year, theme } = plan.reading;
@@ -376,14 +379,14 @@ export function tidyPage(text: string, data: CommonplaceYear, loaded: Loaded[], 
 }
 
 /** What did not go in with the rest and stays on the page: what he left out, and what still waits for him. */
-const stays = (item: PlanItem, choices: Choices) => choices.as[item.key] === 'skip' || isOpen(item, choices);
+export const stays = (item: PlanItem, choices: Choices) => choices.as[item.key] === 'skip' || isOpen(item, choices);
 
 /** The page after adding, with what stays on it and what that had from the lines above. What he left out stays left out until he takes it. */
 export function leftAfterAdding(draft: Draft | null, plan: Plan, choices: Choices, data: CommonplaceYear): Draft | null {
   const left = plan.items.filter((i) => stays(i, choices));
   if (left.length === 0) return null;
   const inYear = { ...data, year: plan.year };
-  const text = left.map((i) => write(i, i.read, (i.source.number && writtenNumber(i.source.number, inYear, true)) || i.lesson?.number || '#', plan.year)).join('\n\n');
+  const text = left.map((i) => writeItem(i, i.read, (i.source.number && writtenNumber(i.source.number, inYear, true)) || i.lesson?.number || '#', plan.year)).join('\n\n');
   const numbers = new Set(left.flatMap((i) => (i.lesson ? [numberKey(i.lesson.number), numberKey(i.read.number ?? '')] : [])));
   const loaded = (draft?.loaded ?? []).filter((n) => numbers.has(numberKey(n)));
   const names = lessonsOnPage(text, data, NO_CHOICES);

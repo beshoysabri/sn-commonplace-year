@@ -15,6 +15,8 @@ import { numberDispenser } from './numbering';
 import type { BridgeState, OpenNote, StandardNotesBridge } from './sn-bridge';
 import type { CommonplaceYear, Draft } from '../types/commonplace';
 import { baseOf, joinSigns, knows, newEditor, printOf, readSigns, sameSign, sign, withVersion, writeSigns, type Sign, type Version } from './versions';
+import { completePage, followBook, mergeWhole, samePage, wordsOn } from './whole-page';
+import { foldPage, unfoldPage } from './year-page';
 
 /** 'other' is a note whose text is not a commonplace year (yet). */
 export type NoteKind = 'loading' | 'year' | 'other';
@@ -125,10 +127,11 @@ export class YearStore {
   constructor(bridge: StandardNotesBridge | null, standalone: Standalone | null = null) {
     this.bridge = bridge;
     this.standalone = standalone;
-    const { draft = null, seen, homeless, ...data } = standalone
+    const { draft: page, seen, homeless, ...data } = standalone
       ? standalone.load()
       : createEmptyYear(new Date().getFullYear());
     void homeless;
+    const draft = page ? unfoldPage(page, data) : null;
     this.saved = { text: '', year: data, draft };
     this.signs = readSigns(seen);
     this.versions = [{ print: '', year: data, draft, signs: this.signs }];
@@ -298,8 +301,9 @@ export class YearStore {
     const clashes: Clash[] = [];
     const data = now === was.year ? theirs : settleNumbers(mergeYears(was.year, now, theirs, 'later', (c) => clashes.push(c)), theirs);
     // Version 0.1 on another device can't clear the page. If it is missing there, or older, that copy lost it.
-    const draft = mergeDrafts(was.draft, page, isFromOldCopy(text) ? (was.draft ?? read.draft) : read.draft);
-    const differs = (v: { year: CommonplaceYear; draft: Draft | null }) => !sameYear(data, v.year) || !sameContent({ draft }, { draft: v.draft });
+    const there = isFromOldCopy(text) && was.draft ? followBook(was.draft, was.year, data) : followBook(read.draft, theirs, data);
+    const draft = mergeDrafts(followBook(was.draft, was.year, data), followBook(page, now, data), there, data);
+    const differs = (v: { year: CommonplaceYear; draft: Draft | null }) => !sameYear(data, v.year) || !samePage(draft, v.draft, data);
     // A save from here may have crossed this version on its way. Then the note holds that save, and nothing of this.
     const crossed = Date.now() - this.savedAt < ON_ITS_WAY;
     const ours = differs({ year: theirs, draft: read.draft }) || (crossed && differs(this.saved));
@@ -369,9 +373,9 @@ export class YearStore {
     if (!this.dirty || this.receiving || this.state.kind !== 'year') return;
     const { data, draft, noteId } = this.state;
     this.dirty = false;
-    if (data !== this.saved.year || !sameContent({ draft }, { draft: this.saved.draft })) {
+    if (data !== this.saved.year || !samePage(draft, this.saved.draft, data)) {
       const signs = sign(this.me, this.signs);
-      const text = serializeMarkdown({ ...data, seen: writeSigns(signs), ...(draft ? { draft } : {}) });
+      const text = serializeMarkdown({ ...data, seen: writeSigns(signs), ...(draft ? { draft: foldPage(draft, data) } : {}) });
       // Recorded first: the bridge reports the save back at once, and that must
       // not look like a change from another device.
       const { saved, versions, signs: before } = this;
@@ -422,7 +426,7 @@ export class YearStore {
     this.future = [];
     // The message below speaks of the last change: this one takes its place.
     const message = this.state.toast?.stays ? this.state.toast : null;
-    this.set({ data: after, ...(drafts ? { draft: drafts.after } : {}), undo: label, redo: null, toast: message });
+    this.set({ data: after, draft: drafts ? drafts.after : followBook(this.state.draft, before, after), undo: label, redo: null, toast: message });
     this.dirty = true;
     this.answers = 0;
     this.answering = false;
@@ -462,9 +466,10 @@ export class YearStore {
     const now = this.state.data;
     const data = now === from ? to : settleNumbers(mergeYears(from, to, now, 'now'), now);
     const label = (steps: Step[]) => steps[steps.length - 1]?.label ?? null;
+    const page = followBook(this.state.draft, now, data);
     this.set({
       data,
-      ...(draft ? { draft: mergeDrafts(draft[0], draft[1], this.state.draft) } : {}),
+      draft: draft ? mergeDrafts(followBook(draft[0], from, data), followBook(draft[1], to, data), page, data) : page,
       undo: label(this.past),
       redo: label(this.future),
     });
@@ -577,16 +582,18 @@ function takeOthers(data: CommonplaceYear, clashes: Clash[]): CommonplaceYear {
 
 /**
  * Cleared on one side means cleared; text typed on both sides is kept. What
- * else belongs to the page goes field by field.
+ * else belongs to the page goes field by field. All three go by the same book.
  */
-function mergeDrafts(was: Draft | null, mine: Draft | null, theirs: Draft | null): Draft | null {
-  const text = (d: Draft | null) => d?.text ?? '';
+function mergeDrafts(was: Draft | null, mine: Draft | null, theirs: Draft | null, data: CommonplaceYear): Draft | null {
   if (!mine || !theirs) {
-    if (text(mine) === text(was)) return theirs;
-    if (text(theirs) === text(was)) return mine;
+    const said = wordsOn(was, data);
+    if (wordsOn(mine, data) === said) return theirs;
+    if (wordsOn(theirs, data) === said) return mine;
     return mine ?? theirs;
   }
-  return { ...mergeFields(was ?? { text: '' }, mine, theirs), text: mergePage(text(was), mine.text, theirs.text) };
+  const both = mergeFields(was ?? { text: '' }, mine, theirs);
+  if (mine.whole && theirs.whole) return mergeWhole(was, mine, theirs, both, data);
+  return { ...both, text: mergePage(was?.text ?? '', mine.text, theirs.text) };
 }
 
 type Read = Pick<StoreState, 'kind' | 'data' | 'draft' | 'otherText'> & { signs: Sign[]; homeless: number };
@@ -596,14 +603,16 @@ function readNote(text: string): Read {
     return { kind: 'year', data: createEmptyYear(new Date().getFullYear()), draft: null, otherText: '', signs: [], homeless: 0 };
   }
   const read = parseMarkdown(text);
-  const { rawFallback, draft: page = null, seen, homeless = [], ...data } = read;
+  const { rawFallback, draft: folded = null, seen, homeless = [], ...year } = read;
+  const data = withNumbers(year);
+  const page = folded && completePage(unfoldPage(folded, data), data);
   // Whatever would be gone with the first save goes onto the page. There should be nothing.
   const lost = rawFallback === undefined ? lostLines(text, read) : [];
   const draft = lost.length > 0 ? { ...page, text: [page?.text, ...lost.map((l) => l.trim())].filter(Boolean).join('\n') } : page;
   return {
     signs: readSigns(seen),
     kind: rawFallback === undefined ? 'year' : 'other',
-    data: withNumbers(data),
+    data,
     draft,
     otherText: rawFallback ?? '',
     homeless: homeless.length + lost.length,

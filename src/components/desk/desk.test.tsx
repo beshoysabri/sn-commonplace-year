@@ -26,7 +26,8 @@ describe('Write', () => {
     await user.click(page());
     await user.paste('26#2\nSimplicity, simplicity, simplicity! I say, let your affairs be as two or three.\n— Henry David Thoreau\n\n26#4\n“Well begun is half done.”\n— Aristotle\nThemes: path');
     const button = await screen.findByRole('button', { name: 'Add 1 and change 1' });
-    // The page itself is kept in the note, the year in it is as it was.
+    // The page itself is kept in the note, the year in it is as it was. The list has taken the place of the number that waited.
+    expect(page().value).not.toContain('26#4\n26#2');
     expect(bodies(saved())).toEqual(bodies(yearOf(YEAR)));
     expect(saved()!.draft!.text).toContain('Well begun');
     await user.click(button);
@@ -46,7 +47,6 @@ describe('Write', () => {
   it('never deletes a lesson because it left the page, unless it is ticked', async () => {
     const { user, desk, saved } = openApp(yearOf(YEAR));
     await desk('Write');
-    await user.click(screen.getByRole('button', { name: 'Bring in all 3 lessons' }));
     expect(page().value).toContain('26#1');
     // All but the first is taken off the page.
     fireEvent.change(page(), { target: { value: page().value.slice(0, page().value.indexOf('26#2')) } });
@@ -77,12 +77,14 @@ describe('Write', () => {
     await first.desk('Write');
     await first.user.type(page(), 'Half a thought');
     const kept = first.saved()!;
-    expect(kept.draft!.text).toBe('Half a thought');
+    // The lessons that are in the book are not written down once more.
+    expect(kept.draft!.text).toBe('// = 26#1 … 26#3\n\n26#4\nHalf a thought');
     document.body.innerHTML = '';
     const again = openApp({ ...kept });
     expect(screen.getByText('There is an unfinished page on the Desk.')).toBeInTheDocument();
     await again.user.click(screen.getByRole('button', { name: 'Go on with it' }));
-    expect(page().value).toBe('Half a thought');
+    expect(page().value).toBe(`${YEAR}\n\n26#4\nHalf a thought`);
+    expect(await screen.findByRole('button', { name: 'Add 1 lesson' })).toBeInTheDocument();
   });
 });
 

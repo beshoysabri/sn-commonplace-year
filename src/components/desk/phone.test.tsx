@@ -68,6 +68,9 @@ describe('the Table on a phone', () => {
     expect(await screen.findByText('Check')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Add 2 lessons' }));
     expect(saved()!.lessons).toHaveLength(14);
+    // He stays on the page, which has them now, and can go on writing.
+    expect(screen.getByLabelText<HTMLTextAreaElement>('Your page').value).toMatch(/26#14\nAnd another\.\n\n26#15\n$/);
+    await user.click(screen.getByRole('button', { name: 'Show in the Table' }));
     expect(screen.getByText(/2 lessons just added/)).toBeInTheDocument();
   });
 });
@@ -306,6 +309,7 @@ describe('what has just come from the page', () => {
     await user.paste('26#2\nThought number 2, and more of it.\n— Lao Tzu\nThemes: path\n\n26#13\nOne more.\n\n26#14\nAnd another.');
     await screen.findByText('Check');
     await user.click(screen.getByRole('button', { name: 'Add 2 and change 1' }));
+    await user.click(screen.getByRole('button', { name: 'Show in the Table' }));
     const line = () => document.querySelector('.cp-desk-line strong')!.textContent;
     expect(line()).toBe('2 lessons added, 1 changed');
     await user.click(within(screen.getByRole('status')).getByRole('button', { name: 'Undo' }));

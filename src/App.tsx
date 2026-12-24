@@ -7,6 +7,7 @@ import { parseMarkdown } from './lib/markdown';
 import { setImportant, type Entity, type LinkKind } from './lib/ops';
 import { YearStore, type Standalone } from './lib/store';
 import { readSnThemeIsDark, SN_THEME_CHANGED_EVENT } from './lib/theme-luminance';
+import { foldPage } from './lib/year-page';
 import { LISTS_LESSONS, VIEW_MODES, type CommonplaceYear, type Lesson, type UUID, type ViewMode } from './types/commonplace';
 import { Desk, type DeskPage } from './components/desk/Desk';
 import { EntityWindow } from './components/EntityWindow';
@@ -332,7 +333,7 @@ function App({ store: given }: { store?: YearStore }) {
           />
         )}
         {dialog?.kind === 'year' && <YearWindow store={store} data={data} locked={locked} onClose={() => setDialog(null)} />}
-        {dialog?.kind === 'export' && <ExportDialog data={draft ? { ...data, draft } : data} canSave={store.canDownload} onClose={() => setDialog(null)} />}
+        {dialog?.kind === 'export' && <ExportDialog data={draft ? { ...data, draft: foldPage(draft, data) } : data} canSave={store.canDownload} onClose={() => setDialog(null)} />}
         {dialog?.kind === 'shortcuts' && <ShortcutsHelp onClose={() => setDialog(null)} />}
       </ErrorBoundary>
     </>,

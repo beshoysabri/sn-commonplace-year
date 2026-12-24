@@ -1,5 +1,7 @@
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createNewLesson } from '../../lib/data';
+import { insertByNumber } from '../../lib/numbering';
 import type { Plan } from '../../lib/plan';
 import { openApp, yearOf } from '../../test/openApp';
 
@@ -26,7 +28,7 @@ it('a page that can’t be read is still his to write on, and is kept', async ()
   const { user, desk, saved } = openApp(yearOf('26#1\nOne thing.'));
   await desk('Write');
   const field = screen.getByLabelText<HTMLTextAreaElement>('Your page');
-  await user.click(field);
+  await user.clear(field);
   await user.type(field, 'Something unreadable');
   expect(screen.getByText(/This page can’t be read as it is/)).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Nothing to add' })).toBeDisabled();
@@ -40,11 +42,22 @@ it('a page that can’t be read is still his to write on, and is kept', async ()
   expect(saved()!.lessons.map((l) => l.body)).toEqual(['One thing.', 'Something else']);
 });
 
+it('so is the whole year with something in it that can’t be read, also when the book changes meanwhile', async () => {
+  const { user, desk, saved, store } = openApp(yearOf('26#1\nOne thing.'));
+  await desk('Write');
+  const field = screen.getByLabelText<HTMLTextAreaElement>('Your page');
+  await user.type(field, 'Something unreadable');
+  expect(screen.getByText(/This page can’t be read as it is/)).toBeInTheDocument();
+  expect(saved()!.draft?.text).toBe('// = 26#1\n\n26#2\nSomething unreadable');
+  act(() => void store.change('Add', (y) => insertByNumber(y, [createNewLesson('26#5', { body: 'From elsewhere.' })])));
+  expect(field.value).toBe('26#1\nOne thing.\n\n26#5\nFrom elsewhere.\n\n26#2\nSomething unreadable');
+});
+
 it('a card that can’t be drawn takes only the cards away', async () => {
   const { user, desk, saved } = openApp(yearOf('26#1\nOne thing.'));
   await desk('Write');
   const field = screen.getByLabelText<HTMLTextAreaElement>('Your page');
-  await user.click(field);
+  await user.clear(field);
   await user.type(field, 'An undrawable thing');
   expect(screen.getByText('This part could not be shown')).toBeInTheDocument();
   await user.type(field, ', and more');

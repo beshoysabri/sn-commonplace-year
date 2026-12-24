@@ -12,6 +12,7 @@ import { applyPlan, makePlan } from '../lib/plan';
 import { knownIn, readLessons } from '../lib/reading';
 import { readDate } from '../lib/reading/text';
 import type { YearStore } from '../lib/store';
+import { addBelow } from '../lib/whole-page';
 import type { CommonplaceYear, Lesson, UUID } from '../types/commonplace';
 import { byUse, KIND_WORDS } from './desk/kinds';
 import { clip } from './shared/clip';
@@ -108,8 +109,8 @@ export function LessonWindow({ store, data, locked, id, seed, among, paged, onGo
   useGrow(thought, form.reflection ?? '');
 
   const toPage = (list: { text: string; count: number }, toast?: string) => {
-    const page = store.getSnapshot().draft;
-    changePage(store, 'list', { ...page, text: [page?.text.trimEnd(), list.text].filter(Boolean).join('\n\n') }, toast, note);
+    const now = store.getSnapshot();
+    changePage(store, 'list', addBelow(now.draft, list.text, now.data), toast, note);
   };
   const settle = () => {
     flush();

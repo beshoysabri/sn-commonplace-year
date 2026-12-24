@@ -51,11 +51,11 @@ afterEach(() => {
   delete (window as { matchMedia?: unknown }).matchMedia;
 });
 
-/** The app on the Write page, with a text pasted onto it. */
+/** The app on the Write page. He has emptied it, and pasted a text there. */
 async function writing(text = '', note: CommonplaceYear | string = yearOf(YEAR)) {
   const app = openApp(note);
   await app.desk('Write');
-  await app.user.click(field());
+  await app.user.clear(field());
   if (text) await app.user.paste(text);
   return app;
 }
@@ -67,7 +67,7 @@ describe('steps on the page', () => {
     await user.click(screen.getAllByRole('button', { name: 'Star' })[1]);
     expect(saved()!.lessons[1].important).toBe(true);
     await desk('Write');
-    await user.click(field());
+    await user.clear(field());
     await user.paste('One thing.\n\nAnother thing.');
     await user.click(screen.getByRole('button', { name: 'Clear the page' }));
     expect(field().value).toBe('');
@@ -134,19 +134,19 @@ describe('steps on the page', () => {
     const { user, desk, saved } = await writing('Festina lente.\n\nKnow thyself.');
     await user.click(await screen.findByRole('button', { name: 'Add 2 lessons' }));
     await desk('Write');
-    // An empty page has nothing of its own to take back.
+    // A page on which nothing is unfinished has nothing of its own to take back.
     expect(arrow()).toBeEnabled();
     await user.type(field(), 'New words');
     expect(arrow()).toBeDisabled();
     expect(saved()!.lessons).toHaveLength(5);
-    expect(saved()!.draft!.text).toBe('New words');
+    expect(saved()!.draft!.text).toBe('// = 26#1 … 26#5\n\n26#6\nNew words');
   });
 
   it('Ctrl+Z beside the field, on a card or nowhere, never takes the last list out of the book', async () => {
     const { user, desk, saved } = await writing('Festina lente.\n\nKnow thyself.');
     await user.click(await screen.findByRole('button', { name: 'Add 2 lessons' }));
     await desk('Write');
-    await user.click(field());
+    await user.clear(field());
     await user.paste('One thing.\n\nAnother thing.');
     await user.click(within(card('Another thing.')).getByRole('button', { name: 'Leave out' }));
     await user.keyboard('{Control>}z{/Control}');
@@ -302,7 +302,8 @@ describe('on a phone nothing goes in before it was seen', () => {
     await desk('Table');
     await user.click(screen.getAllByRole('button', { name: 'Star' })[1]);
     await user.click(screen.getByRole('tab', { name: /Write/ }));
-    await user.click(field());
+    expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
+    await user.clear(field());
     await user.paste('Just one more.');
     expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Clear' }));
@@ -378,7 +379,7 @@ describe('what he decides stays with the lesson', () => {
     expect(within(message()).getByText('2 lessons added. 2 lines that belonged to no lesson are gone.')).toBeInTheDocument();
     expect(saved()!.draft).toBeUndefined();
     await desk('Write');
-    expect(field().value).toBe('');
+    expect(field().value).not.toContain('Would you like more?');
   });
 });
 

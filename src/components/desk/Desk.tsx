@@ -2,12 +2,13 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { NARROW, useMedia, useMenu, useWriting } from '../../lib/hooks';
 import { RedoIcon, UndoIcon } from '../../lib/icons';
 import { sameContent } from '../../lib/identity';
-import { broughtTexts, bringOnto, changePage, stepsOnPage } from '../../lib/page';
-import { plural } from '../../lib/plan';
+import { broughtTexts, bringOnto, changePage, loadedOn, stepsOnPage } from '../../lib/page';
+import { plural, type Applied } from '../../lib/plan';
 import { columnOf, countMissing, inOrder, isMissing, MISSING, ORDERS, sayLeft, type Missing, type Order } from '../../lib/missing';
 import { filterLessons } from '../../lib/search';
 import type { StoreState, YearStore } from '../../lib/store';
 import { COLUMNS, DEFAULT_COLUMNS, type ColumnId } from '../../lib/table';
+import { addBelow, asWhole, bringBack } from '../../lib/whole-page';
 import type { CommonplaceYear, Lesson, UUID } from '../../types/commonplace';
 import { Cards } from './Cards';
 import { lessonsWord } from './kinds';
@@ -55,8 +56,13 @@ export function Desk({ store, state, page, onPage, searchQuery, showImportantOnl
   const [choosing, setSelecting] = useState(false);
   const [replacing, setReplacing] = useState(false);
   /** The line of the page he is brought to. */
-  const [startAt, setStartAt] = useState(0);
-  if (page !== 'write' && startAt > 0) setStartAt(0);
+  const [startAt, setStartAt] = useState<number | null>(null);
+  /** He has emptied the page. Until he leaves it, it stays empty, whatever is in the book. */
+  const [bare, setBare] = useState(false);
+  if (page !== 'write' && (startAt !== null || bare)) {
+    setStartAt(null);
+    setBare(false);
+  }
   const touch = useMedia('(pointer: coarse)');
   /** With a finger, lessons are chosen by tapping them: after "Select", or after holding one. A mouse has ticks for it. */
   const tapping = narrow || touch;
@@ -117,10 +123,10 @@ export function Desk({ store, state, page, onPage, searchQuery, showImportantOnl
   }
   const onBlock = useCallback((ids: UUID[]) => setBlockRows((now) => (now.join() === ids.join() ? now : ids)), []);
 
-  /** Puts lessons on the page, below whatever is there already. */
-  const bring = (ids: UUID[] | null) => {
-    const list = data.lessons.filter((l) => !ids || ids.includes(l.id));
-    const { draft: next, put, line } = bringOnto(draft, data, list, broughtTexts(store));
+  /** Puts lessons on the page: below what is there, or where they belong when the page is the whole year. */
+  const bring = (ids: UUID[]) => {
+    const list = data.lessons.filter((l) => ids.includes(l.id));
+    const { draft: next, put, line } = draft?.whole ? bringBack(draft, data, list) : bringOnto(draft, data, list, broughtTexts(store));
     if (put > 0) {
       // In a locked note he is told so, and stays where he is.
       if (!changePage(store, 'bring', next, `${plural(put, 'lesson')} put on the page.`)) return;
@@ -129,6 +135,22 @@ export function Desk({ store, state, page, onPage, searchQuery, showImportantOnl
     clear();
     onPage('write');
   };
+  /** The page is the whole year again, and what he has written stays on it. */
+  const bringAll = () => {
+    setBare(false);
+    if (!draft) return;
+    const { draft: next, put } = bringOnto(draft, data, data.lessons, broughtTexts(store));
+    changePage(store, 'bring', asWhole(next, loadedOn(next, data, broughtTexts(store)), data), put > 0 ? `${plural(put, 'lesson')} put on the page.` : undefined);
+  };
+  /** What has just come from the page, in the Table. */
+  const showInTable = ({ added, changed }: Applied, before: CommonplaceYear) => {
+    const n = added.length + changed.length;
+    setFilter({ missing: null, only: n > 0 && n < before.lessons.length + added.length ? { added, changed, before } : null });
+    setSelected(new Set(added));
+    setSelecting(added.length > 0);
+    onPage('table');
+  };
+  const missesSome = data.lessons.length > 0 && (draft ? !draft.whole : bare);
 
   if (page === 'write') {
     const write = (
@@ -138,14 +160,11 @@ export function Desk({ store, state, page, onPage, searchQuery, showImportantOnl
         draft={draft}
         locked={locked}
         startAt={startAt}
+        bare={bare}
+        onBare={setBare}
+        onAll={missesSome ? bringAll : undefined}
         onClose={() => onPage('table')}
-        onDone={({ added, changed }) => {
-          const n = added.length + changed.length;
-          setFilter({ missing: null, only: n > 0 && n < data.lessons.length + added.length ? { added, changed, before: data } : null });
-          setSelected(new Set(added));
-          setSelecting(added.length > 0);
-          onPage('table');
-        }}
+        onShow={showInTable}
       />
     );
     return narrow ? (
@@ -153,8 +172,8 @@ export function Desk({ store, state, page, onPage, searchQuery, showImportantOnl
     ) : (
       <div className="cp-desk">
         <Head page={page} onPage={onPage} state={{ ...state, ...stepsOnPage(store, state) }} store={store}>
-          {data.lessons.length > 0 && !draft && (
-            <button type="button" className="cp-link" onClick={() => bring(null)}>
+          {missesSome && !locked && (
+            <button type="button" className="cp-link" onClick={bringAll}>
               Bring in all {data.lessons.length} lessons
             </button>
           )}
@@ -254,7 +273,8 @@ export function Desk({ store, state, page, onPage, searchQuery, showImportantOnl
                 onBlock={onBlock}
                 onOpen={(id) => onOpenLesson(id, shown.ids)}
                 onPage={(text, why) => {
-                  changePage(store, 'list', { ...draft, text: [draft?.text.trimEnd(), text].filter(Boolean).join('\n\n') }, why);
+                  const next = addBelow(draft, text, data);
+                  if (changePage(store, 'list', next, why)) setStartAt(next.text.split('\n').length - text.split('\n').length);
                   onPage('write');
                 }}
                 onBar={() => bar.current?.querySelector('button')?.focus()}

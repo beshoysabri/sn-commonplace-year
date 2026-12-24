@@ -150,6 +150,8 @@ export interface Draft {
   loaded?: string[];
   /** When they were: a lesson changed after that has moved on without the page. */
   since?: ISODateTime;
+  /** The page is the whole year, with what he has written into it so far (see lib/whole-page). */
+  whole?: boolean;
   /** What was decided about the lessons of the page. It stays with them until the page is added or cleared. */
   choices?: PageChoices;
 }

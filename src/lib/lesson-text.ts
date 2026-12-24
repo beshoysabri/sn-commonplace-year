@@ -92,12 +92,13 @@ function writeLong(label: string, text: string, own?: OwnNumber): string[] {
   return [`${label}: ${cleanLines(text.trimStart())[0].s}`, ...lines.slice(1)];
 }
 
+/** Digits alone would be a text, except in a year that numbers its lessons so. */
+export const writeNumber = (number: string, own?: OwnNumber) => (/^\d+$/.test(number) && !own?.(number) ? `#${number}` : number);
+
 export function writeLesson(l: ReadLesson, year: number, own?: OwnNumber): string {
   const out: string[] = [];
   const body = l.body.trim() ? writeText(l.body, own) : [];
-  // Digits alone would be a text, except in a year that numbers its lessons so.
-  const short = !!l.number && /^\d+$/.test(l.number) && !own?.(l.number);
-  const number = `${short ? '#' : ''}${l.number || '#'}${l.important ? ' ★' : ''}`;
+  const number = `${l.number ? writeNumber(l.number, own) : '#'}${l.important ? ' ★' : ''}`;
   // Words behind a number are its title only when a text follows, and only when they don't read like one.
   const inHead =
     !!l.title && body.length > 0 && !/^(?:[★⭐☆🌟*#]|[.:)·])/u.test(l.title) && readsAsTitle(l.title, true, () => true) && readNumberLine(`${number} ${l.title}`, own)?.head === (l.important ? `★ ${l.title}` : l.title);

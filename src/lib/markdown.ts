@@ -367,22 +367,28 @@ interface Head {
   seen?: string;
 }
 
+/** Behind the numbers of an unfinished page: it is the whole year, and what he wrote into it. */
+const WHOLE = 'all';
+
 /** An unfinished page: `24#1, 24#2 [since:…]`, then its text. */
 function readDraft(head: string, text: string): Draft | undefined {
   if (!text.trim()) return undefined;
   const { identifier, attrs } = parseEntityHeader(`@draft:${head}`, 'draft');
   const loaded = parseList(identifier);
+  const whole = loaded.at(-1) === WHOLE;
+  if (whole) loaded.pop();
   return {
     text,
     ...(loaded.length > 0 ? { loaded } : {}),
     ...(attrs.since ? { since: attrs.since } : {}),
+    ...(whole ? { whole } : {}),
   };
 }
 
 /** The same page as lines, its head first; none when there is no page. */
 function writeDraft(draft: Draft | undefined): string[] {
   if (!draft?.text.trim()) return [];
-  const head = [formatList(draft.loaded ?? []), formatAttr('since', draft.since)].filter(Boolean).join(' ');
+  const head = [formatList([...(draft.loaded ?? []), ...(draft.whole ? [WHOLE] : [])]), formatAttr('since', draft.since)].filter(Boolean).join(' ');
   return [head, ...normalizeBreaks(draft.text).split('\n')];
 }
 
