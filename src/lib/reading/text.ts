@@ -138,7 +138,7 @@ export type LabelKey =
 const LABELS: Array<{ key: LabelKey; names: string; borrowed?: true; source?: true }> = [
   { key: 'title', names: 'title|العنوان' },
   { key: 'who', names: 'who|authors?|said by|القائل|المؤلف|الكاتب' },
-  { key: 'who', names: 'speaker', borrowed: true },
+  { key: 'who', names: 'speaker|by|بقلم', borrowed: true },
   { key: 'who', names: 'sources?', borrowed: true, source: true },
   { key: 'also', names: 'also', borrowed: true },
   { key: 'from', names: 'from' },

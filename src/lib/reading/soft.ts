@@ -136,6 +136,8 @@ function listItems(page: Page, list: List, around: Around, heading: Above[]) {
   let last: Block | null = null;
   // "- Quote: … / - Author: … / - Quote: …": the label on top begins each of them, when it comes again.
   const [begins, ...keys] = list.items.map((x) => readLabel(x.lines[0].s)?.key);
+  const records = !!begins && keys.includes(begins);
+  const isLabel = (l: Line) => !l.s.trim() || (!!readLabel(l.s) && readLabel(l.s)!.key !== 'text');
   const top = list.items[0].group;
   const together = list.items.filter((x) => x.group === top).length > 1;
   for (const { mark, lines, group } of list.items) {
@@ -143,8 +145,9 @@ function listItems(page: Page, list: List, around: Around, heading: Above[]) {
     // Behind a gap in a list that has none before, the heading may not hold any more.
     const context = together && group > top ? around.context?.map((a) => (heading.includes(a) ? { ...a, check: a.check ?? `Its heading stands further up: ${headingText(a.line.s)}` } : a)) : around.context;
     const label = readLabel(first.s);
-    // Any other label in a bullet of its own belongs to the lesson above it.
-    if (last && list.split === 'bullets' && label && !(label.key === begins && keys.includes(begins)) && !(label.borrowed && SENTENCE_END.test(label.value))) {
+    const starts = records && label?.key === begins;
+    // Any other label in a bullet of its own belongs to the lesson above it, and a text to the labels that begin it.
+    if (last && list.split === 'bullets' && !starts && ((label && !(label.borrowed && SENTENCE_END.test(label.value))) || (records && last.lines.every(isLabel)))) {
       last.lines.push(...lines);
       continue;
     }
