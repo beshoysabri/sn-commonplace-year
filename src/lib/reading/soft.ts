@@ -134,6 +134,8 @@ function headingAbove(page: Page, list: List, waiting: Group[]): Above[] {
 
 function listItems(page: Page, list: List, around: Around, heading: Above[]) {
   let last: Block | null = null;
+  // "- Quote: … / - Author: … / - Quote: …": the label on top begins each of them, when it comes again.
+  const [begins, ...keys] = list.items.map((x) => readLabel(x.lines[0].s)?.key);
   const top = list.items[0].group;
   const together = list.items.filter((x) => x.group === top).length > 1;
   for (const { mark, lines, group } of list.items) {
@@ -141,8 +143,8 @@ function listItems(page: Page, list: List, around: Around, heading: Above[]) {
     // Behind a gap in a list that has none before, the heading may not hold any more.
     const context = together && group > top ? around.context?.map((a) => (heading.includes(a) ? { ...a, check: a.check ?? `Its heading stands further up: ${headingText(a.line.s)}` } : a)) : around.context;
     const label = readLabel(first.s);
-    // A label in a bullet of its own belongs to the lesson above it.
-    if (last && list.split === 'bullets' && label && !(label.borrowed && SENTENCE_END.test(label.value))) {
+    // Any other label in a bullet of its own belongs to the lesson above it.
+    if (last && list.split === 'bullets' && label && !(label.key === begins && keys.includes(begins)) && !(label.borrowed && SENTENCE_END.test(label.value))) {
       last.lines.push(...lines);
       continue;
     }
