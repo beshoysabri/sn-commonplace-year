@@ -1,5 +1,5 @@
 import type { Theme } from '../../types/commonplace';
-import { hexToRgba } from '../../lib/colors';
+import { asInk, asLine, hexToRgba } from '../../lib/colors';
 
 interface ThemeChipProps {
   theme: Theme;
@@ -12,8 +12,8 @@ export function ThemeChip({ theme, onClick, active = false }: ThemeChipProps) {
     background: active
       ? hexToRgba(theme.color, 0.24)
       : hexToRgba(theme.color, 0.1),
-    borderColor: hexToRgba(theme.color, active ? 0.5 : 0.25),
-    color: theme.color,
+    borderColor: asLine(theme.color, active ? 50 : 30),
+    color: asInk(theme.color),
   };
 
   const handleClick = onClick

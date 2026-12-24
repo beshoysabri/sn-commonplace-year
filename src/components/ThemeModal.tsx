@@ -85,6 +85,7 @@ export function ThemeModal({
               type="text"
               className="cp-input"
               value={form.name}
+              dir="auto"
               onChange={(e) => patch('name', e.target.value)}
               placeholder="path"
             />
@@ -103,6 +104,7 @@ export function ThemeModal({
             <textarea
               className="cp-textarea"
               value={form.description ?? ''}
+              dir="auto"
               onChange={(e) =>
                 patch('description', e.target.value || undefined)
               }

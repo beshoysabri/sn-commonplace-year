@@ -11,6 +11,7 @@ import {
   fragmentsWithAttributions,
   hasPerFragmentAttribution,
 } from '../lib/fragments';
+import { langOf } from '../lib/arabic';
 
 interface LessonBookEntryProps {
   lesson: Lesson;
@@ -79,15 +80,15 @@ export const LessonBookEntry = forwardRef<HTMLElement, LessonBookEntryProps>(
           </div>
         )}
 
-        {lesson.title && <h2 className="cp-book-title">{lesson.title}</h2>}
+        {lesson.title && <h2 className="cp-book-title" dir="auto">{lesson.title}</h2>}
 
         {lesson.originalText && (
           <div className="cp-book-original">
-            <p className="cp-book-original-text" lang={lesson.originalLanguage}>
+            <p className="cp-book-original-text" lang={langOf(lesson.originalText)}>
               {lesson.originalText}
             </p>
             {lesson.originalLanguage && (
-              <span className="cp-book-original-lang">
+              <span className="cp-book-original-lang" lang={langOf(lesson.originalLanguage)}>
                 {lesson.originalLanguage}
               </span>
             )}
@@ -150,7 +151,7 @@ export const LessonBookEntry = forwardRef<HTMLElement, LessonBookEntryProps>(
             </span>
           )}
           {sources.length > 0 && !hasPerFragment && (
-            <span className="cp-book-attribution">
+            <span className="cp-book-attribution" dir="auto">
               —{' '}
               {sources
                 .map((s) => s.name)

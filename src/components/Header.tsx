@@ -17,6 +17,7 @@ import {
   InfoIcon,
   BookmarkIcon,
 } from '../lib/icons';
+import { langOf } from '../lib/arabic';
 import type { ViewMode } from '../types/commonplace';
 
 interface HeaderProps {
@@ -120,7 +121,7 @@ export const Header = forwardRef<HTMLElement, HeaderProps>(function Header(
         {themeLabel && (
           <>
             <span className="cp-header-dot">·</span>
-            <span className="cp-header-theme">{themeLabel}</span>
+            <span className="cp-header-theme" lang={langOf(themeLabel)}>{themeLabel}</span>
           </>
         )}
       </div>
@@ -139,10 +140,11 @@ export const Header = forwardRef<HTMLElement, HeaderProps>(function Header(
               title={`${meta.label} (${meta.shortcut})`}
               aria-label={meta.label}
               aria-pressed={active}
+              aria-description={v === 'desk' && deskWaiting ? 'Has an unfinished page' : undefined}
             >
               <meta.Icon size={14} />
               <span className="cp-view-tab-label">{meta.label}</span>
-              {v === 'desk' && deskWaiting && <span className="cp-dot" aria-label="Unfinished page" />}
+              {v === 'desk' && deskWaiting && <span className="cp-dot" aria-hidden="true" />}
             </button>
           );
         })}

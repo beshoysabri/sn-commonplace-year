@@ -1,3 +1,5 @@
+@import './fonts.css';
+
 /* =============================================================
  * sn-commonplace-year — design tokens
  *
@@ -8,12 +10,15 @@
   /* -------- Typography --------
    * Serif-forward. The defining visual choice of this plugin.
    */
+  /* "Commonplace Arabic" (fonts.css) stands before every font that has Arabic
+   * letters of its own: Times New Roman, and Apple's and Windows' system fonts. */
   --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino,
-                "Source Serif 4 Variable", "Source Serif Pro", Georgia,
-                "Times New Roman", serif;
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-               Helvetica, Arial, sans-serif;
-  --font-mono: "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+                "Source Serif 4 Variable", "Commonplace Arabic",
+                "Source Serif Pro", Georgia, "Times New Roman", serif;
+  --font-sans: "Commonplace Arabic", -apple-system, BlinkMacSystemFont,
+               "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: "Commonplace Arabic", "SF Mono", Menlo, Consolas,
+               "Liberation Mono", monospace;
 
   /* -------- SN theme bridge --------
    * SN injects --sn-stylekit-* vars into the iframe at runtime.
@@ -381,7 +386,6 @@ body.sn-embedded {
   transition: all var(--cp-transition);
   line-height: 1.4;
   text-transform: lowercase;
-  letter-spacing: 0.02em;
 }
 .cp-theme-chip:not(span):hover {
   filter: brightness(0.96);
@@ -874,7 +878,6 @@ body.sn-embedded {
   font-family: var(--font-serif);
   font-size: 1rem;
   line-height: 1.7;
-  letter-spacing: 0.005em;
   color: var(--cp-fg);
   margin: 16px 0 0 0;
   max-width: 480px;
@@ -977,7 +980,6 @@ body.sn-embedded {
   line-height: 1.5;
   color: var(--cp-fg);
   margin: 0;
-  letter-spacing: 0.01em;
 }
 .cp-book-original-lang {
   display: inline-block;
@@ -996,7 +998,6 @@ body.sn-embedded {
   font-family: var(--font-serif);
   font-size: 1.0625rem;
   line-height: 1.75;
-  letter-spacing: 0.005em;
   color: var(--cp-fg);
   margin: 0 0 14px 0;
 }
@@ -1020,6 +1021,16 @@ body.sn-embedded {
   opacity: 0.6;
 }
 
+/* Arabic letters join, and space between letters pulls them apart (Safari does
+ * just that). So none is set on his own words, and the labels that are spaced
+ * out as capitals give it up when the word is Arabic. */
+.cp-header-theme:lang(ar),
+.cp-chapter-theme-name:lang(ar),
+.cp-book-original-lang:lang(ar) {
+  font-size: 0.875rem;
+  letter-spacing: 0;
+}
+
 /* Verses keep their lines, and Arabic runs from the right, wherever his words stand. */
 .cp-book-paragraph,
 .cp-book-original-text,
@@ -1039,7 +1050,6 @@ body.sn-embedded {
   font-style: italic;
   color: var(--cp-muted);
   font-size: 0.9375rem;
-  letter-spacing: 0.01em;
   white-space: nowrap;
 }
 
@@ -1057,6 +1067,7 @@ body.sn-embedded {
   flex-shrink: 0;
 }
 .cp-view-tab {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1071,6 +1082,7 @@ body.sn-embedded {
   letter-spacing: 0.02em;
   transition: all var(--cp-transition);
 }
+.cp-view-tab .cp-dot { position: absolute; top: 5px; right: 5px; margin: 0; }
 .cp-view-tab:hover {
   color: var(--cp-fg);
   background: var(--cp-surface-hover);
@@ -1677,7 +1689,7 @@ body.sn-embedded {
   font-weight: 500;
   color: var(--cp-fg);
   margin: 0;
-  line-height: 1.15;
+  line-height: 1.4;
 }
 .cp-source-meta {
   font-family: var(--font-sans);
@@ -1995,7 +2007,6 @@ body.sn-embedded {
   font-weight: 500;
   margin: 0;
   text-transform: lowercase;
-  letter-spacing: 0.01em;
 }
 .cp-theme-card-untagged-name {
   color: var(--cp-muted);
@@ -2600,11 +2611,10 @@ body.sn-embedded {
   font-family: var(--font-serif);
   font-size: 1.0625rem;
   line-height: 1.7;
-  letter-spacing: 0.005em;
   color: var(--cp-fg);
   margin: 0;
-  border-left: 2px solid var(--cp-border);
-  padding-left: 14px;
+  border-inline-start: 2px solid var(--cp-border);
+  padding-inline-start: 14px;
 }
 .cp-quote-footer {
   display: flex;
@@ -2651,6 +2661,7 @@ body.sn-embedded {
   }
   .cp-chapter-opener {
     margin: 16px auto 48px;
+    padding-inline: 12px;
   }
 }
 
@@ -2845,7 +2856,6 @@ body.sn-embedded {
   font-family: var(--font-serif);
   font-size: 0.9375rem;
   font-style: italic;
-  letter-spacing: 0.01em;
 }
 
 /* =============================================================

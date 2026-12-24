@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { ensureNamed, entityName, setImportant, setLink, tidyNames, updateLessons, type Entity } from '../../lib/ops';
+import { dirOf } from '../../lib/arabic';
 import { splitSynthesis } from '../../lib/fragments';
 import { useGrow, useLongPress } from '../../lib/hooks';
 import { CheckIcon, StarFilledIcon, StarOutlineIcon } from '../../lib/icons';
@@ -94,7 +95,7 @@ function Card({ store, data, names, lesson, above, fill, selecting, selected, on
           {lesson.body}
         </div>
         {details.length > 0 && (
-          <div className="cp-card-meta" dir="auto">
+          <div className="cp-card-meta" dir={dirOf(lesson.title || lesson.body)}>
             {details.join(' · ')}
           </div>
         )}

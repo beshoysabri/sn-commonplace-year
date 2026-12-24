@@ -90,6 +90,7 @@ export function ReferenceModal({
               type="text"
               className="cp-input"
               value={form.title}
+              dir="auto"
               onChange={(e) => patch('title', e.target.value)}
               placeholder="The Road Less Traveled"
             />
@@ -102,6 +103,7 @@ export function ReferenceModal({
                 type="text"
                 className="cp-input"
                 value={form.author ?? ''}
+                dir="auto"
                 onChange={(e) => patch('author', e.target.value || undefined)}
                 placeholder="M. Scott Peck"
               />
@@ -206,6 +208,7 @@ export function ReferenceModal({
             <textarea
               className="cp-textarea"
               value={form.notes ?? ''}
+              dir="auto"
               onChange={(e) => patch('notes', e.target.value || undefined)}
               rows={3}
               placeholder="Your notes on the work as a whole."

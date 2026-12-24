@@ -194,10 +194,10 @@ export function QuotesView({
                 onToggle={() => togglePriority(q.lesson.id)}
               />
             </div>
-            <blockquote className="cp-quote-text">{q.text}</blockquote>
+            <blockquote className="cp-quote-text" dir="auto">{q.text}</blockquote>
             <div className="cp-quote-footer">
               {q.sources.length > 0 && (
-                <span className="cp-quote-attribution">
+                <span className="cp-quote-attribution" dir="auto">
                   —{' '}
                   {q.sources.reduce<React.ReactNode[]>((acc, s, i) => {
                     if (i > 0)

@@ -1,4 +1,5 @@
 import type { CommonplaceYear } from '../types/commonplace';
+import { langOf } from '../lib/arabic';
 import { EditIcon } from '../lib/icons';
 
 interface ChapterOpenerProps {
@@ -33,7 +34,7 @@ export function ChapterOpener({ data, onEdit }: ChapterOpenerProps) {
         <div className="cp-chapter-kicker">
           <span className="cp-chapter-year-small">{data.year}</span>
           <span className="cp-chapter-dot">·</span>
-          <span className="cp-chapter-theme-name">{data.theme}</span>
+          <span className="cp-chapter-theme-name" lang={langOf(data.theme)}>{data.theme}</span>
         </div>
       )}
       {data.summary && <p className="cp-chapter-summary">{data.summary}</p>}

@@ -103,7 +103,7 @@ export function CalendarView({
                 onClick={() => onOpenLesson(l)}
               >
                 <LessonNumberBadge number={l.number} />
-                <span className="cp-calendar-popover-body">
+                <span className="cp-calendar-popover-body" dir="auto">
                   {l.title ?? truncate(l.body, 160)}
                 </span>
                 <PriorityToggle
@@ -137,7 +137,7 @@ export function CalendarView({
                 onClick={() => onOpenLesson(l)}
               >
                 <LessonNumberBadge number={l.number} />
-                <span className="cp-calendar-popover-body">
+                <span className="cp-calendar-popover-body" dir="auto">
                   {l.title ?? truncate(l.body, 160)}
                 </span>
                 <PriorityToggle

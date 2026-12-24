@@ -1,5 +1,5 @@
 import type { Source } from '../../types/commonplace';
-import { hexToRgba } from '../../lib/colors';
+import { asInk, asLine, hexToRgba } from '../../lib/colors';
 
 interface SourceChipProps {
   source: Source;
@@ -13,8 +13,8 @@ export function SourceChip({ source, onClick, variant = 'quiet' }: SourceChipPro
     variant === 'tinted'
       ? {
           background: hexToRgba(source.color, 0.16),
-          color: source.color,
-          borderColor: hexToRgba(source.color, 0.35),
+          color: asInk(source.color),
+          borderColor: asLine(source.color, 35),
         }
       : undefined;
 

@@ -28,7 +28,7 @@ export function OnThisDayBanner({
         onClick={() => onOpenLesson(first)}
       >
         <span className="cp-otd-number">{first.number}</span>
-        <span className="cp-otd-body">
+        <span className="cp-otd-body" dir="auto">
           {first.title ?? truncate(first.body, 100)}
         </span>
       </button>

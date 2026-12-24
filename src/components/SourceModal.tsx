@@ -91,6 +91,7 @@ export function SourceModal({
                 type="text"
                 className="cp-input"
                 value={form.name}
+                dir="auto"
                 onChange={(e) => patch('name', e.target.value)}
                 placeholder="Carl Jung"
               />
@@ -130,6 +131,7 @@ export function SourceModal({
                 type="text"
                 className="cp-input"
                 value={form.role ?? ''}
+                dir="auto"
                 onChange={(e) => patch('role', e.target.value || undefined)}
                 placeholder="analytical psychologist"
               />
@@ -180,6 +182,7 @@ export function SourceModal({
             <textarea
               className="cp-textarea"
               value={form.notes ?? ''}
+              dir="auto"
               onChange={(e) => patch('notes', e.target.value || undefined)}
               rows={4}
               placeholder="Biographical or contextual notes in your own words."

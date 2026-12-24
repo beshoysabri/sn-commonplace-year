@@ -68,6 +68,7 @@ export function YearSummaryModal({
               type="text"
               className="cp-input"
               value={theme}
+              dir="auto"
               onChange={(e) => setTheme(e.target.value)}
               placeholder="CODE, PATH, SURRENDER…"
               maxLength={40}
@@ -82,6 +83,7 @@ export function YearSummaryModal({
           <textarea
             className="cp-textarea cp-textarea-serif"
             value={summary}
+            dir="auto"
             onChange={(e) => setSummary(e.target.value)}
             rows={6}
             placeholder="What you want to remember about this year."

@@ -23,6 +23,10 @@ const hot = (window as unknown as { claude?: { hot?: Hot } }).claude?.hot
 
 /** The keys the editor listens to anyway: a for the Write page, 2 for the Desk, 1 for the Book. */
 const press = (key: string) => window.dispatchEvent(new KeyboardEvent('keydown', { key }))
+const showInBook = (number: string) => {
+  press('1')
+  setTimeout(() => document.querySelector(`article[aria-label="Lesson ${number}"]`)?.scrollIntoView({ block: 'center' }), 80)
+}
 
 function Page({ store, onAgain }: { store: YearStore; onAgain: () => void }) {
   const [open, setOpen] = useState(false)
@@ -41,7 +45,7 @@ function Page({ store, onAgain }: { store: YearStore; onAgain: () => void }) {
       <App store={store} />
       {open && (
         <div className="pv-sheet" role="dialog" aria-label="What to try">
-          <h2>Three things to try</h2>
+          <h2>Four things to try</h2>
           <ol>
             <li>
               <b>Paste a list.</b> Five lessons: three are new, one changes, one is there already.
@@ -57,6 +61,12 @@ function Page({ store, onAgain }: { store: YearStore; onAgain: () => void }) {
             </li>
             <li>
               <b>Fill in what is missing.</b> In the Table, press “Without a theme”.
+            </li>
+            <li>
+              <b>Read some Arabic.</b> It is set in Levanta’s Arabic font, in every view, whatever theme is on.
+              <button type="button" onClick={() => go(() => showInBook('26#11'))}>
+                Show an Arabic lesson
+              </button>
             </li>
           </ol>
           <p>Your own old lists work too: paste one on the Write page. It stays in this window.</p>

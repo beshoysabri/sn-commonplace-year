@@ -349,7 +349,7 @@
   unicode-bidi: plaintext;
   text-align: start;
 }
-.cp-card-meta { margin-top: 4px; font-size: 0.8125rem; color: var(--cp-muted); unicode-bidi: plaintext; text-align: start; }
+.cp-card-meta { margin-top: 4px; font-size: 0.8125rem; color: var(--cp-muted); text-align: start; }
 .cp-fill { padding: 0 0 14px; display: flex; flex-direction: column; gap: 10px; }
 .cp-fill-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .cp-chip {

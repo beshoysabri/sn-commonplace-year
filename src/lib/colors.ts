@@ -53,6 +53,18 @@ export function colorFromString(s: string): string {
 }
 
 /**
+ * A theme's or person's colour for words and thin lines: `share` per cent of
+ * it, the rest the text colour. As it is, Lemon can't be read on white, nor
+ * Midnight on dark, and pasted lists pick colours by themselves.
+ */
+export const asInk = (hex: string, share = 40): string =>
+  `color-mix(in srgb, ${hex} ${share}%, var(--cp-fg))`;
+
+/** The same for a chip's or a card's edge. */
+export const asLine = (hex: string, share: number): string =>
+  `color-mix(in srgb, ${asInk(hex, 75)} ${share}%, transparent)`;
+
+/**
  * Hex → rgba() with explicit alpha. Accepts #RGB, #RRGGBB; ignores others.
  */
 export function hexToRgba(hex: string, alpha: number): string {

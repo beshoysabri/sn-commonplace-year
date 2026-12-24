@@ -4,7 +4,7 @@ import { EmptyState } from '../shared/EmptyState';
 import { LessonNumberBadge } from '../shared/LessonNumberBadge';
 import { PriorityToggle } from '../shared/PriorityToggle';
 import { TagIcon, PlusIcon, EditIcon } from '../../lib/icons';
-import { hexToRgba } from '../../lib/colors';
+import { asInk, asLine } from '../../lib/colors';
 
 interface ThemesViewProps {
   data: CommonplaceYear;
@@ -77,11 +77,11 @@ export function ThemesView({
             <article
               key={t.id}
               className={`cp-theme-card ${isOpen ? 'open' : ''}`}
-              style={{ borderColor: hexToRgba(t.color, 0.35) }}
+              style={{ borderColor: asLine(t.color, 35) }}
             >
               <div
                 className="cp-theme-band"
-                style={{ background: t.color }}
+                style={{ background: asInk(t.color, 80) }}
                 aria-hidden="true"
               />
               <header
@@ -89,11 +89,11 @@ export function ThemesView({
                 onClick={() => setExpandedId(isOpen ? null : t.id)}
               >
                 <div>
-                  <h3 className="cp-theme-card-name" style={{ color: t.color }}>
+                  <h3 className="cp-theme-card-name" style={{ color: asInk(t.color) }}>
                     {t.name}
                   </h3>
                   {t.description && (
-                    <p className="cp-theme-card-desc">{t.description}</p>
+                    <p className="cp-theme-card-desc" dir="auto">{t.description}</p>
                   )}
                 </div>
                 <div className="cp-theme-card-actions">
@@ -163,7 +163,7 @@ function ThemeLessonList({
           onClick={() => onOpenLesson(l)}
         >
           <LessonNumberBadge number={l.number} />
-          <span className="cp-theme-lesson-body">
+          <span className="cp-theme-lesson-body" dir="auto">
             {truncate(l.title ?? l.body, 180)}
           </span>
           <PriorityToggle

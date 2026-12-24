@@ -158,9 +158,7 @@ export function ReferencesView({
                 <div className="cp-reference-titles">
                   <div className="cp-reference-title">{r.title}</div>
                   <div className="cp-reference-meta">
-                    {r.author && <span>{r.author}</span>}
-                    {r.year && <span>· {r.year}</span>}
-                    <span>· {r.kind}</span>
+                    <span>{[r.author, r.year, r.kind].filter(Boolean).join(' · ')}</span>
                     {r.status && (
                       <span className={`cp-reference-status cp-reference-status-${r.status}`}>
                         {r.status}
@@ -204,7 +202,7 @@ export function ReferencesView({
                     </a>
                   )}
                   {r.notes && (
-                    <p className="cp-reference-notes">{r.notes}</p>
+                    <p className="cp-reference-notes" dir="auto">{r.notes}</p>
                   )}
                   {ls.length === 0 ? (
                     <p className="cp-reference-empty">
@@ -219,7 +217,7 @@ export function ReferencesView({
                           onClick={() => onOpenLesson(l)}
                         >
                           <LessonNumberBadge number={l.number} />
-                          <span className="cp-reference-lesson-body">
+                          <span className="cp-reference-lesson-body" dir="auto">
                             {truncate(l.title ?? l.body, 180)}
                           </span>
                         </li>

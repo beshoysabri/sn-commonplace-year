@@ -1,0 +1,47 @@
+/* Arabic, in the face the Levanta themes write in: IBM Plex Sans Arabic by
+ * Mike Abbink, Bold Monday, Khajag Apelian and Wael Morcos, SIL OFL 1.1.
+ * IBM's own files, byte for byte the ones in Levanta (see
+ * public/LICENSE-3RD-PARTY.txt).
+ *
+ * They travel with the plugin because a theme's fonts stop at the plugin's
+ * door: Levanta keeps its font rules to Standard Notes' own page. So Arabic
+ * looks the same under any theme, and in the desktop app with nothing
+ * installed.
+ *
+ * Only Arabic is taken from them (unicode-range), so English keeps its own
+ * type, and a year without Arabic never downloads them. The italic is the
+ * upright file on purpose: names and originals are set in italics here, and
+ * Arabic has none; without this the browser would slant it.
+ */
+@font-face {
+  font-family: 'Commonplace Arabic';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./fonts/IBMPlexSansArabic-Regular.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F;
+}
+@font-face {
+  font-family: 'Commonplace Arabic';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('./fonts/IBMPlexSansArabic-Bold.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F;
+}
+@font-face {
+  font-family: 'Commonplace Arabic';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./fonts/IBMPlexSansArabic-Regular.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F;
+}
+@font-face {
+  font-family: 'Commonplace Arabic';
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+  src: url('./fonts/IBMPlexSansArabic-Bold.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F;
+}

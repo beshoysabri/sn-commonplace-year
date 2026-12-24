@@ -9,7 +9,8 @@ import {
   PlusIcon,
   EditIcon,
 } from '../../lib/icons';
-import { hexToRgba, contrastColor } from '../../lib/colors';
+import { asInk, asLine, hexToRgba, contrastColor } from '../../lib/colors';
+import { initials } from '../../lib/arabic';
 
 interface PeopleViewProps {
   data: CommonplaceYear;
@@ -122,6 +123,7 @@ export function PeopleView({
             className="cp-input cp-people-sidebar-search"
             placeholder="Filter sources…"
             value={query}
+            dir="auto"
             onChange={(e) => setQuery(e.target.value)}
           />
           <select
@@ -190,12 +192,6 @@ export function PeopleView({
   );
 }
 
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
-
 function SourcePage({
   source,
   lessons,
@@ -229,9 +225,7 @@ function SourcePage({
         <div className="cp-source-title-block">
           <h2 className="cp-source-name">{source.name}</h2>
           <div className="cp-source-meta">
-            {source.lifeYears && <span>{source.lifeYears}</span>}
-            {source.role && <span>· {source.role}</span>}
-            {source.kind !== 'person' && <span>· {source.kind}</span>}
+            <span>{[source.lifeYears, source.role, source.kind !== 'person' && source.kind].filter(Boolean).join(' · ')}</span>
           </div>
           {source.reverence && (
             <div className="cp-source-reverence" aria-label={`${source.reverence} of 5`}>
@@ -258,7 +252,7 @@ function SourcePage({
       </header>
 
       {source.notes && (
-        <p className="cp-source-notes">{source.notes}</p>
+        <p className="cp-source-notes" dir="auto">{source.notes}</p>
       )}
 
       <div className="cp-source-count">
@@ -287,12 +281,12 @@ function SourcePage({
                 }
               />
             </div>
-            {l.title && <div className="cp-source-lesson-title">{l.title}</div>}
-            <p className="cp-source-lesson-body">
+            {l.title && <div className="cp-source-lesson-title" dir="auto">{l.title}</div>}
+            <p className="cp-source-lesson-body" dir="auto">
               {truncate(l.body.replace(/\s*\/\s*/g, ' / '), 260)}
             </p>
             {l.reflection && (
-              <p className="cp-source-lesson-reflection">— {truncate(l.reflection, 160)}</p>
+              <p className="cp-source-lesson-reflection" dir="auto">— {truncate(l.reflection, 160)}</p>
             )}
           </li>
         ))}
@@ -310,8 +304,8 @@ function SourcePage({
                 onClick={() => onOpenSource(s)}
                 style={{
                   background: hexToRgba(s.color, 0.12),
-                  color: s.color,
-                  borderColor: hexToRgba(s.color, 0.3),
+                  color: asInk(s.color),
+                  borderColor: asLine(s.color, 30),
                 }}
               >
                 <span className="cp-source-chip-dot" style={{ background: s.color }} />

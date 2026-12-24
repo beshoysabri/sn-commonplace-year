@@ -22,6 +22,7 @@ export const SearchBar = forwardRef<HTMLInputElement, SearchBarProps>(
           type="search"
           className="cp-search-input"
           value={value}
+          dir="auto"
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
           autoFocus={autoFocus}

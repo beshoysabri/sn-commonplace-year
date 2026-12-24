@@ -71,6 +71,7 @@ export function SingleSelect({
           ref={inputRef}
           className="cp-single-input"
           value={input}
+          dir="auto"
           onChange={(e) => { setInput(e.target.value); setOpen(true); }}
           onFocus={() => setOpen(true)}
           onBlur={() => setTimeout(() => setOpen(false), 120)}
