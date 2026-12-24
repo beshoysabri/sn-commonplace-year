@@ -11,9 +11,10 @@
  * compare.ts.
  */
 import { compareLesson, everyone, MOVED_ON, readAlike, type Change, type Loaded } from './compare';
+import { splitSynthesis } from './fragments';
 import { isAside, lostWords, readAside } from './lesson-text';
 import { parseMarkdown } from './markdown';
-import { pairUp } from './match';
+import { pairUp, type BookLesson } from './match';
 import { lastIndex, numberDispenser, numberKey, numberWriter, readNumber } from './numbering';
 import { entityName, type Entity, type LinkKind } from './ops';
 import { readLessons, type Line, type ReadLesson, type Reading, type ReadOptions } from './reading';
@@ -92,8 +93,9 @@ export const NO_CHOICES: Choices = { as: {}, ticks: {}, remove: [], names: {} };
 
 export const nameKey = (kind: LinkKind, name: string) => `${kind}|${textKey(name) || name}`;
 export const tickKey = (item: Pick<PlanItem, 'key'>, field: Change['field']) => `${item.key}|${field}`;
-export const isTicked = (item: Pick<PlanItem, 'key'>, change: Change, choices: Choices) =>
-  !change.blocked && (choices.ticks[tickKey(item, change.field)] ?? change.on);
+/** What moves out of the text goes with its tick. */
+export const tickOf = (item: Pick<PlanItem, 'key'>, change: Change) => tickKey(item, change.with ?? change.field);
+export const isTicked = (item: Pick<PlanItem, 'key'>, change: Change, choices: Choices) => !change.blocked && (choices.ticks[tickOf(item, change)] ?? change.on);
 
 /** Left out by him, or because the same words stand on the page already. */
 export function isLeftOut(item: Pick<PlanItem, 'key' | 'twin'>, choices: Choices): boolean {
@@ -163,11 +165,17 @@ const optionsFor = (data: CommonplaceYear, year: number, choices: Choices): Read
   return { year, isKnown: (n) => people.has(textKey(n)), ...(choices.split ? { split: choices.split } : {}) };
 };
 
+export interface OnPage {
+  key: string;
+  text: string;
+  read: ReadLesson;
+}
+
 /** The lessons of a page as far as his choices know them. */
-export function lessonsOnPage(text: string, data: CommonplaceYear, choices: Choices): Array<{ key: string; text: string }> {
+export function lessonsOnPage(text: string, data: CommonplaceYear, choices: Choices): OnPage[] {
   const { reading } = readPage(text, optionsFor(data, data.year, choices));
   const keys = keysOf(reading.lessons);
-  return reading.lessons.map((r, i) => ({ key: keys[i], text: keyText(r) }));
+  return reading.lessons.map((read, i) => ({ key: keys[i], text: keyText(read), read }));
 }
 
 // ---------------------------------------------------------------
@@ -219,7 +227,8 @@ function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: 
   const answer = answers(data, choices);
   const brought = new Map(loaded.map((l) => [l.id, l]));
   const keys = keysOf(reading.lessons);
-  const reads = reading.lessons.map(answer);
+  const sources = [...reading.lessons];
+  const reads = sources.map(answer);
   const there = new Set(data.lessons.map((l) => numberKey(l.number)));
   const numbers = reads.map((r) => (r.number ? writtenNumber(r.number, data, true) : null));
 
@@ -235,15 +244,21 @@ function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: 
         raw: withoutNumber(page.block(r), r.number),
       };
     }),
-    data.lessons.map((l) => {
-      const mine = brought.get(l.id);
-      return { number: numberKey(mine ? numberIn(mine.text) : l.number), text: l.body || (l.title ?? l.originalText ?? ''), brought: !!mine };
-    }),
+    bookFor(data, loaded),
   );
+
+  // Labels on top of the page speak of the lessons that are new on it, not of those brought in.
+  if (brought.size > 0 && hasLabelsAbove(page)) {
+    pairs.lesson.forEach((l, i) => {
+      if (l === null || !brought.has(data.lessons[l].id)) return;
+      sources[i] = byItself(sources[i], page, data, options);
+      reads[i] = answer(sources[i]);
+    });
+  }
 
   const claimed = new Set<UUID>();
   const items = reads.map((r, i): PlanItem => {
-    const base = { key: keys[i], source: reading.lessons[i], read: r, twin: false, number: '', changes: [], asides: [], asks: [] };
+    const base = { key: keys[i], source: sources[i], read: r, twin: false, number: '', changes: [], asides: [], asks: [] };
     const as = choices.as[keys[i]];
     let lesson = pairs.lesson[i] === null ? null : data.lessons[pairs.lesson[i]];
     let like = pairs.like[i] === null ? null : data.lessons[pairs.like[i]];
@@ -270,9 +285,10 @@ function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: 
   const ownCount = !pairs.believed && pairs.astray > 2;
   giveNumbers(items, data, reading, choices, brought, pairs.believed, ownCount);
   for (const item of items) {
-    if (item.changes.some((c) => c.why === MOVED_ON && !(choices.ticks[tickKey(item, c.field)] ?? false))) item.notes.push('Both the page and the book were changed');
+    if (item.changes.some((c) => c.why === MOVED_ON && !(choices.ticks[tickOf(item, c)] ?? false))) item.notes.push('Both the page and the book were changed');
   }
   const names = askNames(items, data, choices);
+  for (const item of items) if (losesDivision(item, choices)) item.notes.push('With fewer quotes, its names stand for the lesson as a whole');
   for (const item of items) if (item.lesson && item.kind !== 'same' && item.changes.length === 0) item.kind = 'same';
 
   const onPage = new Set(items.flatMap((i) => [i.lesson?.id, choices.as[i.key] === 'new' ? i.like?.id : undefined]));
@@ -286,6 +302,47 @@ function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: 
     ownCount,
     reading: reading2,
   };
+}
+
+/** Lines that stand in no lesson and were used all the same. */
+function hasLabelsAbove({ reading, asides, lines }: Page): boolean {
+  const known = new Set([...reading.leftOut, ...asides].map((l) => l.n));
+  for (const { lines: [from, to] } of reading.lessons) for (let n = from; n <= to; n++) known.add(n);
+  return lines.some((s, n) => s.trim() && !known.has(n));
+}
+
+const alone = new WeakMap<CommonplaceYear, Map<string, ReadLesson[]>>();
+
+/** A lesson as its own lines say it, without what stands above them. */
+function byItself(r: ReadLesson, page: Page, data: CommonplaceYear, options: ReadOptions): ReadLesson {
+  const known = alone.get(data) ?? new Map<string, ReadLesson[]>();
+  alone.set(data, known);
+  const block = page.block(r);
+  const lessons = known.get(block) ?? readLessons(block, options).lessons;
+  known.set(block, lessons);
+  return lessons.length === 1 ? { ...lessons[0], lines: r.lines } : r;
+}
+
+/** Two quotes with a name each become one text, and the page's own names are not taken. */
+function losesDivision(item: PlanItem, choices: Choices): boolean {
+  const ticked = (field: Change['field']) => item.changes.find((c) => c.field === field && isTicked(item, c, choices));
+  const text = ticked('body');
+  return !!text && !ticked('who') && !!item.lesson?.bodyAttributions?.some((s) => s.length > 0) && splitSynthesis(text.after).length < splitSynthesis(text.before).length;
+}
+
+const books = new WeakMap<CommonplaceYear, { loaded: Loaded[]; book: BookLesson[] }>();
+
+/** The lessons of the year for `pairUp`: the same list as long as nothing changed, because much is remembered about it. */
+function bookFor(data: CommonplaceYear, loaded: Loaded[]): BookLesson[] {
+  const known = books.get(data);
+  if (known && (known.loaded === loaded || known.loaded.length + loaded.length === 0)) return known.book;
+  const brought = new Map(loaded.map((l) => [l.id, l]));
+  const book = data.lessons.map((l) => {
+    const mine = brought.get(l.id);
+    return { number: numberKey(mine ? numberIn(mine.text) : l.number), text: l.body || (l.title ?? l.originalText ?? ''), open: !l.body, brought: !!mine };
+  });
+  books.set(data, { loaded, book });
+  return book;
 }
 
 /** The number of a lesson as text: the first thing on its first line. */
@@ -476,6 +533,37 @@ function answers(data: CommonplaceYear, choices: Choices): (r: ReadLesson) => Re
   });
 }
 
+const ALIKE = { sources: probablySameName, references: probablySameTitle };
+const alikeSoFar = { sources: new Map<string, Map<string, boolean>>(), references: new Map<string, Map<string, boolean>>() };
+
+/** Whether two names may be one. With every letter he types all of them are asked about again. */
+function areAlike(kind: 'sources' | 'references', a: string, b: string): boolean {
+  const all = alikeSoFar[kind];
+  if (all.size > 3000) all.clear();
+  const known = all.get(a) ?? new Map<string, boolean>();
+  all.set(a, known);
+  let same = known.get(b);
+  if (same === undefined) known.set(b, (same = ALIKE[kind](a, b)));
+  return same;
+}
+
+const likeInBook = new WeakMap<Entity[], Map<string, string | undefined>>();
+
+const keySets = new WeakMap<Entity[], Set<string>>();
+function keysOfNames(entities: Entity[]): Set<string> {
+  let keys = keySets.get(entities);
+  if (!keys) keySets.set(entities, (keys = new Set(entities.map((e) => textKey(entityName(e)) || entityName(e)))));
+  return keys;
+}
+
+/** The first name of the book that a new name may be. */
+function knownLike(kind: 'sources' | 'references', entities: Entity[], name: string): string | undefined {
+  const known = likeInBook.get(entities) ?? new Map<string, string | undefined>();
+  likeInBook.set(entities, known);
+  if (!known.has(name)) known.set(name, entities.map(entityName).find((n) => ALIKE[kind](n, name)));
+  return known.get(name);
+}
+
 const QUESTION: Partial<Record<LinkKind, Change['field'][]>> = { sources: ['who', 'also'], references: ['from'] };
 const namesOf = (r: ReadLesson, kind: LinkKind) => (kind === 'sources' ? everyone(r) : (r.from ?? []).map((w) => w.title));
 
@@ -486,8 +574,7 @@ const namesOf = (r: ReadLesson, kind: LinkKind) => (kind === 'sources' ? everyon
 function askNames(items: PlanItem[], data: CommonplaceYear, choices: Choices): NewName[] {
   const out: NewName[] = [];
   for (const kind of ['sources', 'references'] as const) {
-    const known = new Map((data[kind] as Entity[]).map((e) => [textKey(entityName(e)) || entityName(e), entityName(e)]));
-    const alike = kind === 'sources' ? probablySameName : probablySameTitle;
+    const known = keysOfNames(data[kind] as Entity[]);
     const fresh = new Map<string, { key: string; name: string; count: number; items: PlanItem[] }>();
     for (const item of items) {
       if (item.kind === 'none' || isLeftOut(item, choices)) continue;
@@ -509,7 +596,7 @@ function askNames(items: PlanItem[], data: CommonplaceYear, choices: Choices): N
     const order = [...fresh.values()].sort((a, b) => full(b.name) - full(a.name) || b.count - a.count || b.name.length - a.name.length);
     const settled: string[] = [];
     for (const f of order) {
-      const like = [...known.values()].find((n) => alike(n, f.name)) ?? settled.find((n) => alike(n, f.name));
+      const like = knownLike(kind, data[kind] as Entity[], f.name) ?? settled.find((n) => areAlike(kind, n, f.name));
       if (!like) {
         settled.push(f.name);
         continue;
@@ -519,7 +606,8 @@ function askNames(items: PlanItem[], data: CommonplaceYear, choices: Choices): N
       for (const item of f.items) {
         item.asks.push(f.key);
         if (said !== undefined || !item.lesson) continue;
-        for (const c of item.changes) if (QUESTION[kind]!.includes(c.field)) Object.assign(c, { on: false, why: c.why ?? 'Waits for your answer below' });
+        const asked = item.changes.filter((c) => QUESTION[kind]!.includes(c.field));
+        for (const c of asked.some((c) => c.with) ? item.changes.filter((c) => c.with || c.field === 'body') : asked) Object.assign(c, { on: false, why: c.why ?? 'Waits for your answer below' });
       }
     }
   }

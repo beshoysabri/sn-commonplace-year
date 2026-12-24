@@ -5,14 +5,15 @@
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createEmptyYear } from './data';
-import { lessonsToText, lessonToText } from './lesson-text';
+import { lessonToText } from './lesson-text';
 import { serializeMarkdown } from './markdown';
 import { numberKey } from './numbering';
-import { applyPlan, isTicked, makePlan, NO_CHOICES, outcome, planReading, sayChecks, sayTally, tally, tickKey, toCheck, type Choices, type Loaded, type Plan } from './plan';
+import { applyPlan, isTicked, makePlan, NO_CHOICES, outcome, planReading, sayChecks, tickKey, toCheck } from './plan';
 import { lessonOf, type ReadLesson, type Reading } from './reading';
 import { demoYear } from '../sample/demo';
 import { randomYear } from '../test/randomYear';
 import { seeded, type Random } from '../test/random';
+import { after, bring, button, choose, lesson, listed, says, textOf, update } from '../test/years';
 import type { CommonplaceYear, Lesson } from '../types/commonplace';
 
 let y: CommonplaceYear;
@@ -20,24 +21,7 @@ beforeEach(() => {
   y = demoYear();
 });
 
-const lesson = (year: CommonplaceYear, number: string) => year.lessons.find((l) => l.number === number)!;
-const update = (year: CommonplaceYear, number: string, patch: Partial<Lesson>): CommonplaceYear => ({
-  ...year,
-  lessons: year.lessons.map((l) => (l.number === number ? { ...l, ...patch } : l)),
-});
-const bring = (year: CommonplaceYear, ...numbers: string[]): Loaded[] =>
-  year.lessons.filter((l) => numbers.length === 0 || numbers.includes(l.number)).map((l) => ({ id: l.id, text: lessonToText(year, l) }));
-const textOf = (year: CommonplaceYear, ...numbers: string[]) => lessonsToText(year, numbers.map((n) => lesson(year, n).id));
-const choose = (c: Partial<Choices>): Choices => ({ ...NO_CHOICES, ...c });
-/** What a lesson says, by names. */
-const says = (year: CommonplaceYear, number: string) => {
-  const { lines, emptied, guessed, checks, ...rest } = lessonOf(year, lesson(year, number).id);
-  void [lines, emptied, guessed, checks];
-  return rest;
-};
-const button = (p: Plan, c: Choices = NO_CHOICES) => sayTally(tally(p, c));
-const listed = (p: Plan, i = 0) => p.items[i].changes.map((c) => [c.field, c.before, c.after, c.on]);
-const with1 = (text: string, year = y) => applyPlan(year, makePlan(text, year)).data;
+const with1 = (text: string, year = y) => after(year, text);
 
 describe('another sentence is another lesson', () => {
   it('a motto with the same small words and a number of its own', () => {

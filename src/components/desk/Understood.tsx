@@ -3,7 +3,7 @@ import { diffItems, diffWords } from '../../lib/diff';
 import { useDismiss } from '../../lib/hooks';
 import { InfoIcon } from '../../lib/icons';
 import { writeLesson } from '../../lib/lesson-text';
-import { applyPlan, cardsOf, isLeftOut, isTicked, outcome, plural, sayChecks, tickKey, type Change, type Check, type Choices, type NewName, type Plan, type PlanItem } from '../../lib/plan';
+import { applyPlan, cardsOf, isLeftOut, isTicked, outcome, plural, sayChecks, tickOf, type Change, type Check, type Choices, type NewName, type Plan, type PlanItem } from '../../lib/plan';
 import type { Split } from '../../lib/reading';
 import type { CommonplaceYear, Lesson } from '../../types/commonplace';
 import { LessonBookEntry } from '../LessonBookEntry';
@@ -280,7 +280,7 @@ function ItemCard({ item, drawn, preview, names, choices, current, onChoose, onG
               change={c}
               ticked={isTicked(item, c, choices)}
               disabled={left || !!c.blocked}
-              onTick={(on) => onChoose({ ticks: { ...choices.ticks, [tickKey(item, c.field)]: on } })}
+              onTick={(on) => onChoose({ ticks: { ...choices.ticks, [tickOf(item, c)]: on } })}
             />
           ))}
         </ul>

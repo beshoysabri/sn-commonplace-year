@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import corpus from './reading/reading.corpus.json';
+import { readAlike } from './compare';
 import { createEmptyYear } from './data';
 import { lessonsToText, lessonToText } from './lesson-text';
 import { bringOnto, choicesOf, followChoices, insertApart, leftAfterAdding, loadedOn, sayAdded, tidyPage, withText } from './page';
@@ -8,24 +9,21 @@ import { lessonOf } from './reading';
 import { demoYear } from '../sample/demo';
 import { randomYear } from '../test/randomYear';
 import { seeded } from '../test/random';
+import { bring, choose, lesson, says, textOf } from '../test/years';
 import type { CommonplaceYear, Draft } from '../types/commonplace';
 
 let y: CommonplaceYear;
 beforeEach(() => {
   y = demoYear();
 });
-const lesson = (year: CommonplaceYear, number: string) => year.lessons.find((l) => l.number === number)!;
-const bring = (year: CommonplaceYear, ...numbers: string[]): Loaded[] => numbers.map((n) => ({ id: lesson(year, n).id, text: lessonToText(year, lesson(year, n)) }));
-const textOf = (year: CommonplaceYear, ...numbers: string[]) => lessonsToText(year, numbers.map((n) => lesson(year, n).id));
-const choose = (c: Partial<Choices>): Choices => ({ ...NO_CHOICES, ...c });
 const button = (text: string, c = NO_CHOICES, loaded: Loaded[] = []) => sayTally(tally(makePlan(text, y, loaded, c), c));
 
 describe('Tidy', () => {
   it('keeps the words around the list', () => {
-    const text = 'Notes from the retreat, March. The monk said this list was his father’s.\n\n1. “Festina lente.” — Augustus\n2. Bring an umbrella for someone else.\n\nAsk him about the third one, I could not read my handwriting.';
+    const text = 'Here are two from the retreat, the monk said they were his father’s:\n\n1. “Festina lente.” — Augustus\n2. Bring an umbrella for someone else.\n\nLet me know if you want more.';
     const tidy = tidyPage(text, y, [], NO_CHOICES)!;
     expect(tidy.text).toBe(
-      '// Notes from the retreat, March. The monk said this list was his father’s.\n\n26#29\n“Festina lente.”\n— Augustus\n\n26#30\nBring an umbrella for someone else.\n\n// Ask him about the third one, I could not read my handwriting.',
+      '// Here are two from the retreat, the monk said they were his father’s:\n\n26#29\n“Festina lente.”\n— Augustus\n\n26#30\nBring an umbrella for someone else.\n\n// Let me know if you want more.',
     );
     expect(button(tidy.text)).toBe('Add 2 lessons');
     expect(makePlan(tidy.text, y).reading.leftOut.map((l) => l.s)).toEqual(makePlan(text, y).reading.leftOut.map((l) => l.s));
@@ -203,13 +201,51 @@ describe('Edit as text', () => {
   beforeEach(() => then.clear());
 
   it('puts lessons below what is there, each once', () => {
-    const one = bringOnto({ text: 'Half a thought' }, y, [lesson(y, '26#04')], then);
-    expect(one.draft.text).toBe(`Half a thought\n\n${textOf(y, '26#04')}`);
-    expect([one.put, one.line]).toEqual([1, 2]);
+    const one = bringOnto({ text: '26#30\nHalf a thought' }, y, [lesson(y, '26#04')], then);
+    expect(one.draft.text).toBe(`26#30\nHalf a thought\n\n${textOf(y, '26#04')}`);
+    expect([one.put, one.line]).toEqual([1, 3]);
     const two = bringOnto(one.draft, y, [lesson(y, '26#04'), lesson(y, '26#06')], then);
-    expect(two.draft.text).toBe(`Half a thought\n\n${textOf(y, '26#04')}\n\n${textOf(y, '26#06')}`);
+    expect(two.draft.text).toBe(`26#30\nHalf a thought\n\n${textOf(y, '26#04')}\n\n${textOf(y, '26#06')}`);
     expect(two.draft.loaded).toEqual(['26#04', '26#06']);
     expect(two.put).toBe(1);
+  });
+
+  it('what stood on the page is read as before: quotes without numbers, and what stands above them', () => {
+    const pages = [
+      'Leave the lamp on for the others.\n— Kabir\n\nAsk the second question, and then wait.\n— Rumi',
+      'From: Walden\nWho: Henry David Thoreau\nThemes: simplicity\n\nOur days are frittered away.\n\nThings do not change; we change.',
+      '- Festina lente.\n- Know thyself.',
+    ];
+    for (const text of pages) {
+      then.clear();
+      const was = makePlan(text, y).items.map((i) => i.read);
+      expect(was).toHaveLength(2);
+      const { draft } = bringOnto({ text }, y, [lesson(y, '26#17')], then);
+      const p = makePlan(draft.text, y, loadedOn(draft, y, then), choicesOf(draft));
+      expect(p.items).toHaveLength(3);
+      was.forEach((r, i) => expect(readAlike(p.items[i].read, r, 2026), draft.text).toBe(true));
+      expect(p.items[2]).toMatchObject({ kind: 'same', number: '26#17' });
+      // A star for the one that was brought in, and all three are taken.
+      const starred = draft.text.replace('26#17', '26#17 ★');
+      const { data, added, changed } = applyPlan(y, makePlan(starred, y, loadedOn({ ...draft, text: starred }, y, then)));
+      expect([added.length, changed.length]).toEqual([2, 1]);
+      expect(says(data, '26#17')).toEqual({ ...says(y, '26#17'), important: true });
+    }
+  });
+
+  it('labels on top of the page say nothing about a lesson that is brought in', () => {
+    const top = 'From: Walden\nWho: Henry David Thoreau\nThemes: simplicity\n\n';
+    const { draft } = bringOnto({ text: `${top}Things do not change; we change.` }, y, [lesson(y, '26#23')], then);
+    for (const text of [draft.text, `${top}${textOf(y, '26#23')}\n\n26#29\nThings do not change; we change.`]) {
+      const page = text.replace('avoiding before', 'avoiding, before');
+      const p = makePlan(page, y, loadedOn({ ...draft, text: page }, y, then));
+      const item = p.items.find((i) => i.lesson?.number === '26#23')!;
+      expect(item.changes.map((c) => c.field)).toEqual(['body']);
+      expect(p.items.find((i) => i.kind === 'new')!.read).toMatchObject({ who: ['Henry David Thoreau'], themes: ['simplicity'] });
+      // Nor does Tidy write them under it.
+      const tidy = tidyPage(page, y, loadedOn({ ...draft, text: page }, y, then), NO_CHOICES)!;
+      expect(tidy.text.split(/\n\n/).find((l) => l.startsWith('26#23'))).toBe(textOf(y, '26#23').replace('avoiding before', 'avoiding, before'));
+    }
   });
 
   it('brings back a lesson that was taken off the page', () => {

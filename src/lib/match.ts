@@ -10,7 +10,8 @@
  *    least half of the words that carry the meaning, and two of them or more,
  *    stand in both in the same order (small words such as the, is, who, في, من
  *    never count), or one text holds the other, as a quote that was finished
- *    or cut does.
+ *    or cut does. A lesson without a text takes the one that comes with its
+ *    number.
  * 3. Without the number only a correction counts: a word misspelt or written
  *    apart, a small word exchanged, words added or cut at an end. A word of
  *    meaning in the place of another one ("your son" for "your wife"), or a
@@ -66,20 +67,36 @@ const DENIAL = list(`
 const WHOLE = list('فهم وهم فقد');
 
 type Weight = 'small' | 'denial' | 'heavy';
-const weights = new Map<string, Weight>();
 
-function weightOf(word: string): Weight {
-  let w = weights.get(word);
+/** A word is held against others many thousand times, so what it needs for that is found out once. */
+interface Word {
+  text: string;
+  weight: Weight;
+  first: string;
+  arabic: boolean;
+  /** Words it was held against, and whether they are the same one in another spelling. */
+  known: Map<Word, boolean>;
+}
+const dictionary = new Map<string, Word>();
+/** Pairs of words that were compared, and how often everything was forgotten to make room. */
+let compared = 0;
+let age = 0;
+
+function word(text: string): Word {
+  let w = dictionary.get(text);
   if (!w) {
-    // "And in", "and not": Arabic writes them as one word.
-    const core = /^[وف]\p{Script=Arabic}{2,}$/u.test(word) && !WHOLE.has(word) ? word.slice(1) : word;
-    w = DENIAL.has(word) || DENIAL.has(core) ? 'denial' : SMALL.has(word) || SMALL.has(core) ? 'small' : 'heavy';
-    weights.set(word, w);
+    w = { text, weight: weightOf(text), first: text[0], arabic: text >= '\u0600' && text < '\u0700', known: new Map() };
+    dictionary.set(text, w);
   }
   return w;
 }
 
-const isArabic = (w: string) => w >= '\u0600' && w < '\u0700';
+function weightOf(text: string): Weight {
+  // "And in", "and not": Arabic writes them as one word.
+  const core = /^[وف]\p{Script=Arabic}{2,}$/u.test(text) && !WHOLE.has(text) ? text.slice(1) : text;
+  return DENIAL.has(text) || DENIAL.has(core) ? 'denial' : SMALL.has(text) || SMALL.has(core) ? 'small' : 'heavy';
+}
+
 const ARTICLE = /^[وف]?(?:ال|بال|كال|لل)(?=\p{Script=Arabic}{3})/u;
 const ENDING = /^(?:s|es|ed|ing|ly|ا|ه|ها|هم|هما|ك|كم|ي|نا|ين|ون|ان|ات|ت|وا)$/;
 const single = (w: string) => w.replace(/(.)\1+/gu, '$1');
@@ -90,16 +107,13 @@ const bare = (w: string) => {
 };
 const making = (ing: string, make: string) => ing.endsWith('ing') && `${ing.slice(0, -3)}e` === make;
 
-const pairsOfWords = new Map<string, boolean>();
-
 /** One word in two spellings, or with another ending. Short words are left alone: "wife" and "life" are two words. */
-function misspelt(a: string, b: string): boolean {
-  if (a[0] !== b[0] && !isArabic(a)) return false;
-  const id = `${a} ${b}`;
-  let same = pairsOfWords.get(id);
+function misspelt(a: Word, b: Word): boolean {
+  if (a.first !== b.first && !a.arabic) return false;
+  let same = a.known.get(b);
   if (same === undefined) {
-    if (pairsOfWords.size > 20_000) pairsOfWords.clear();
-    pairsOfWords.set(id, (same = isMisspelt(a, b)));
+    a.known.set(b, (same = isMisspelt(a.text, b.text)));
+    compared += 1;
   }
   return same;
 }
@@ -121,7 +135,8 @@ function isMisspelt(a: string, b: string): boolean {
     const at = [...x].findIndex((c, i) => c !== y[i]);
     if (x.slice(at + 2) === y.slice(at + 2) && x[at] === y[at + 1] && x[at + 1] === y[at]) return true;
   }
-  const allowed = long.length >= 9 ? 2 : long.length >= (isArabic(x) ? 5 : 6) ? 1 : 0;
+  const arabic = x >= '\u0600' && x < '\u0700';
+  const allowed = long.length >= 9 ? 2 : long.length >= (arabic ? 5 : 6) ? 1 : 0;
   return allowed > 0 && editDistance(x, y, allowed) <= allowed;
 }
 
@@ -131,14 +146,17 @@ function isMisspelt(a: string, b: string): boolean {
 
 interface Sentence {
   key: string;
-  words: string[];
+  words: Word[];
+  all: Set<Word>;
   /** How many quotes, divided by " / ". */
   quotes: number;
   /** The words that carry meaning, each once, and how many there are in all. */
-  heavy: Set<string>;
+  heavy: Set<Word>;
   weight: number;
   /** Those words and each "not", in their order. */
-  counted: string[];
+  counted: Word[];
+  /** Sentences it was laid beside. */
+  known: Map<Sentence, Likeness>;
 }
 
 const sentences = new Map<string, Sentence>();
@@ -146,10 +164,20 @@ const sentences = new Map<string, Sentence>();
 function sentence(text: string): Sentence {
   let s = sentences.get(text);
   if (!s) {
-    const all = words(text);
-    const heavy = all.filter((w) => weightOf(w) === 'heavy');
-    s = { key: all.join(' '), words: all, quotes: splitSynthesis(text).length, heavy: new Set(heavy), weight: heavy.length, counted: all.filter((w) => weightOf(w) !== 'small') };
-    if (sentences.size > 4000) sentences.clear();
+    const all = words(text).map(word);
+    const heavy = all.filter((w) => w.weight === 'heavy');
+    s = {
+      key: all.map((w) => w.text).join(' '),
+      words: all,
+      all: new Set(all),
+      quotes: splitSynthesis(text).length,
+      heavy: new Set(heavy),
+      weight: heavy.length,
+      counted: all.filter((w) => w.weight !== 'small'),
+      known: new Map(),
+    };
+    // Every letter typed makes a new sentence; the oldest go.
+    if (sentences.size > 6000) for (const old of [...sentences.keys()].slice(0, 3000)) sentences.delete(old);
     sentences.set(text, s);
   }
   return s;
@@ -172,37 +200,64 @@ export interface Likeness {
 
 const UNLIKE: Likeness = { same: false, alone: false, holds: false, numbered: false, close: false, score: 0 };
 const SAME: Likeness = { same: true, alone: true, holds: true, numbered: true, close: true, score: 1 };
-const relations = new Map<string, Likeness>();
+
+/** Words are compared by identity, so they are only ever forgotten together, and between two questions. */
+function makeRoom() {
+  if (dictionary.size < 50_000 && compared < 400_000) return;
+  dictionary.clear();
+  sentences.clear();
+  compared = 0;
+  age += 1;
+}
 
 /** How two texts stand to each other. */
 export function compareTexts(a: string, b: string): Likeness {
+  makeRoom();
   const x = sentence(a);
   const y = sentence(b);
   // A text without a word in it, a row of dashes, is only like itself.
   if (x.words.length === 0 || y.words.length === 0) return a.trim() && a.trim() === b.trim() ? SAME : UNLIKE;
-  if (x.key === y.key) return SAME;
-  // "This too shall pass" has hardly a word of meaning: there every word counts, and more has to be the same.
-  const thin = x.weight < 2 || y.weight < 2;
-  if (!somethingShared(x, y, thin)) return UNLIKE;
-  const id = `${x.quotes}${x.key}\n${y.quotes}${y.key}`;
-  let r = relations.get(id);
-  if (!r) {
-    r = relate(x, y, thin);
-    if (relations.size > 20_000) relations.clear();
-    relations.set(id, r);
-  }
+  return x.key === y.key ? SAME : somethingShared(x, y) ? relation(x, y) : UNLIKE;
+}
+
+function relation(x: Sentence, y: Sentence): Likeness {
+  let r = x.known.get(y);
+  if (!r) x.known.set(y, (r = relate(x, y, isThin(x) || isThin(y))));
   return r;
 }
 
+/** "This too shall pass" has hardly a word of meaning: there every word counts, and more has to be the same. */
+const isThin = (s: Sentence) => s.weight < 2;
+
 /** Most pairs have nothing to do with each other, and that is seen without laying them side by side. */
-function somethingShared(x: Sentence, y: Sentence, thin: boolean): boolean {
-  if (thin) {
-    const there = new Set(y.words);
-    return x.words.filter((w) => there.has(w)).length * 2 >= Math.min(x.words.length, y.words.length);
+function somethingShared(x: Sentence, y: Sentence): boolean {
+  if (isThin(x) || isThin(y)) {
+    return x.words.filter((w) => y.all.has(w)).length * 2 >= Math.min(x.words.length, y.words.length);
   }
   let n = 0;
   for (const w of x.heavy) if (y.heavy.has(w)) n += 1;
-  return n >= 2 || (n === 1 && Math.min(x.weight, y.weight) <= 3);
+  return enough(n, x, y);
+}
+
+/** Whatever two texts may be to each other, about half the words of the shorter one have to stand in the longer one. */
+function enough(shared: number, x: Sentence, y: Sentence): boolean {
+  const [a, b] = x.weight <= y.weight ? [x, y] : [y, x];
+  if (shared < 2 && (shared === 0 || a.weight > 3)) return false;
+  // One less than half: "busy body" may be the "busybody" over there.
+  let missing = Math.ceil(a.weight / 2) - 1;
+  let left = a.weight;
+  for (const w of a.counted) {
+    if (w.weight !== 'heavy') continue;
+    if (missing <= 0 || missing > left) break;
+    left -= 1;
+    if (b.heavy.has(w) || (w.text.length > 2 && hasMisspelt(w, b.heavy))) missing -= 1;
+  }
+  return missing <= 0;
+}
+
+function hasMisspelt(w: Word, others: Set<Word>): boolean {
+  for (const o of others) if (misspelt(w, o)) return true;
+  return false;
 }
 
 function relate(x: Sentence, y: Sentence, thin: boolean): Likeness {
@@ -238,27 +293,26 @@ function relate(x: Sentence, y: Sentence, thin: boolean): Likeness {
 function wording(x: Sentence, y: Sentence): number {
   const [a, b] = x.words.length <= y.words.length ? [x.words, y.words] : [y.words, x.words];
   let row = new Uint16Array(b.length + 1);
+  let next = new Uint16Array(b.length + 1);
   for (const w of a) {
-    const next = new Uint16Array(b.length + 1);
+    const heavy = w.weight === 'heavy';
     for (let j = 1; j <= b.length; j++) {
-      next[j] = w === b[j - 1] || (weightOf(w) === 'heavy' && misspelt(w, b[j - 1])) ? row[j - 1] + 1 : Math.max(row[j], next[j - 1]);
+      next[j] = w === b[j - 1] || (heavy && misspelt(w, b[j - 1])) ? row[j - 1] + 1 : Math.max(row[j], next[j - 1]);
     }
-    row = next;
+    [row, next] = [next, row];
   }
   return row[b.length] / a.length;
 }
 
-/** Whether nothing was done to a text but taking words of meaning out of it. */
-export function onlyCuts(before: string, after: string): boolean {
+/** Whether words of meaning are gone from a text with nothing in their place, or it has become much shorter. */
+export function takesAway(before: string, after: string): boolean {
+  makeRoom();
   const x = sentence(before);
   const y = sentence(after);
-  let i = 0;
-  for (const w of y.words) {
-    while (i < x.words.length && x.words[i] !== w) i += 1;
-    if (i === x.words.length) return false;
-    i += 1;
-  }
-  return y.weight < x.weight;
+  if (x.weight - y.weight >= 4) return true;
+  // A word that only moved to another place is still there.
+  const count = (s: Sentence, w: Word) => s.counted.filter((o) => o === w).length;
+  return align(x, y, false).cut.some((w) => count(x, w) > count(y, w));
 }
 
 interface Alignment {
@@ -274,13 +328,22 @@ interface Alignment {
   /** Words that only one side has: in the middle, and at the ends of each side. */
   inside: number;
   ends: [number, number];
+  /** Those of the first text that have nothing in their place in the other. */
+  cut: Word[];
+}
+
+/** "Busy body" and "busybody". */
+function isJoined(v: Word[], w: Word[]): boolean {
+  if (v[0].first !== w[0].first && !v[0].arabic) return false;
+  const [a, b] = [v, w].map((list) => list.map((x) => x.text).join(''));
+  return Math.abs(a.length - b.length) <= 5 && isMisspelt(a, b);
 }
 
 /** Lays the words that count of two texts beside each other, in their order. */
 function align(x: Sentence, y: Sentence, thin: boolean): Alignment {
   const a = (thin ? x.words : x.counted).slice(0, 400);
   const b = (thin ? y.words : y.counted).slice(0, 400);
-  const denies = (w: string) => !thin && weightOf(w) === 'denial';
+  const denies = (w: Word) => !thin && w.weight === 'denial';
   const [no, not] = [a.map(denies), b.map(denies)];
   const fit = (i: number, j: number): number => {
     if (no[i] || not[j]) return no[i] && not[j] ? 1 : 0;
@@ -297,20 +360,21 @@ function align(x: Sentence, y: Sentence, thin: boolean): Alignment {
     }
   }
 
-  const out: Alignment = { total: 0, matched: 0, distinct: 0, exchanged: 0, denied: false, inside: 0, ends: [0, 0] };
+  const out: Alignment = { total: 0, matched: 0, distinct: 0, exchanged: 0, denied: false, inside: 0, ends: [0, 0], cut: [] };
   out.total = [...a, ...b].filter((w) => !denies(w)).length;
-  const exact = new Set<string>();
-  let left: string[] = [];
-  let right: string[] = [];
+  const exact = new Set<Word>();
+  let left: Word[] = [];
+  let right: Word[] = [];
   let anchors = 0;
   /** What stands between two words that are in both. */
   const close = (atEnd: boolean) => {
     const v = left.filter((w) => !denies(w));
     const w = right.filter((x) => !denies(x));
     const outside = atEnd || anchors === 0;
+    if (w.length === 0) out.cut.push(...v);
     if (v.length > 0 && w.length > 0) {
       // "busy body" and "busybody"
-      if (misspelt(v.join(''), w.join(''))) out.matched += v.length + w.length;
+      if (isJoined(v, w)) out.matched += v.length + w.length;
       else out.exchanged += Math.max(v.length, w.length);
     } else if (outside) {
       out.ends[0] += v.length;
@@ -362,7 +426,10 @@ export interface PageLesson {
 
 export interface BookLesson {
   number: string;
+  /** What it says: its text, or the title or original of one that has none. */
   text: string;
+  /** Nothing would be written over in it. */
+  open?: boolean;
   /** It was brought onto the page to be edited. */
   brought?: boolean;
 }
@@ -378,7 +445,68 @@ export interface Pairing {
   astray: number;
 }
 
+interface Shelf {
+  age: number;
+  texts: Sentence[];
+  byNumber: Map<string, number>;
+  /** Those that were brought in, by the number they had then. */
+  brought: Map<string, number[]>;
+  byWords: Map<string, number[]>;
+  /** The lessons a word of meaning stands in, and those with hardly one. */
+  heavy: Map<Word, number[]>;
+  thin: number[];
+  /** What was found for the sentences of the page: while he writes, only one of them is new. */
+  near: Map<Sentence, Map<number, Likeness>>;
+}
+const shelves = new WeakMap<BookLesson[], Shelf>();
+
+function shelfOf(book: BookLesson[]): Shelf {
+  let shelf = shelves.get(book);
+  if (shelf?.age === age) return shelf;
+  shelf = { age, texts: book.map((l) => sentence(l.text)), byNumber: new Map(), brought: new Map(), byWords: new Map(), heavy: new Map(), thin: [], near: new Map() };
+  const { texts, byNumber, brought, byWords, heavy, thin } = shelf;
+  const add = <K,>(map: Map<K, number[]>, key: K, i: number) => void (map.get(key)?.push(i) ?? map.set(key, [i]));
+  book.forEach((l, i) => {
+    // The number a lesson was brought with is its own, whoever has it now.
+    if (l.number && (!byNumber.has(l.number) || l.brought)) byNumber.set(l.number, i);
+    if (l.number && l.brought) add(brought, l.number, i);
+    if (keyOf(l.text)) add(byWords, keyOf(l.text), i);
+    if (isThin(texts[i])) thin.push(i);
+    else for (const w of texts[i].heavy) add(heavy, w, i);
+  });
+  shelves.set(book, shelf);
+  return shelf;
+}
+
+const keyOf = (text: string) => sentence(text).key || text.trim();
+
+/** The lessons of the book that have anything to do with a text. */
+function nearTo(text: string, { texts, heavy, thin, near }: Shelf): Map<number, Likeness> {
+  const x = sentence(text);
+  let found = near.get(x);
+  if (found) return found;
+  found = new Map();
+  near.set(x, found);
+  if (x.words.length === 0) return found;
+  const look = (i: number) => {
+    const r = texts[i].key === x.key ? SAME : relation(x, texts[i]);
+    if (r.numbered || r.close || r.alone || r.holds) found.set(i, r);
+  };
+  if (isThin(x)) texts.forEach((y, i) => somethingShared(x, y) && look(i));
+  else {
+    for (const i of thin) if (somethingShared(x, texts[i])) look(i);
+    const shared = new Map<number, number>();
+    for (const w of x.heavy) for (const i of heavy.get(w) ?? []) shared.set(i, (shared.get(i) ?? 0) + 1);
+    for (const [i, n] of shared) if (enough(n, x, texts[i])) look(i);
+  }
+  return found;
+}
+
+/** Give the same `book` again as long as it is the same: what was found out about it is kept with it. */
 export function pairUp(page: PageLesson[], book: BookLesson[]): Pairing {
+  makeRoom();
+  const shelf = shelfOf(book);
+  const { byNumber, byWords, brought } = shelf;
   const lesson: Array<number | null> = page.map(() => null);
   const holder: Array<number | null> = book.map(() => null);
   const take = (p: number, i: number | undefined) => {
@@ -386,40 +514,42 @@ export function pairUp(page: PageLesson[], book: BookLesson[]): Pairing {
     lesson[p] = i;
     holder[i] = p;
   };
-  const byNumber = new Map<string, number>();
-  const byWords = new Map<string, number[]>();
-  const key = (text: string) => sentence(text).key || text.trim();
-  book.forEach((l, i) => {
-    // The number a lesson was brought with is its own, whoever has it now.
-    if (l.number && (!byNumber.has(l.number) || l.brought)) byNumber.set(l.number, i);
-    if (key(l.text)) byWords.set(key(l.text), [...(byWords.get(key(l.text)) ?? []), i]);
-  });
   const owns = (p: PageLesson, i: number) => !!p.number && book[i].number === p.number;
 
   // The same words, first where the number is the same as well; and a number
   // without a text, which is that lesson: only its other fields are spoken of.
-  const sameWords = (p: PageLesson) => [...(byWords.get(key(p.text)) ?? []), ...(p.raw ? (byWords.get(key(p.raw)) ?? []) : [])];
+  const sameWords = (p: PageLesson) => [...(byWords.get(keyOf(p.text)) ?? []), ...(p.raw ? (byWords.get(keyOf(p.raw)) ?? []) : [])];
   page.forEach((x, p) => take(p, x.text ? sameWords(x).find((i) => owns(x, i)) : x.number ? byNumber.get(x.number) : undefined));
-  for (const brought of [true, false]) {
-    page.forEach((x, p) => take(p, x.text ? sameWords(x).find((i) => holder[i] === null && !!book[i].brought === brought) : undefined));
+  // The first Import left the name and his own words in the text. A list that
+  // brings them back means that lesson, not another one with the quote alone.
+  page.forEach((x, p) => {
+    const i = x.number && x.raw && x.text && lesson[p] === null ? byNumber.get(x.number) : undefined;
+    if (i === undefined) return;
+    const all = compareTexts(x.raw!, book[i].text);
+    if (all.numbered && all.score > compareTexts(x.text, book[i].text).score) take(p, i);
+  });
+  for (const first of [true, false]) {
+    page.forEach((x, p) => take(p, x.text ? sameWords(x).find((i) => holder[i] === null && !!book[i].brought === first) : undefined));
   }
 
+  const near = page.map((x, p) => (x.text && lesson[p] === null ? nearTo(x.text, shelf) : NOTHING));
+  const alike = (x: PageLesson, i: number) => (x.text ? (nearTo(x.text, shelf).get(i) ?? UNLIKE) : UNLIKE);
+
   /** Gives the strongest pairs of what is left away first. */
-  const settle = (rank: (x: PageLesson, i: number) => number) => {
+  const settle = (rank: (x: PageLesson, i: number, r: Likeness) => number) => {
     const found: Array<{ p: number; i: number; rank: number }> = [];
     page.forEach((x, p) => {
-      if (lesson[p] !== null || !x.text) return;
-      book.forEach((l, i) => {
-        const r = holder[i] === null ? rank(x, i) : 0;
-        if (r > 0) found.push({ p, i, rank: r + (l.brought ? 2 : 0) });
-      });
+      if (lesson[p] !== null) return;
+      for (const [i, r] of near[p]) {
+        const n = holder[i] === null ? rank(x, i, r) : 0;
+        if (n > 0) found.push({ p, i, rank: n + (book[i].brought ? 2 : 0) });
+      }
     });
     found.sort((a, b) => b.rank - a.rank || a.p - b.p || a.i - b.i);
     for (const f of found) take(f.p, f.i);
   };
 
-  settle((x, i) => {
-    const r = compareTexts(x.text, book[i].text);
+  settle((x, i, r) => {
     if (owns(x, i)) return r.alone || r.holds ? 80 + r.score : 0;
     const fresh = x.number !== null && !byNumber.has(x.number);
     return r.alone && !fresh ? 70 + r.score : 0;
@@ -432,29 +562,34 @@ export function pairUp(page: PageLesson[], book: BookLesson[]): Pairing {
     const i = x.number ? byNumber.get(x.number) : undefined;
     if (i === undefined) return;
     if (lesson[p] === i) fit += 1;
-    else if (holder[i] === null && !compareTexts(x.text, book[i].text).numbered) astray += 1;
+    else if (holder[i] === null && !book[i].open && !alike(x, i).numbered) astray += 1;
   });
   const believed = astray <= fit;
 
-  settle((x, i) => {
-    const r = compareTexts(x.text, book[i].text);
+  settle((x, i, r) => {
     if (owns(x, i) && r.numbered && (believed || book[i].brought)) return 60 + r.score;
     return book[i].brought && r.close ? 50 + r.score : 0;
   });
-  settle((x, i) => (book[i].brought && owns(x, i) ? 40 : 0));
+  page.forEach((x, p) => {
+    if (!x.text || !x.number) return;
+    for (const i of brought.get(x.number) ?? []) take(p, i);
+    const i = byNumber.get(x.number);
+    if (believed && i !== undefined && book[i].open) take(p, i);
+  });
 
   const like = page.map((x, p) => {
-    if (lesson[p] !== null || !x.text) return null;
+    if (lesson[p] !== null) return null;
     let best = -1;
     let most = 0;
-    book.forEach((l, i) => {
-      if (holder[i] !== null) return;
-      const r = compareTexts(x.text, l.text);
+    for (const [i, r] of near[p]) {
+      if (holder[i] !== null) continue;
       const own = owns(x, i);
       const rank = r.close || (own && r.numbered && r.score >= 0.4) ? r.score + (own ? 1 : 0) : 0;
-      if (rank > most) [best, most] = [i, rank];
-    });
+      if (rank > most || (rank === most && rank > 0 && i < best)) [best, most] = [i, rank];
+    }
     return best < 0 ? null : best;
   });
   return { lesson, like, believed, astray };
 }
+
+const NOTHING: ReadonlyMap<number, Likeness> = new Map();

@@ -6,7 +6,7 @@
 import { readAlike, type Loaded } from './compare';
 import { lessonToText, lostWords, writeAside, writeLesson, writeWho } from './lesson-text';
 import { numberKey } from './numbering';
-import { isLeftOut, lessonsOnPage, makePlan, NO_CHOICES, numberIn, plural, sayApplied, writtenNumber, type Applied, type Choices, type Plan, type PlanItem } from './plan';
+import { isLeftOut, lessonsOnPage, makePlan, NO_CHOICES, numberIn, plural, sayApplied, writtenNumber, type Applied, type Choices, type OnPage, type Plan, type PlanItem } from './plan';
 import { readLessons, type ReadLesson } from './reading';
 import { fingerprint, likeness, textKey } from './similar';
 import type { StoreState, YearStore } from './store';
@@ -56,10 +56,7 @@ export const choicesOf = (draft: Draft | null): Choices => (draft?.choices as Ch
 // Choices stay with their lesson
 // ---------------------------------------------------------------
 
-interface OnPage {
-  key: string;
-  text: string;
-}
+type Known = Pick<OnPage, 'key' | 'text'>;
 
 const keyOfTick = (tick: string) => tick.slice(0, tick.lastIndexOf('|'));
 
@@ -68,7 +65,7 @@ const keyOfTick = (tick: string) => tick.slice(0, tick.lastIndexOf('|'));
  * gives it another name. What stands before and after the place where he
  * writes is as it was; so what is in between is the same lesson still.
  */
-export function followChoices(choices: Choices, before: OnPage[], after: OnPage[]): Choices {
+export function followChoices(choices: Choices, before: Known[], after: Known[]): Choices {
   const used = new Set([...Object.keys(choices.as), ...Object.keys(choices.ticks).map(keyOfTick)]);
   let start = 0;
   while (start < before.length && start < after.length && before[start].key === after[start].key) start += 1;
@@ -196,15 +193,30 @@ export function bringOnto(draft: Draft | null, data: CommonplaceYear, lessons: L
       then.set(l.id, now);
     }
   }
-  const text = [lines.join('\n'), ...fresh.map((l) => lessonToText(data, l))].filter(Boolean).join('\n\n');
-  if (fresh.length > 0) first.push(lines.length === 0 ? 0 : lines.length + 1);
+  const news = fresh.map((l) => lessonToText(data, l));
+  const below = (page: string) => [page, ...news].filter(Boolean).join('\n\n');
+  let above = lines.join('\n');
+  let choices = draft?.choices;
+  if (above && fresh.length > 0 && !readsAsBefore(above, below(above), fresh.length, data, choicesOf(draft))) {
+    // Lines without numbers mean something else once numbered lessons stand below them: they get our own form first.
+    const tidy = tidyPage(above, data, loadedNow, choicesOf(draft));
+    if (tidy) [above, choices] = [tidy.text, tidy.choices];
+  }
+  const text = below(above);
+  if (fresh.length > 0) first.push(above ? above.split('\n').length + 1 : 0);
   for (const l of fresh) then.set(l.id, lessonToText(data, l));
   const loaded = [...new Set([...(draft?.loaded ?? []), ...lessons.map((l) => numberIn(then.get(l.id)!))])];
   return {
-    draft: { ...draft, text, loaded, since: draft?.since ?? new Date().toISOString() },
+    draft: { ...draft, text, ...(choices ? { choices } : {}), loaded, since: draft?.since ?? new Date().toISOString() },
     put: put + fresh.length,
     line: Math.min(...first),
   };
+}
+
+/** Whether everything on the page is still read as it was, with these lessons below it. */
+function readsAsBefore(before: string, after: string, more: number, data: CommonplaceYear, choices: Choices): boolean {
+  const [was, is] = [before, after].map((text) => lessonsOnPage(text, data, choices));
+  return is.length === was.length + more && was.every((l, i) => l.key === is[i].key && readAlike(l.read, is[i].read, data.year));
 }
 
 // ---------------------------------------------------------------
@@ -267,7 +279,9 @@ export function tidyPage(text: string, data: CommonplaceYear, loaded: Loaded[], 
   const next = { ...renamed(choices, new Map(plan.items.map((item, i) => [item.key, names[i].key]))) };
   // The page has numbers now: it needs no telling how it is divided.
   delete next.split;
-  return signature(makePlan(tidy, data, loaded, next)) === signature(plan) ? { text: tidy, choices: next } : null;
+  const again = makePlan(tidy, data, loaded, next);
+  const same = signature(again) === signature(plan) && plan.items.every((item, i) => readAlike(item.source, again.items[i].source, plan.year));
+  return same ? { text: tidy, choices: next } : null;
 }
 
 /** What stays on the page after adding: the lessons he left out, with what they had from the lines above them. */

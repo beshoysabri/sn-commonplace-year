@@ -64,11 +64,11 @@ describe('steps on the page', () => {
   });
 
   it('Ctrl+Z in the field takes back Clear and Tidy, and Ctrl+Shift+Z does them again', async () => {
-    const { user } = await writing('Notes from the train.\n\n1. Festina lente.\n2. Know thyself.\n\nAsk her about the third one.');
+    const { user } = await writing('Here are two from the train:\n\n1. Festina lente.\n2. Know thyself.\n\nLet me know if you want more.');
     const before = field().value;
     await user.click(screen.getByRole('button', { name: 'Tidy the page' }));
     const tidy = field().value;
-    expect(tidy).toBe('// Notes from the train.\n\n26#4\nFestina lente.\n\n26#5\nKnow thyself.\n\n// Ask her about the third one.');
+    expect(tidy).toBe('// Here are two from the train:\n\n26#4\nFestina lente.\n\n26#5\nKnow thyself.\n\n// Let me know if you want more.');
     await user.click(field());
     await user.keyboard('{Control>}z{/Control}');
     expect(field().value).toBe(before);
