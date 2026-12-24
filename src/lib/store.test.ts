@@ -3,7 +3,7 @@ import { createNewLesson, createSampleYear } from './data';
 import { parseMarkdown, serializeMarkdown } from './markdown';
 import { previewOf, YearStore } from './store';
 import { FakeStandardNotes } from '../test/fakeStandardNotes';
-import type { CommonplaceYear, Draft } from '../types/commonplace';
+import type { CommonplaceYear, Draft, Lesson } from '../types/commonplace';
 import * as old from '../test/markdown-0.1.11';
 
 const NOTE = serializeMarkdown(createSampleYear(2023));
@@ -332,6 +332,55 @@ describe('YearStore inside Standard Notes', () => {
       store.undo();
       expect(toast()!.text).toBe('2 lessons are back.');
     });
+  });
+
+  describe('undoing a change when others were made since', () => {
+    const toast = () => store.getSnapshot().toast;
+    const now = () => store.getSnapshot().data;
+    const without = (...gone: string[]) => (y: CommonplaceYear) => ({ ...y, lessons: y.lessons.filter((l) => !gone.includes(l.number)) });
+    const patch = (number: string, change: Partial<Lesson>) => (y: CommonplaceYear) => ({ ...y, lessons: y.lessons.map((l) => (l.number === number ? { ...l, ...change } : l)) });
+
+    it('the old order and the old numbers come back together', () => {
+      open();
+      const before = now().lessons.map((l) => [l.number, l.body]);
+      store.change('Number in this order', (y) => ({ ...y, lessons: [...y.lessons].reverse().map((l, i) => ({ ...l, number: `23#${i + 1}` })) }), { toast: 'Numbered.' });
+      const undo = toast()!.action!;
+      store.change('Star', star('23#5'));
+      undo.run();
+      expect(now().lessons.map((l) => [l.number, l.body])).toEqual(before);
+      expect(lesson(now(), '23#1').important).toBe(true);
+    });
+
+    it('a number that was given again: the lesson that comes back takes the next one, and it says so', () => {
+      open();
+      store.change('Delete 23#5', without('23#5'), { toast: '23#5 deleted.' });
+      const undo = toast()!.action!;
+      store.change('Add 23#5', add('23#5', 'A new last one.'));
+      undo.run();
+      expect(now().lessons.map((l) => l.number)).toEqual(['23#1', '23#2', '23#3', '23#4', '23#5', '23#6']);
+      expect(lesson(now(), '23#6').body).toMatch(/When you're sad/);
+      expect(toast()!.text).toBe('23#5 is back as 23#6.');
+    });
+
+    it('lessons that were added go, starred or not; one whose words were changed stays, and it says so', () => {
+      open();
+      store.setDraft({ text: 'Six.\n\nSeven.\n\nEight.' });
+      store.change('Add 3 lessons', (y) => ['Six.', 'Seven.', 'Eight.'].reduce((z, body, i) => add(`23#${i + 6}`, body)(z), y), { draft: null, toast: '3 lessons added.' });
+      const undo = toast()!.action!;
+      store.change('Star', star('23#6'));
+      store.change('Edit', patch('23#7', { body: 'Seven, corrected.' }));
+      undo.run();
+      expect(now().lessons.map((l) => l.number)).toEqual(['23#1', '23#2', '23#3', '23#4', '23#5', '23#7']);
+      expect(toast()!.text).toBe('Undone: add 3 lessons. 23#7 was changed since, and stays.');
+      expect(store.getSnapshot().draft?.text).toBe('Six.\n\nSeven.\n\nEight.');
+    });
+  });
+
+  it('refuses a change that was meant for another note', () => {
+    open(NOTE, { uuid: 'note-b' });
+    expect(store.change('Star', star('23#1'), { note: 'note-a' })).toBe(false);
+    expect(sn.saves()).toEqual([]);
+    expect(store.change('Star', star('23#1'), { note: 'note-b' })).toBe(true);
   });
 
   it('undoing an Add gives the text back, together with what was typed since', () => {

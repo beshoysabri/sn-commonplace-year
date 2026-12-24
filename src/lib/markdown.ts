@@ -272,6 +272,7 @@ interface MetadataResult {
   createdAt?: string;
   updatedAt?: string;
   draft?: Draft;
+  seen?: string;
 }
 
 /** An unfinished page: `24#1, 24#2 [since:…]`, then its text. */
@@ -336,6 +337,7 @@ function parseMetadataSection(lines: string[]): MetadataResult {
   let updatedAt: string | undefined;
   let draft: Draft | undefined;
   let carried: Draft | undefined;
+  let seen: string | undefined;
 
   let i = 0;
   while (i < lines.length) {
@@ -409,6 +411,7 @@ function parseMetadataSection(lines: string[]): MetadataResult {
         const { time, riders } = readRiders(value);
         if (time) createdAt = time;
         carried = readDraftRiders(riders);
+        seen = riders.seen;
         break;
       }
       case 'updatedAt':
@@ -420,7 +423,7 @@ function parseMetadataSection(lines: string[]): MetadataResult {
 
   // 0.1 dropped the page's own block, and could neither change nor clear the page.
   if (version < NOTE_VERSION) draft ??= carried;
-  return { version, year, theme, summary, settings, createdAt, updatedAt, draft };
+  return { version, year, theme, summary, settings, createdAt, updatedAt, draft, seen };
 }
 
 // ---------------------------------------------------------------
@@ -968,6 +971,7 @@ export function parseMarkdown(raw: string): CommonplaceYear {
   if (meta.theme) year.theme = meta.theme;
   if (meta.summary) year.summary = meta.summary;
   if (meta.draft) year.draft = meta.draft;
+  if (meta.seen) year.seen = meta.seen;
   if (above) year.draft = { ...year.draft, text: [above, year.draft?.text].filter(Boolean).join('\n\n') };
 
   return year;
@@ -1017,7 +1021,7 @@ export function serializeMarkdown(data: CommonplaceYear): string {
     `@showNumbersInBookView: ${serializeBool(data.settings.showNumbersInBookView)}`,
   );
   out.push(`@autoNumber: ${serializeBool(data.settings.autoNumber)}`);
-  out.push(`@createdAt: ${data.createdAt}${draftRiders(data.draft)}`);
+  out.push(`@createdAt: ${data.createdAt}${rider('seen', data.seen ?? '')}${draftRiders(data.draft)}`);
   out.push(`@updatedAt: ${data.updatedAt}`);
 
   if (data.summary) {

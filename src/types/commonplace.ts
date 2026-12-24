@@ -136,6 +136,8 @@ export interface CommonplaceYear {
   updatedAt: ISODateTime;
   /** Unfinished text of the Desk, kept in the note until it is added or cleared. */
   draft?: Draft;
+  /** The saves this text was built on (see lib/versions). */
+  seen?: string;
   /** Present only when parsing failed; preserves original note body so data isn't destroyed. */
   rawFallback?: string;
 }
