@@ -1,7 +1,8 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { NARROW, useDismiss, useMedia } from '../../lib/hooks';
 import { RedoIcon, UndoIcon } from '../../lib/icons';
-import { lessonsToText, lessonToText } from '../../lib/lesson-text';
+import { broughtTexts, bringOnto, changePage, stepsOnPage } from '../../lib/page';
+import { plural } from '../../lib/plan';
 import { columnOf, countMissing, inOrder, isMissing, MISSING, ORDERS, type Missing, type Order } from '../../lib/missing';
 import { filterLessons } from '../../lib/search';
 import type { StoreState, YearStore } from '../../lib/store';
@@ -42,7 +43,9 @@ export function Desk({ store, state, page, onPage, searchQuery, showImportantOnl
   const [blockRows, setBlockRows] = useState<UUID[]>([]);
   const [selecting, setSelecting] = useState(false);
   const [replacing, setReplacing] = useState(false);
-  const [asLoaded] = useState(() => new Map<UUID, string>());
+  /** The line of the page he is brought to. */
+  const [startAt, setStartAt] = useState(0);
+  if (page !== 'write' && startAt > 0) setStartAt(0);
 
   const prefs = (state.prefs.desk ?? {}) as { columns?: ColumnId[]; full?: boolean };
   const columns = useMemo(() => {
@@ -90,15 +93,10 @@ export function Desk({ store, state, page, onPage, searchQuery, showImportantOnl
   /** Puts lessons on the page, below whatever is there already. */
   const bring = (ids: UUID[] | null) => {
     const list = data.lessons.filter((l) => !ids || ids.includes(l.id));
-    for (const l of list) asLoaded.set(l.id, lessonToText(data, l));
-    const here = draft?.text.trimEnd() ?? '';
-    const already = new Set(draft?.loaded ?? []);
-    const fresh = list.filter((l) => !already.has(l.number));
-    store.setDraft({
-      text: [here, lessonsToText(data, fresh.map((l) => l.id))].filter(Boolean).join('\n\n'),
-      loaded: [...already, ...fresh.map((l) => l.number)],
-      since: draft?.since ?? new Date().toISOString(),
-    });
+    const { draft: next, put, line } = bringOnto(draft, data, list, broughtTexts(store));
+    if (put > 0) changePage(store, 'bring', next, `${plural(put, 'lesson')} put on the page.`);
+    else store.toast(list.length === 1 ? `${list[0].number} is on the page already.` : 'They are on the page already.');
+    setStartAt(line);
     clear();
     onPage('write');
   };
@@ -110,8 +108,7 @@ export function Desk({ store, state, page, onPage, searchQuery, showImportantOnl
         data={data}
         draft={draft}
         locked={locked}
-        canUndo={state.undo}
-        asLoaded={asLoaded}
+        startAt={startAt}
         onClose={() => onPage('table')}
         onDone={({ added, changed }) => {
           const ids = [...added, ...changed];
@@ -126,7 +123,7 @@ export function Desk({ store, state, page, onPage, searchQuery, showImportantOnl
       <div className="cp-desk cp-desk-writing">{write}</div>
     ) : (
       <div className="cp-desk">
-        <Head page={page} onPage={onPage} state={state} store={store}>
+        <Head page={page} onPage={onPage} state={{ ...state, ...stepsOnPage(store, state) }} store={store}>
           {data.lessons.length > 0 && !draft && (
             <button type="button" className="cp-link" onClick={() => bring(null)}>
               Bring in all {data.lessons.length} lessons

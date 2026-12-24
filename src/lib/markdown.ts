@@ -1,4 +1,5 @@
 import { v4 as uuid } from 'uuid';
+import { CHOICES, readChoices, writeChoices } from './choices';
 import { normalizeBreaks } from './reading/text';
 import type {
   CommonplaceYear,
@@ -262,7 +263,7 @@ interface Entry {
 const MARK = /^(\s*)@(theme|source|reference|lesson):/;
 const HEAD_LINE = /^\s*@([a-zA-Z][a-zA-Z0-9_]*):\s*(.*)$/;
 const HEAD_KEYS = new Set([
-  'commonplace', 'version', 'year', 'theme', 'numberFormat', 'defaultView', 'paperMode', 'showNumbersInBookView', 'autoNumber', 'createdAt', 'updatedAt', 'summary', 'draft',
+  'commonplace', 'version', 'year', 'theme', 'numberFormat', 'defaultView', 'paperMode', 'showNumbersInBookView', 'autoNumber', 'createdAt', 'updatedAt', 'summary', 'draft', 'choices',
 ]);
 /** What some apps make of a line of dashes. */
 const BAR = /^(?:—+|–+|[-*_=]{3,}|(?:[-*_] ){2,}[-*_])\s*$/;
@@ -380,25 +381,17 @@ function writeDraft(draft: Draft | undefined): string[] {
   return [head, ...normalizeBreaks(draft.text).split('\n')];
 }
 
-/** The page once more, behind the year's time of birth, with whatever else is kept about it. */
+/** The page once more, behind the year's time of birth, with what was decided about its lessons. */
 function draftRiders(draft: Draft | undefined): string {
   const page = writeDraft(draft);
-  if (!draft || page.length === 0) return '';
-  const { text, loaded, since, ...more } = draft;
-  void [text, loaded, since];
-  return rider('draft', page.join('\n')) + rider('draftMore', Object.keys(more).length > 0 ? JSON.stringify(more) : '');
+  return page.length === 0 ? '' : rider('draft', page.join('\n')) + rider('choices', writeChoices(draft?.choices)?.slice(CHOICES.length) ?? '');
 }
 
-function readDraftRiders({ draft, draftMore }: Record<string, string>): Draft | undefined {
+function readDraftRiders({ draft, choices }: Record<string, string>): Draft | undefined {
   if (!draft) return undefined;
   const [head, ...text] = draft.split('\n');
   const page = readDraft(head, text.join('\n'));
-  if (!page || !draftMore) return page;
-  try {
-    return { ...(JSON.parse(draftMore) as Partial<Draft>), ...page };
-  } catch {
-    return page;
-  }
+  return page && { ...page, ...readChoices([CHOICES + (choices ?? '{')]) };
 }
 
 /** Whether version 0.1 saved this note last: it writes 1 whatever it has read. */
@@ -411,6 +404,7 @@ function parseHead(note: Note, at: number[]): Head {
   const settings: CommonplaceSettings = { ...DEFAULT_SETTINGS };
   const head: Head = { year: new Date().getFullYear(), settings };
   let carried: Draft | undefined;
+  let decided: Pick<Draft, 'choices'> = {};
 
   for (let k = 0; k < at.length; ) {
     const line = lines[at[k]].trimEnd();
@@ -438,6 +432,9 @@ function parseHead(note: Note, at: number[]): Head {
         head.draft = readDraft(rest, text.join('\n'));
         break;
       }
+      case 'choices':
+        decided = readChoices([line.trimStart()]);
+        break;
       case 'year':
         head.year = parseYear(value) ?? head.year;
         break;
@@ -473,6 +470,7 @@ function parseHead(note: Note, at: number[]): Head {
     k = next;
   }
 
+  if (head.draft) head.draft = { ...head.draft, ...decided };
   // 0.1 dropped the page's own block, and could neither change nor clear the page.
   if (!ours) head.draft ??= carried;
   return head;
@@ -926,6 +924,8 @@ export function serializeMarkdown(data: CommonplaceYear): string {
   out.push(
     `@showNumbersInBookView: ${serializeBool(data.settings.showNumbersInBookView)}`,
   );
+  const choices = data.draft?.text.trim() ? writeChoices(data.draft.choices) : null;
+  if (choices) out.push(choices);
   out.push(`@autoNumber: ${serializeBool(data.settings.autoNumber)}`);
   out.push(`@createdAt: ${data.createdAt}${rider('seen', data.seen ?? '')}${draftRiders(data.draft)}`);
   out.push(`@updatedAt: ${data.updatedAt}`);

@@ -54,6 +54,7 @@ describe('Write', () => {
     expect(screen.getByRole('button', { name: 'Nothing to add' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Delete some' }));
     await user.click(screen.getByRole('checkbox', { name: /Delete 26#3/ }));
+    expect(screen.queryByText(/They stay in the book/)).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Delete 1 lesson' }));
     expect(bodies(saved())).toEqual(['26#1 The obstacle on the road helps us on this road.', '26#2 Simplicity, simplicity, simplicity!']);
   });

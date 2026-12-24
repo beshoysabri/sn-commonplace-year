@@ -11,7 +11,8 @@
  *   Reflection: I keep waiting for a map.
  *
  * Only what a lesson has is written. A line of the text itself that looks like
- * one of these marks gets a backslash in front.
+ * one of these marks gets a backslash in front. A line behind `//` is a note to
+ * himself on the page: it belongs to no lesson and never goes into the book.
  */
 import { splitSynthesis } from './fragments';
 import { MONTHS_SHORT } from './dates';
@@ -52,6 +53,17 @@ export function writeWho(lesson: Pick<ReadLesson, 'who' | 'whoByQuote'>): string
   return (lesson.who ?? []).map(writeName).join('; ');
 }
 
+const ASIDE = /^\s*\/\/(?:\s+|$)/;
+
+/** A line that belongs to no lesson, and says so itself. */
+export const isAside = (line: string) => ASIDE.test(line);
+export const readAside = (line: string) => line.replace(ASIDE, '').trim();
+export const writeAside = (text: string) => `// ${text.trim()}`;
+
+/** What the reader could not use, in its own sentences: “31 Apr” is not a date. */
+export const lostWords = (l: ReadLesson): string[] => l.checks.filter((c) => /^Not kept\b|“[^”]+”/.test(c));
+
+/** Lines that would be read as something else than text get a backslash in front. */
 function writeText(text: string, own?: OwnNumber): string[] {
   return markLines(cleanLines(text).map((l) => l.s), own);
 }
@@ -74,7 +86,8 @@ export function writeLesson(l: ReadLesson, year: number, own?: OwnNumber): strin
   if (l.title && !inHead) out.push(`Title: ${l.title}`);
   out.push(...body);
   const who = writeWho(l);
-  if (who && !/^[?\s/]+$/.test(who)) out.push(`— ${who}`);
+  // Without a text above it, a line behind a dash would be the text.
+  if (who && !/^[?\s/]+$/.test(who)) out.push(body.length > 0 ? `— ${who}` : `Who: ${who}`);
   if (l.also?.length) out.push(`Also: ${joinItems(l.also, ';')}`);
   if (l.themes?.length) out.push(`Themes: ${joinItems(l.themes, ',')}`);
   if (l.from?.length) out.push(`From: ${joinItems(l.from.map((w) => w.title), ';')}`);

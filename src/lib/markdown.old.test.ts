@@ -79,7 +79,7 @@ describe('a note of ours that an old copy saves', () => {
   });
 
   it('brings back whatever else is kept about the page', () => {
-    const draft = { text: '26#9 [a]\n]\\n', loaded: ['26#1'], choices: { as: { '26#9 “]”': 'skip' }, names: { 'who:Rumi': '' } } } as Draft;
+    const draft = { text: '26#9 [a]\n]\\n', loaded: ['26#1'], choices: { as: { '26#9 “]”': 'skip' }, ticks: {}, remove: [], names: { 'who:Rumi': '' } } } as Draft;
     expect(through({ ...createEmptyYear(2026), draft }).draft).toEqual(draft);
   });
 

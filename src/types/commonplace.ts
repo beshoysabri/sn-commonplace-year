@@ -150,6 +150,26 @@ export interface Draft {
   loaded?: string[];
   /** When they were: a lesson changed after that has moved on without the page. */
   since?: ISODateTime;
+  /** What was decided about the lessons of the page. It stays with them until the page is added or cleared. */
+  choices?: PageChoices;
+}
+
+/** Decisions about lessons on the Desk's page, by the lesson's key there (see lib/plan). */
+export interface PageChoices {
+  /** Left out, added as new although it looks known, or taken for the one it is much like. */
+  as: Record<string, 'skip' | 'new' | 'that'>;
+  /** Ticks that differ from the start: `${key}|${field}`. */
+  ticks: Record<string, boolean>;
+  /** Lessons to delete because they are gone from the page. */
+  remove: UUID[];
+  /** Answers about names: the name it is the same as, or '' for somebody else. */
+  names: Record<string, string>;
+  /** Take the year of the list for the note. */
+  takeYear?: boolean;
+  /** Keep numbers of another year as they are written. */
+  keepNumbers?: boolean;
+  /** How the page is divided, when it doesn't find out by itself. */
+  split?: string;
 }
 
 export const DEFAULT_SETTINGS: CommonplaceSettings = {
