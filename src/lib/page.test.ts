@@ -212,6 +212,30 @@ describe('after adding', () => {
     expect(sayTally(tally(makePlan(draft!.text, after, [], choicesOf(draft)), choicesOf(draft)))).toBe('Nothing to add');
   });
 
+  it('what waits for a tick or an answer stays too, and is offered again as it was', () => {
+    const then = new Map<string, string>();
+    const { draft } = bringOnto(null, y, [lesson(y, '26#06'), lesson(y, '26#20')], then);
+    const loaded = (d: typeof draft) => loadedOn(d, y, then);
+    const text = draft.text.replace('by detail.', 'by detail. Simplify.').replace(/(No man is an island, entire of itself)[^\n]*/, '$1.');
+    const plan = makePlan(text, y, loaded(draft));
+    const applied = applyPlan(y, plan);
+    expect(sayAdded(applied, plan, NO_CHOICES)).toBe('1 changed. 1 lesson left on the page.');
+    const left = leftAfterAdding({ ...draft, text }, plan, NO_CHOICES, y)!;
+    expect(left.text).toMatch(/^26#20\nNo man is an island, entire of itself\.\n/);
+    expect(makePlan(left.text, applied.data, loadedOn(left, applied.data, then), choicesOf(left)).items[0].changes).toMatchObject([{ field: 'body', on: false, why: 'Much shorter than the lesson' }]);
+    // Said to be left as it is: then it is gone.
+    const no = choose({ ticks: { [tickKey(plan.items[1], 'body')]: false } });
+    expect(leftAfterAdding({ ...draft, text }, makePlan(text, y, loaded(draft), no), no, y)).toBeNull();
+  });
+
+  it('the same quote once more with something else about it stays, and one that says nothing more does not', () => {
+    const quote = '“Know thyself.” — Pausanias';
+    const twice = makePlan(`${quote}\n\n${quote}\nReflection: Written on the train.`, y);
+    expect(sayAdded(applyPlan(y, twice), twice, NO_CHOICES)).toBe('1 lesson added. 1 lesson left on the page.');
+    expect(leftAfterAdding(null, twice, NO_CHOICES, y)!.text).toContain('Reflection: Written on the train.');
+    expect(leftAfterAdding(null, makePlan(`${quote}\n\n${quote}`, y), NO_CHOICES, y)).toBeNull();
+  });
+
   it('nothing else stays, and what belonged to no lesson is named', () => {
     const text = 'Sure! Here are two quotes on patience:\n\n1. **Seneca**: "While we are postponing, life speeds by."\n2. **Epictetus**: "No great thing is created suddenly."\n\nWould you like more in the same spirit?';
     const plan = makePlan(text, y);

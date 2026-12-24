@@ -116,6 +116,20 @@ export function outcome(item: PlanItem, choices: Choices): 'add' | 'change' | 'n
   return item.changes.some((c) => isTicked(item, c, choices)) ? 'change' : 'none';
 }
 
+const SAYS_MORE = 'Up there it says something else about it';
+
+/**
+ * Words on the page that don't go into the book, though he never said so: a
+ * change that waits for a tick or an answer, the same quote once more with
+ * something else about it.
+ */
+export function isOpen(item: PlanItem, choices: Choices): boolean {
+  if (choices.as[item.key]) return false;
+  if (item.twin) return item.notes.includes(SAYS_MORE);
+  const waits = (c: Change) => !c.on && !c.blocked && c.field !== 'number' && !!c.after && choices.ticks[tickOf(item, c)] === undefined;
+  return item.kind === 'changed' && item.changes.some(waits);
+}
+
 // ---------------------------------------------------------------
 // Reading the page
 // ---------------------------------------------------------------
@@ -500,7 +514,7 @@ function findTwins(items: PlanItem[], year: number, judge: (r: ReadLesson, lesso
     item.like = null;
     item.notes = [
       ...(above.lesson ? [`The book has it as ${above.lesson.number}`] : []),
-      ...(readAlike(above.source, item.source, year) ? [] : ['Up there it says something else about it']),
+      ...(readAlike(above.source, item.source, year) ? [] : [SAYS_MORE]),
     ];
   }
 }
@@ -806,10 +820,11 @@ export function toCheck(plan: Plan, choices: Choices): Check[] {
   const out: Check[] = [];
   for (const item of cardsOf(plan)) {
     if (choices.as[item.key] === 'skip') continue;
+    const asked = item.asks.length > 0;
     for (const key of item.asks) if (open.delete(key)) out.push({ item: item.key, name: key });
     // The same words once more, and nothing else, need no look.
     const news = item.twin ? item.notes.some((n) => !n.startsWith('The book has it')) : item.notes.length > 0;
-    if (news || (item.like && choices.as[item.key] !== 'new')) out.push({ item: item.key });
+    if (news || (item.like && choices.as[item.key] !== 'new') || (!asked && isOpen(item, choices))) out.push({ item: item.key });
   }
   return out;
 }

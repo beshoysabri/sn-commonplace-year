@@ -210,6 +210,9 @@ export const REFERENCE_STATUSES: readonly ReferenceStatus[] = [
   'abandoned',
 ] as const;
 
+/** The views that show lessons one by one: a search and the star narrow these. */
+export const LISTS_LESSONS: ReadonlySet<ViewMode> = new Set(['book', 'desk', 'quotes', 'calendar']);
+
 export const VIEW_MODES: readonly ViewMode[] = [
   'book',
   'desk',

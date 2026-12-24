@@ -78,8 +78,10 @@ export function showLinks(lesson: Lesson, column: 'who' | 'themes' | 'from', nam
   const slots = lesson.bodyAttributions;
   if (!slots?.some((s) => s.length > 0)) return say(lesson.sourceIds, names.people).join(', ');
   const placed = new Set(slots.flat());
+  // The note says nothing about quotes without a name at the end; here they show that one is missing.
+  const quotes = Math.max(slots.length, splitSynthesis(lesson.body).length);
   return [
-    slots.map((s) => say(s, names.people).join(', ') || '?').join(' / '),
+    Array.from({ length: quotes }, (_, i) => say(slots[i] ?? [], names.people).join(', ') || '?').join(' / '),
     ...say(lesson.sourceIds.filter((id) => !placed.has(id)), names.people),
   ].join(' · ');
 }

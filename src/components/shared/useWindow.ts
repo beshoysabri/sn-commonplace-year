@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { useEvent } from '../../lib/hooks';
+import { commandOf } from '../../lib/keys';
 import { allowEcho, dropEcho } from './echo';
+import type { Undo } from './useLive';
 
 /** The windows that are open, the last one on top: only that one answers to the keyboard. */
 const windows: HTMLElement[] = [];
@@ -27,14 +29,18 @@ interface WindowOptions {
   paged?: boolean;
   /** What gets the focus when it opens; the window itself when there is nothing. */
   first?: () => HTMLElement | null | undefined;
+  /** What Ctrl+Z does while it is open. */
+  undo?: Undo;
 }
+
+const isTextField = (el: Element | null) => el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && el.selectionStart !== null);
 
 /**
  * What every window does: it takes the focus, keeps it inside, and gives it
  * back to where it was; Escape and a press beside it close it. Whatever is
  * still being typed in a field is written before it goes.
  */
-export function useWindow(box: RefObject<HTMLElement | null>, { onClose, paged = false, first }: WindowOptions) {
+export function useWindow(box: RefObject<HTMLElement | null>, { onClose, paged = false, first, undo }: WindowOptions) {
   const [before] = useState(() => document.activeElement);
   const pressed = useRef(false);
 
@@ -62,6 +68,9 @@ export function useWindow(box: RefObject<HTMLElement | null>, { onClose, paged =
       if (e.key === 'Escape') {
         e.preventDefault();
         close();
+      } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && commandOf(e).toLowerCase() === 'z') {
+        // A browser takes back typing wherever it was, also in a field he has long left.
+        if (undo?.back() || !isTextField(document.activeElement)) e.preventDefault();
       } else if (e.key === 'Tab') {
         const list = controls(el);
         if (list.length === 0) return;
@@ -84,7 +93,16 @@ export function useWindow(box: RefObject<HTMLElement | null>, { onClose, paged =
     };
     for (const type of ['keydown', 'keyup'] as const) window.addEventListener(type, holding, true);
     window.addEventListener('keydown', keys);
+    // What had the focus may go with a press, as the cross of a name does. The keys stay in the window.
+    const stay = () => setTimeout(() => {
+      if (windows[windows.length - 1] === el && document.activeElement === document.body) el.focus({ preventScroll: true });
+    });
+    for (const type of ['click', 'keyup'] as const) el.addEventListener(type, stay);
+    const typed = () => undo?.typed();
+    el.addEventListener('input', typed);
     return () => {
+      for (const type of ['click', 'keyup'] as const) el.removeEventListener(type, stay);
+      el.removeEventListener('input', typed);
       for (const type of ['keydown', 'keyup'] as const) window.removeEventListener(type, holding, true);
       window.removeEventListener('keydown', keys);
       windows.splice(windows.indexOf(el), 1);

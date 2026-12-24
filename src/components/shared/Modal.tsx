@@ -1,6 +1,7 @@
 import { useRef, type ReactNode } from 'react';
 import { useMedia } from '../../lib/hooks';
 import { CloseIcon } from '../../lib/icons';
+import type { Undo } from './useLive';
 import { useWindow } from './useWindow';
 
 interface ModalProps {
@@ -14,11 +15,12 @@ interface ModalProps {
   live?: boolean;
   /** What gets the focus; the window itself when it isn't said. */
   first?: () => HTMLElement | null | undefined;
+  undo?: Undo;
 }
 
-export function Modal({ title, children, footer, onClose, size = 'md', live = false, first }: ModalProps) {
+export function Modal({ title, children, footer, onClose, size = 'md', live = false, first, undo }: ModalProps) {
   const box = useRef<HTMLDivElement>(null);
-  const { close, shade } = useWindow(box, { onClose, first });
+  const { close, shade } = useWindow(box, { onClose, first, undo });
   const touch = useMedia('(pointer: coarse)');
 
   /** Nothing waits to be saved, so Enter is “Done”; on a touch screen it puts the keyboard away first. */

@@ -7,15 +7,16 @@ interface SearchBarProps {
   placeholder?: string;
   onClear?: () => void;
   autoFocus?: boolean;
+  disabled?: boolean;
 }
 
 export const SearchBar = forwardRef<HTMLInputElement, SearchBarProps>(
   function SearchBar(
-    { value, onChange, placeholder = 'Search…', onClear, autoFocus },
+    { value, onChange, placeholder = 'Search…', onClear, autoFocus, disabled },
     ref,
   ) {
     return (
-      <div className="cp-search-bar">
+      <div className={`cp-search-bar ${disabled ? 'off' : ''}`}>
         <SearchIcon size={14} aria-hidden="true" />
         <input
           ref={ref}
@@ -26,9 +27,10 @@ export const SearchBar = forwardRef<HTMLInputElement, SearchBarProps>(
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
           autoFocus={autoFocus}
+          disabled={disabled}
           aria-label={placeholder}
         />
-        {value && (
+        {value && !disabled && (
           <button
             type="button"
             className="cp-search-clear"

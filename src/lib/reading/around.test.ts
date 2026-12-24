@@ -49,3 +49,47 @@ describe('a page of quotation signs alone', () => {
     }
   });
 });
+
+describe('pages and documents as they are copied', () => {
+  const says = (text: string) => read(text).lessons.map((l) => [l.body, l.who?.join('; ') ?? '', l.from?.[0].title ?? '', l.themes?.join(', ') ?? '', l.reflection ?? '']);
+
+  it('one list below the other without a blank line: each heading holds for its own', () => {
+    const list = (a: string, b: string) => `Reading\n${a}A reader lives a thousand lives. — George Martin\n${b}Not all readers are leaders. — Harry Truman\nWork\n${a}Love what you do. — Steve Jobs`;
+    for (const text of [list('• ', '• '), list('1. ', '2. ')]) {
+      expect(says(text), text).toEqual([
+        ['A reader lives a thousand lives.', 'George Martin', '', 'Reading', ''],
+        ['Not all readers are leaders.', 'Harry Truman', '', 'Reading', ''],
+        ['Love what you do.', 'Steve Jobs', '', 'Work', ''],
+      ]);
+    }
+    expect(says('الصبر\n- الصبر مفتاح الفرج — مثل\n- من صبر ظفر — علي\nالعلم\n- العلم نور — مثل').map((l) => l[3])).toEqual(['الصبر', 'الصبر', 'العلم']);
+    // The end of a line that was broken is no heading.
+    expect(says('Reading\n• A reader lives a thousand lives\nbefore he dies\n• Not all readers are leaders')[0][0]).toBe('A reader lives a thousand lives\nbefore he dies');
+  });
+
+  it('a Mac puts a tab in front of the mark, and it is no table', () => {
+    for (const mark of ['•', '1.']) {
+      expect(says(`\t${mark}\tDiscipline equals freedom. — Jocko Willink\n\t${mark === '•' ? mark : '2.'}\tBegin anywhere. — John Cage`)).toEqual([
+        ['Discipline equals freedom.', 'Jocko Willink', '', '', ''],
+        ['Begin anywhere.', 'John Cage', '', '', ''],
+      ]);
+    }
+  });
+
+  it('the likes on a page of Goodreads are nobody’s name and nobody’s thought', () => {
+    const want = [['“Be yourself.”', 'Oscar Wilde', '', 'be-yourself, honesty', ''], ['“So many books, so little time.”', 'Frank Zappa', '', '', '']];
+    const tight = '“Be yourself.”\n― Oscar Wilde\ntags: be-yourself, honesty\n159866 likes\nLike\n“So many books, so little time.”\n― Frank Zappa\n94,331 likes\nLike';
+    for (const text of [tight, `Popular Quotes\n\n${tight.replace(/\n(?!―)/g, '\n\n')}`]) {
+      expect(says(text), text).toEqual(want);
+      expect(read(text).leftOut.map((l) => l.s).filter((s) => /like/i.test(s))).toEqual(['159866 likes', 'Like', '94,331 likes', 'Like']);
+    }
+  });
+
+  it('with the author above a quote, the title below it is the book', () => {
+    const text = 'Marcus Aurelius\n“You have power over your mind.”\n— Meditations\n\nSeneca\n“We suffer more often in imagination.”\n— Letters from a Stoic';
+    expect(says(text).map((l) => l.slice(1, 3))).toEqual([['Marcus Aurelius', 'Meditations'], ['Seneca', 'Letters from a Stoic']]);
+    expect(read(text).lessons[0].checks).toContain('Taken as the book: Meditations');
+    // A theme above and a name below stay what they are.
+    expect(says('Patience\n“We suffer more often in imagination.”\n— Seneca\n\nCourage\n“Fortune favors the bold.”\n— Virgil').map((l) => l.slice(1, 4))).toEqual([['Seneca', '', 'Patience'], ['Virgil', '', 'Courage']]);
+  });
+});

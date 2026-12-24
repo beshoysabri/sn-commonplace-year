@@ -96,6 +96,27 @@ describe('a change from another device', () => {
     expect(app.store.getSnapshot().toast).toBeNull();
   });
 
+  it('typing a name into the cell of two quotes adds it, as anywhere else; both names stay', async () => {
+    const app = await openTable();
+    await click(app, 4, WHO);
+    await app.user.keyboard('Seneca{Enter}');
+    const year = app.saved()!;
+    expect(names(year, lesson(year, '26#5')!)).toEqual(['Marcus Aurelius', 'Friedrich Nietzsche', 'Seneca']);
+  });
+
+  it('shows that a quote has no name yet, also when the note is opened again', async () => {
+    const app = await openTable('26#1\nOne quote.\n— Seneca');
+    await click(app, 0, TEXT);
+    await app.user.keyboard('{Enter}');
+    fireEvent.change(editor()!, { target: { value: 'One quote. /\nMy answer to him.' } });
+    await app.user.keyboard('{Enter}');
+    expect(cell(0, WHO)).toHaveTextContent('Seneca / ?');
+    const again = app.saved()!;
+    app.sn.openNote(serializeMarkdown(again), { uuid: 'note-2' });
+    await app.desk('Table');
+    expect(cell(0, WHO)).toHaveTextContent('Seneca / ?');
+  });
+
   it('knows the lesson that is typed in the last row by its first save: it has one time of birth', async () => {
     const app = await openTable();
     await click(app, 6, TEXT);

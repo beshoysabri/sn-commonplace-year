@@ -6,13 +6,15 @@ import type { Above, Block } from './lesson';
 import { listAt, type List } from './lists';
 import { groupsOf, headingOf, isEmpty, kindOf, leave, look, standsAbove, type Around, type Group, type Page } from './page';
 import { paragraphs, saysFor } from './paragraphs';
-import { isEscaped, isTagLine, opensQuote, readLabel, SENTENCE_END, unmark } from './text';
+import { readMark } from './marks';
+import { inlineName } from './names';
+import { isEscaped, isTagLine, opensQuote, readLabel, SENTENCE_END, unmark, words } from './text';
 import { namesInTurn } from './turns';
 import type { Line } from './types';
 
 /** Paragraphs and lists, one after the other. */
 export function soft(page: Page, lines: Line[], around: Around) {
-  let groups = groupsOf(namesInTurn(page, lines)).flatMap(atHeadings);
+  let groups = groupsOf(namesInTurn(page, lines)).flatMap(atHeadings).flatMap((g) => atListHeads(page, g));
   if (groups.length === 0) return;
   // "I will add the others later", between the head of a list and its numbers.
   const aside = groups.length === 1 && !look(page, groups[0]).name && !listAt(page, groups, 0);
@@ -87,6 +89,22 @@ export function soft(page: Page, lines: Line[], around: Around) {
 /** A Markdown heading begins something new, with or without a blank line above it. */
 function atHeadings(group: Group): Group[] {
   const starts = group.flatMap((l, i) => (i > 0 && /^\s*#{1,6}\s+\S/.test(l.s) ? [i] : []));
+  return [0, ...starts].map((at, k) => group.slice(at, starts[k]));
+}
+
+/**
+ * "Reading / • one / • two / Work / • three": a document puts no blank line
+ * between its lists. Where the first one has a heading, a line without a mark
+ * right above a marked one is the next, if it reads like the first and is not
+ * the end of the item above it.
+ */
+function atListHeads(page: Page, group: Group): Group[] {
+  const isMarked = (l: Line | undefined) => !!l && !isEscaped(l.s) && !!readMark(l.s);
+  const isHead = (i: number) => /^\S/.test(group[i].s) && !isMarked(group[i]) && isMarked(group[i + 1]) && !!headingOf(page, group[i]);
+  if (group.length < 4 || !isHead(0)) return [group];
+  const isCapital = (l: Line) => /^[^\p{L}]*\p{Lu}/u.test(l.s);
+  const isWhole = (l: Line) => SENTENCE_END.test(l.s) || !!inlineName(unmark(l.s), { isKnown: page.options.isKnown, ...page.habits });
+  const starts = group.flatMap((l, i) => (i > 0 && isHead(i) && isCapital(l) === isCapital(group[0]) && (words(l.s).length < 3 || isWhole(group[i - 1])) ? [i] : []));
   return [0, ...starts].map((at, k) => group.slice(at, starts[k]));
 }
 

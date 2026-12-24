@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { setImportant, updateLessons, type Entity } from '../../lib/ops';
 import { dirOf } from '../../lib/arabic';
 import { splitSynthesis } from '../../lib/fragments';
@@ -117,7 +117,12 @@ function Card({ store, data, names, lesson, above, fill, locked, selecting, sele
         </div>
         {details.length > 0 && (
           <div className="cp-card-meta" dir={dirOf(lesson.title || lesson.body)}>
-            {details.join(' · ')}
+            {details.map((d, i) => (
+              <Fragment key={i}>
+                {i > 0 && ' · '}
+                <bdi>{d}</bdi>
+              </Fragment>
+            ))}
           </div>
         )}
       </div>

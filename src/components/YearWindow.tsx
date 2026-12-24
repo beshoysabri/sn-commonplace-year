@@ -30,7 +30,7 @@ function putCover(y: CommonplaceYear, was: Cover, form: Cover): CommonplaceYear 
 
 /** The year itself: its number, its theme, the letter, and how it is shown. It saves by itself. */
 export function YearWindow({ store, data, locked, onClose }: { store: YearStore; data: CommonplaceYear; locked: boolean; onClose: () => void }) {
-  const { form, set } = useLive<Cover>({ store, data, locked, read: coverOf, start: coverOf(data), put: putCover, label: () => 'Edit the year' });
+  const { form, set, undo } = useLive<Cover>({ store, data, locked, read: coverOf, start: coverOf(data), put: putCover, label: () => 'Edit the year' });
 
   const tick = (key: 'showNumbersInBookView' | 'autoNumber' | 'paperMode', label: string) => (
     <label className="cp-form-radio">
@@ -40,7 +40,7 @@ export function YearWindow({ store, data, locked, onClose }: { store: YearStore;
   );
 
   return (
-    <Modal live title="Edit year" size="md" onClose={onClose}>
+    <Modal live undo={undo} title="Edit year" size="md" onClose={onClose}>
       <div className="cp-lesson-form">
         <div className="cp-form-row-inline cp-form-row-year">
           <LateField

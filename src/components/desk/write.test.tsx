@@ -383,6 +383,24 @@ describe('what he decides stays with the lesson', () => {
 });
 
 describe('while he writes and decides quickly', () => {
+  it('the cursor is on the page after Clear and after an example: no letter opens a window', async () => {
+    const { user } = await writing('One thing.');
+    await user.click(screen.getByRole('button', { name: 'Clear the page' }));
+    await waitFor(() => expect(field()).toHaveFocus());
+    await user.click(screen.getByRole('button', { name: 'A list with numbers' }));
+    await waitFor(() => expect(field()).toHaveFocus());
+    await user.keyboard('e');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('headings of a copied document stand on the page as headings', async () => {
+    const { user } = await writing();
+    await user.click(field());
+    const data = { 'text/plain': 'Lessons\nCourage\nFortune favors the bold.\n— Virgil', 'text/html': '<h1>Lessons</h1><h2><span>Courage</span></h2><p>Fortune favors the bold.</p><p>— Virgil</p>' };
+    fireEvent.paste(field(), { clipboardData: { getData: (type: keyof typeof data) => data[type] ?? '' } });
+    expect(field().value).toBe('# Lessons\n## Courage\nFortune favors the bold.\n— Virgil');
+  });
+
   it('the cursor stays where he is typing when another device writes on the same page', async () => {
     const { user, store, sn } = await writing('Bread is a slow teacher.');
     await waitFor(() => expect(sn.saves()).not.toHaveLength(0));

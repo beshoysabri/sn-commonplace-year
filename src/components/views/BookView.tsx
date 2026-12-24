@@ -36,6 +36,13 @@ export function BookView({
     return filterLessons(ls, data, searchQuery);
   }, [data, showImportantOnly, searchQuery]);
 
+  // What is found begins at the top, wherever in the year he was.
+  const searching = searchQuery.trim() !== '';
+  const view = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (searching && view.current) view.current.scrollTop = 0;
+  }, [searching, searchQuery]);
+
   /** The lesson the keyboard is on. By lesson, not by place: others come and go. */
   const [focused, setFocused] = useState<UUID | null>(null);
   const entries = useRef(new Map<UUID, HTMLElement>());
@@ -67,9 +74,9 @@ export function BookView({
   }, [focused, lessons, onStar]);
 
   return (
-    <div className="cp-book-view">
+    <div ref={view} className="cp-book-view">
       <div className="cp-book-column">
-        <ChapterOpener data={data} onEdit={onEditYear} />
+        {!searching ? <ChapterOpener data={data} onEdit={onEditYear} /> : lessons.length > 0 && <p className="cp-book-found">{lessons.length === 1 ? '1 lesson' : `${lessons.length} lessons`} found</p>}
 
         {lessons.length === 0 && (
           <EmptyState

@@ -102,7 +102,10 @@ export function readBlock(block: Block, options: ReadOptions): ReadLesson | null
     head = head.slice(star[0].length).trim();
   }
   if (block.strict) readStrict(out, block, head, options);
-  else readTolerant(out, block, head, options);
+  else {
+    readTolerant(out, block, head, options);
+    bookBelow(out, [head, ...block.lines.map((l) => l.s)].filter((s) => s.trim()), options);
+  }
   if (!saysSomething(out)) return null;
 
   for (const above of block.context ?? []) takeFromAbove(out, above);
@@ -118,6 +121,21 @@ function saysSomething(out: ReadLesson): boolean {
   if (out.body || out.title || out.original) return true;
   const fields = out.who?.length || out.whoByQuote || out.also || out.from || out.themes || out.date || out.reflection || out.links;
   return !!out.number && (!!fields || out.important !== undefined || out.shareable !== undefined || out.emptied.length > 0 || out.checks.length > 0);
+}
+
+/** "Marcus Aurelius / “You have power over your mind.” / — Meditations": with the person above, a title behind the dash below is the book. */
+function bookBelow(out: ReadLesson, lines: string[], { isKnown, isWork }: ReadOptions) {
+  if (out.who?.length !== 2 || out.whoByQuote || out.from || lines.length < 3) return;
+  // `namesInTurn` has written the line above as a label.
+  const [first, last] = [lines[0].replace(/^Who: /, ''), lines[lines.length - 1]].map((s) => unmark(s).trim());
+  const title = last.replace(/^[—–―-]\s*/, '');
+  const isTitle = isWork?.(title) || words(title).length === 1 || /\s\p{Ll}/u.test(title);
+  if (title === last || title === first || !out.who.includes(first) || !out.who.includes(title) || isKnown?.(title) || !isTitle) return;
+  out.who = [first];
+  out.from = [{ title }];
+  if (isWork?.(title)) return;
+  out.checks.push(`Taken as the book: ${title}`);
+  out.guessed.push('who', 'from');
 }
 
 /** What a lesson says itself goes before what stands above it; themes add up. */

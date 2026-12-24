@@ -88,7 +88,7 @@ export function LessonWindow({ store, data, locked, id, seed, among, paged, onGo
   const existing = data.lessons.find((l) => l.id === own);
   const [made, setMade] = useState<Made>([]);
   const making = useRef<Made>([]);
-  const { form, set, flush, drop, change, note } = useLive<Lesson>({
+  const { form, set, flush, drop, undo, change, note } = useLive<Lesson>({
     store,
     data,
     locked,
@@ -115,6 +115,9 @@ export function LessonWindow({ store, data, locked, id, seed, among, paged, onGo
     flush();
     // Not answered, and not lost.
     if (many) toPage(many, `${many.count} lessons wait on the Desk.`);
+    // The Book stands where it stood, and a new lesson far below.
+    const made = id ? null : store.getSnapshot().data.lessons.find((l) => l.id === own);
+    if (made && !many) store.toast(`${made.number} added.`, { label: 'Undo', run: () => store.undo() });
   };
   const { leave, shade } = useWindow(box, {
     onClose: () => {
@@ -122,6 +125,7 @@ export function LessonWindow({ store, data, locked, id, seed, among, paged, onGo
       onClose();
     },
     paged: paged !== undefined,
+    undo,
     // A tap on a lesson is mostly for reading it: only a new one brings the keyboard up.
     first: () => (paged ? box.current?.querySelector<HTMLElement>(`[aria-label="${paged}"]:enabled`) : !id || !touch ? area.current : null),
   });
@@ -439,8 +443,7 @@ export function LessonWindow({ store, data, locked, id, seed, among, paged, onGo
                     onClick={() => {
                       drop();
                       change(`Delete ${existing.number}`, (y) => tidyNames(y, removeLessons(y, [own])), `${existing.number} deleted.`);
-                      if (after ?? previous) onGo((after ?? previous)!);
-                      else onClose();
+                      onClose();
                     }}
                   >
                     <TrashIcon size={12} /> Delete

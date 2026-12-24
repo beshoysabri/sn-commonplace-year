@@ -19,6 +19,7 @@ import {
 } from '../lib/icons';
 import { langOf } from '../lib/arabic';
 import type { ViewMode } from '../types/commonplace';
+import { LISTS_LESSONS } from '../types/commonplace';
 
 interface HeaderProps {
   year: number;
@@ -100,7 +101,8 @@ export const Header = forwardRef<HTMLElement, HeaderProps>(function Header(
 ) {
   // A query keeps the field on screen even if the toggle was closed, so an
   // active filter is never hidden.
-  const showSearch = searchOpen || searchQuery !== '';
+  const lists = LISTS_LESSONS.has(view);
+  const showSearch = lists && (searchOpen || searchQuery !== '');
 
   const toggleSearch = () => {
     if (showSearch) {
@@ -156,6 +158,7 @@ export const Header = forwardRef<HTMLElement, HeaderProps>(function Header(
           value={searchQuery}
           onChange={onSearchChange}
           placeholder="Search lessons…"
+          disabled={!lists}
         />
       </div>
       <div className="cp-header-controls">
@@ -163,6 +166,7 @@ export const Header = forwardRef<HTMLElement, HeaderProps>(function Header(
           type="button"
           className={`cp-btn cp-btn-ghost cp-btn-icon cp-hdr-search-toggle ${showSearch ? 'active' : ''}`}
           onClick={toggleSearch}
+          disabled={!lists}
           title={showSearch ? 'Close search' : 'Search (/)'}
           aria-label={showSearch ? 'Close search' : 'Search'}
           aria-expanded={showSearch}
@@ -182,6 +186,7 @@ export const Header = forwardRef<HTMLElement, HeaderProps>(function Header(
           type="button"
           className={`cp-btn cp-btn-ghost cp-btn-icon cp-hdr-important ${showImportantOnly ? 'active' : ''}`}
           onClick={onToggleImportant}
+          disabled={!lists}
           title={showImportantOnly ? 'Only starred lessons are shown (i)' : 'Starred only (i)'}
           aria-label="Starred only"
           aria-pressed={showImportantOnly}

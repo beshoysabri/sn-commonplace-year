@@ -45,6 +45,14 @@ interface LiveOptions<T> {
   label: (form: T) => string;
 }
 
+/** What he did in a window can be taken back there, one after the other: his taps here, his typing by the browser. */
+export interface Undo {
+  /** He has typed, in whatever field. */
+  typed: () => void;
+  /** Takes back his last tap. False when he has typed since, or there is none. */
+  back: () => boolean;
+}
+
 export interface Live<T> {
   form: T;
   /** Typing waits a moment; a tap (`now`) is written at once. */
@@ -53,6 +61,8 @@ export interface Live<T> {
   flush: () => void;
   /** Forgets what is waiting: the thing itself is being deleted. */
   drop: () => void;
+  /** Ctrl+Z in the window. */
+  undo: Undo;
   /** Another change to the year: part of the same step, or, with a message, one of its own. */
   change: (label: string, update: (y: CommonplaceYear) => CommonplaceYear, toast?: string) => void;
   /** The note this window was opened in. */
@@ -65,7 +75,7 @@ export interface Live<T> {
  * so there is no Save to forget. Only what was changed here is written, and
  * what arrives from another device meanwhile is taken over.
  */
-export function useLive<T extends object>({ store, data, locked, read, start, put, label }: LiveOptions<T>): Live<T> {
+export function useLive<T extends object>({ store, data, locked, read, start, put: putInto, label }: LiveOptions<T>): Live<T> {
   const saved = read(data);
   const [form, setForm] = useState<T>(saved ?? start);
   /** As this window last saw it in the year: only what differs from it is written. */
@@ -77,6 +87,8 @@ export function useLive<T extends object>({ store, data, locked, read, start, pu
   /** When the first letter was typed that is not saved yet. */
   const since = useRef(0);
   const cursor = useRef<ReturnType<typeof cursorNow>>(null);
+  /** What he did here, the last at the end: a tap with what it changed, or null for typing. */
+  const acts = useRef<Array<{ was: T; form: T } | null>>([]);
 
   // Changed elsewhere (another device, Undo) while it is open.
   if (saved && !sameContent(saved, base)) {
@@ -110,7 +122,7 @@ export function useLive<T extends object>({ store, data, locked, read, start, pu
       live.current.waits = true;
       return;
     }
-    change(label(typed), (y) => put(y, was, typed));
+    change(label(typed), (y) => putInto(y, was, typed));
     const now = read(store.getSnapshot().data);
     if (!now) return;
     live.current.base = now;
@@ -119,8 +131,7 @@ export function useLive<T extends object>({ store, data, locked, read, start, pu
   const flush = useEvent(() => {
     if (live.current.waits) write();
   });
-  const set = useEvent((next: T, now = false) => {
-    if (locked) return;
+  const put = useEvent((next: T, now: boolean) => {
     if (!live.current.waits) since.current = Date.now();
     live.current.form = next;
     live.current.waits = true;
@@ -129,6 +140,24 @@ export function useLive<T extends object>({ store, data, locked, read, start, pu
     if (now) write();
     else timer.current = setTimeout(write, Math.min(SAVE_DELAY, since.current + LONGEST_DELAY - Date.now()));
   });
+  const typed = useEvent(() => {
+    if (acts.current.at(-1) !== null) acts.current.push(null);
+  });
+  const set = useEvent((next: T, now?: boolean) => {
+    if (locked) return;
+    if (now) acts.current.push({ was: live.current.form, form: next });
+    else typed();
+    put(next, !!now);
+  });
+  const back = useEvent((): boolean => {
+    const act = acts.current.at(-1);
+    if (!act || locked) return false;
+    acts.current.pop();
+    // Only what the tap changed: other fields may have moved on since.
+    put(mergeFields(act.form, act.was, live.current.form), true);
+    return true;
+  });
+  const [undo] = useState<Undo>(() => ({ typed, back }));
 
   // The last letters too, when the app is left, another note is opened, or the window goes.
   useEffect(() => {
@@ -149,5 +178,5 @@ export function useLive<T extends object>({ store, data, locked, read, start, pu
     };
   }, [store, flush]);
 
-  return { form, set, flush, drop, change, note };
+  return { form, set, flush, drop, undo, change, note };
 }

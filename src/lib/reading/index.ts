@@ -80,7 +80,22 @@ export function readLessons(raw: string, options: ReadOptions): Reading {
   };
 }
 
-function readPage(lines: Line[], written: string[], options: ReadOptions): Reading {
+/** "159866 likes", "Like": what stands below each quote on a page of Goodreads, and above the first one. */
+const LIKES = /^\s*[\d.,]+\s+likes?(?:\s+like)?\s*$/i;
+const ON_THAT_PAGE = /^\s*(?:like|(?:popular|all) quotes)\s*$/i;
+
+function readPage(all: Line[], raw: string[], options: ReadOptions): Reading {
+  const isPage = all.some((l) => LIKES.test(l.s));
+  if (!isPage) return readLines(all, raw, options);
+  const off = new Set(all.filter((l) => LIKES.test(l.s) || ON_THAT_PAGE.test(l.s)));
+  // The tags belong to the quote above them, with or without a blank line in between.
+  const tags = (i: number) => /^\s*tags:/i.test(all.slice(i).find((l) => !blank(l))?.s ?? '');
+  const kept = all.flatMap((l, i) => (blank(l) && tags(i) ? [] : [i]));
+  const reading = readLines(kept.map((i) => (off.has(all[i]) ? { ...all[i], s: '' } : all[i])), kept.map((i) => (off.has(all[i]) ? '' : raw[i])), options);
+  return { ...reading, leftOut: [...reading.leftOut, ...off].sort((a, b) => a.n - b.n) };
+}
+
+function readLines(lines: Line[], written: string[], options: ReadOptions): Reading {
   if (lines.every(blank)) return { lessons: [], leftOut: [], split: 'one', splits: [] };
   const page = divide(lines, options, written);
   const reading: Reading = { ...(page.year ? { year: page.year } : {}), ...(page.theme ? { theme: page.theme } : {}), lessons: [], leftOut: [...page.left], split: 'one', splits: [] };

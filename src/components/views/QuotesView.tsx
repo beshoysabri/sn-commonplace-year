@@ -65,20 +65,12 @@ export function QuotesView({
       }
     }
 
-    // When searchQuery is set, further narrow to fragments that actually
-    // contain the query text (lesson-level match already filtered, but
-    // we want the matching fragment to be visible, not siblings).
+    // Of a lesson found by one of its quotes only that quote; of one found by
+    // its theme, its book or its title all of them.
     const q = fold(searchQuery.trim());
-    if (q) {
-      // If the fragment text matches, prefer those; otherwise keep all
-      // fragments of matched lessons.
-      const matching = all.filter((item) =>
-        fold(item.text).includes(q),
-      );
-      if (matching.length > 0) return matching;
-    }
-
-    return all;
+    const hit = (item: QuoteItem) => fold(item.text).includes(q) || item.sources.some((s) => fold(s.name).includes(q));
+    const found = new Set(q ? all.filter(hit).map((item) => item.lesson.id) : []);
+    return found.size === 0 ? all : all.filter((item) => !found.has(item.lesson.id) || hit(item));
   }, [data, searchQuery, showImportantOnly]);
 
   const sorted = useMemo(() => {

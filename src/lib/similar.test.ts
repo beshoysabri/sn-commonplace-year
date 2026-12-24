@@ -67,6 +67,8 @@ describe('probablySameName', () => {
     ['Mathew 7:1-5', 'Matthew 7:1-5'],
     ['Dr. Johnson', 'Samuel Johnson'],
     ['St. Augustine', 'Augustine'],
+    ['Marcus Aurelius', 'Marcus Aurelius Antoninus'],
+    ['جلال الدين', 'جلال الدين الرومي'],
   ])('%s and %s', (a, b) => {
     expect(probablySameName(a, b)).toBe(true);
     expect(probablySameName(b, a)).toBe(true);

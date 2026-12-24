@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { CommonplaceYear, ISODate, Lesson } from '../../types/commonplace';
 import { EmptyState } from '../shared/EmptyState';
 import { LessonRow } from '../shared/LessonRow';
@@ -11,6 +11,7 @@ import {
   isoDateFor,
   monthGrid,
 } from '../../lib/calendar';
+import { glide } from '../../lib/hooks';
 import { filterLessons } from '../../lib/search';
 
 interface CalendarViewProps {
@@ -67,33 +68,24 @@ export function CalendarView({
 
       <div className="cp-calendar-grid">
         {Array.from({ length: 12 }, (_, m) => (
-          <MonthCell
-            key={m}
-            year={data.year}
-            month={m}
-            byDate={byDate}
-            today={today}
-            maxLessonsPerDay={maxLessonsPerDay}
-            activeDate={activeDate}
-            onClickDay={(iso) =>
-              setActiveDate(activeDate === iso ? null : iso)
-            }
-          />
+          <Fragment key={m}>
+            <MonthCell
+              year={data.year}
+              month={m}
+              byDate={byDate}
+              today={today}
+              maxLessonsPerDay={maxLessonsPerDay}
+              activeDate={activeDate}
+              onClickDay={(iso) =>
+                setActiveDate(activeDate === iso ? null : iso)
+              }
+            />
+            {activeDate && monthOf(activeDate) === m && byDate.has(activeDate) && (
+              <DayList date={activeDate} lessons={byDate.get(activeDate)!} onOpen={onOpenLesson} />
+            )}
+          </Fragment>
         ))}
       </div>
-
-      {activeDate && byDate.has(activeDate) && (
-        <div className="cp-calendar-popover-list">
-          <h3 className="cp-calendar-popover-title">
-            <DatePill date={activeDate} withWeekday />
-          </h3>
-          <ul className="cp-calendar-popover-lessons">
-            {byDate.get(activeDate)!.map((l) => (
-              <LessonRow key={l.id} lesson={l} onOpen={onOpenLesson} />
-            ))}
-          </ul>
-        </div>
-      )}
 
       <section className="cp-calendar-undated">
         <h3 className="cp-calendar-undated-title">
@@ -120,6 +112,26 @@ export function CalendarView({
           description="Dated lessons light up this calendar."
         />
       )}
+    </div>
+  );
+}
+
+const monthOf = (iso: ISODate) => Number(iso.slice(5, 7)) - 1;
+
+/** The lessons of the chosen day, right below its month. */
+function DayList({ date, lessons, onOpen }: { date: ISODate; lessons: Lesson[]; onOpen: (lesson: Lesson) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => box.current?.scrollIntoView?.({ block: 'nearest', behavior: glide() }), [date]);
+  return (
+    <div ref={box} className="cp-calendar-popover-list">
+      <h3 className="cp-calendar-popover-title">
+        <DatePill date={date} withWeekday />
+      </h3>
+      <ul className="cp-calendar-popover-lessons">
+        {lessons.map((l) => (
+          <LessonRow key={l.id} lesson={l} onOpen={onOpen} />
+        ))}
+      </ul>
     </div>
   );
 }

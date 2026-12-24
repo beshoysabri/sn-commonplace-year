@@ -513,6 +513,9 @@ body.sn-embedded {
   color: var(--cp-fg);
   min-width: 0;
 }
+/* In People, Themes, References and Insights there are no lessons to search. */
+.cp-search-bar.off, .cp-header-controls > :disabled { opacity: 0.4; cursor: default; }
+.cp-search-input:disabled { opacity: 1; cursor: default; }
 .cp-search-input::-webkit-search-cancel-button { display: none; }
 .cp-search-clear {
   background: transparent;
@@ -780,6 +783,12 @@ body.sn-embedded {
   flex: 1;
   padding: 32px 16px 120px;
 }
+.cp-book-found {
+  margin: 0 0 8px;
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  color: var(--cp-muted);
+}
 .cp-book-column {
   max-width: var(--cp-book-column);
   margin: 0 auto;
@@ -912,12 +921,16 @@ body.sn-embedded {
 .cp-book-entry.focused {
   background: rgba(127, 127, 127, 0.08);
 }
-/* Keyboard-focused entries get an accent stripe on the card's left edge.
- * Inset box-shadow (not an absolutely-positioned bar) keeps the indicator
- * clear of the lesson-number gutter. */
-.cp-book-entry:focus-visible {
-  outline: none;
-  box-shadow: inset 2px 0 0 var(--cp-accent);
+/* The lesson the keyboard is on: a line beside its number, or at the edge where the number stands on top. */
+.cp-book-entry:focus-visible { outline: none; }
+.cp-book-entry:focus-visible::after {
+  content: '';
+  position: absolute;
+  left: -10px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--cp-accent);
 }
 .cp-book-entry.important::before {
   content: '';
@@ -2106,6 +2119,7 @@ input.cp-input, select.cp-input { height: 36px; }
 
 .cp-calendar-grid {
   display: grid;
+  grid-auto-flow: dense;
   grid-template-columns: repeat(4, 1fr);
   gap: 12px;
 }
@@ -2211,8 +2225,9 @@ input.cp-input, select.cp-input { height: 36px; }
   font-variant-numeric: tabular-nums;
 }
 
+/* Below the month of its day; the months behind it fill the row above. */
 .cp-calendar-popover-list {
-  margin-top: 20px;
+  grid-column: 1 / -1;
   padding: 16px;
   border: 1px solid var(--cp-border);
   border-radius: var(--cp-radius-sm);
@@ -2295,7 +2310,7 @@ input.cp-input, select.cp-input { height: 36px; }
 .cp-otd-lesson {
   display: inline-flex;
   gap: 8px;
-  align-items: baseline;
+  align-items: center;
   background: transparent;
   border: none;
   cursor: pointer;
@@ -2658,6 +2673,7 @@ input.cp-input, select.cp-input { height: 36px; }
     top: 24px;
     bottom: 24px;
   }
+  .cp-book-entry:focus-visible::after { left: 0; }
   .cp-book-gutter {
     position: static;
     justify-content: flex-start;

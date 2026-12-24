@@ -199,7 +199,7 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
       name: `${labelOf(at.column)}, ${lesson?.number ?? 'a new lesson'}, ${text || 'empty'}`,
       open: !!writing,
       typed: writing?.typed ?? null,
-      picks: picks(at),
+      picks: !!PICKED[at.column],
       silent: !!picking?.tapped,
       locked,
     };
@@ -337,7 +337,8 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
   const type = (text: string) => {
     if (!mark || locked) return;
     const { row, column } = mark.at;
-    if (!writing && picks(mark.at)) return open(mark.at, text);
+    // What he types into a cell of names adds one, also where each quote has its own: Enter opens those to be written.
+    if (!writing && PICKED[column]) return setPicking({ ids: covered?.includes(row) && mark.columns.includes(column) ? covered : [row], query: text });
     typing.current ??= new Typing(store, row, column, {
       ...(lessons.has(row) ? {} : { fresh: blank }),
       onTaken: () => {
@@ -603,7 +604,8 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
     const outside = x < left || x > right || y < head || y > bottom;
     if ((!across && !down) || (!outside && !isRange(mark))) return false;
     const { scrollLeft, scrollTop } = el;
-    el.scrollBy(across / 2, down / 2);
+    el.scrollLeft += across / 2;
+    el.scrollTop += down / 2;
     const under = document.elementFromPoint(Math.min(right - 4, Math.max(left + 4, x)), Math.min(bottom - 4, Math.max(head + 4, y)));
     const [row, column] = (under?.closest('[data-cell]')?.getAttribute('data-cell') ?? '').split(':').map(Number);
     if (sheet.rows[row] && sheet.columns[column]) setMarked(stretch(mark, { row: sheet.rows[row], column: sheet.columns[column] }, sheet));

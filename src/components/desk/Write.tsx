@@ -1,10 +1,11 @@
 import { startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { NARROW, useMedia, useText } from '../../lib/hooks';
+import { insertText, NARROW, useMedia, useText } from '../../lib/hooks';
 import { commandOf } from '../../lib/keys';
 import { CloseIcon, UndoIcon } from '../../lib/icons';
 import { broughtTexts, changePage, choicesOf, insertApart, isPageStep, leftAfterAdding, loadedOn, PAGE_STEPS, sayAdded, stepsOnPage, tidyPage, withText } from '../../lib/page';
 import { applyPlan, lessonsOnPage, makePlan, plural, sayApplied, sayChecks, sayTally, tally, toCheck, type Applied, type Check, type Choices, type Loaded, type Plan } from '../../lib/plan';
 import { looksLikeCells, rowsFromHtml, rowsFromText } from '../../lib/reading/cells';
+import { withHeadings } from '../../lib/reading/headings';
 import { normalizeBreaks } from '../../lib/reading/text';
 import type { YearStore } from '../../lib/store';
 import { cellsToText } from '../../lib/table';
@@ -36,6 +37,7 @@ interface WriteProps {
  */
 export function Write({ store, data, draft, locked, startAt, onDone, onClose }: WriteProps) {
   const narrow = useMedia(NARROW);
+  const touch = useMedia('(pointer: coarse)');
   const page = useRef<HTMLTextAreaElement>(null);
   const pasted = useRef(0);
   const [text, setText] = useState(draft?.text ?? '');
@@ -114,7 +116,13 @@ export function Write({ store, data, draft, locked, startAt, onDone, onClose }: 
   // The page
   // ---------------------------------------------------------------
 
-  const clear = () => changePage(store, 'clear', null, 'Page cleared.');
+  /** With a keyboard he writes on at once, and no letter goes astray; on a phone it would come up unasked. */
+  const writeOn = () => {
+    if (!touch) requestAnimationFrame(() => page.current?.focus({ preventScroll: true }));
+  };
+  const clear = () => {
+    if (changePage(store, 'clear', null, 'Page cleared.')) writeOn();
+  };
 
   const tidy = useSteady(() => {
     const done = tidyPage(text, data, loaded, choices);
@@ -137,6 +145,12 @@ export function Write({ store, data, draft, locked, startAt, onDone, onClose }: 
         const put = insertApart(text, el.selectionStart, el.selectionEnd, readable);
         changePage(store, 'cells', withText(draft, put.text, data), 'The cells are on the page, as text.');
         requestAnimationFrame(() => page.current?.setSelectionRange(put.caret, put.caret));
+      }
+    } else {
+      const headed = withHeadings(normalizeBreaks(plain), html);
+      if (headed !== normalizeBreaks(plain)) {
+        e.preventDefault();
+        insertText(el, headed);
       }
     }
     // After a list is pasted on a phone, what matters is what became of it.
@@ -319,7 +333,7 @@ export function Write({ store, data, draft, locked, startAt, onDone, onClose }: 
           )}
         </ErrorBoundary>
       )}
-      {blank && !narrow && <Examples onTry={type} />}
+      {blank && !narrow && <Examples onTry={(t) => { type(t); writeOn(); }} />}
     </div>
   );
 

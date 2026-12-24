@@ -234,16 +234,21 @@ const VOWELS = /[\u{64B}-\u{652}\u{670}]/u;
 const stepOf = (ctx: RenderContext, text: string, step: number): number =>
   hasArabic(text) ? Math.max(step, ctx.type.size * MM * (VOWELS.test(text) ? 1.75 : 1.5)) : step;
 
-/** Lines one under the other from the side the text starts, over as many pages as it takes. */
-function write(ctx: RenderContext, text: string, least: number, room = least) {
+/**
+ * Lines one under the other from the side the text starts, over as many pages
+ * as it takes. The last two stay with what stands `below` them: a name alone at
+ * the head of a page belongs to nobody.
+ */
+function write(ctx: RenderContext, text: string, least: number, room = least, below = 0) {
   const p = passage(ctx, text, ctx.bodyWidth);
   const step = stepOf(ctx, text, least);
-  for (const line of p.lines) {
-    ensureRoom(ctx, Math.max(room, step - 1));
+  p.lines.forEach((line, i) => {
+    const left = p.lines.length - i;
+    ensureRoom(ctx, Math.max(room, step - 1, below > 0 && left <= 2 ? left * step + below : 0));
     if (line.rtl) put(ctx, p, line, ctx.pageWidth - MARGIN.right, 'right');
     else put(ctx, p, line, MARGIN.left);
     ctx.y += step;
-  }
+  });
 }
 
 /** A name inside a line of another script keeps to itself, so that what follows does not move into it. */
@@ -361,10 +366,14 @@ function renderLesson(
     const names = ids.map((id) => sourceById.get(id)?.name).filter((n): n is string => !!n);
     return names.map((n) => apart(n, dirOf(line ?? names[0])));
   };
+  // Whoever is not credited with a quote of their own
+  const hasPerFragment = !!lesson.bodyAttributions?.some((ids) => ids.length > 0);
+  const names = namesOf(sourcesOfTheWhole(lesson));
   setType(ctx, 'times', 'normal', FONT.body + 1, 30);
   fragments.forEach((frag, i) => {
-    const names = namesOf(lesson.bodyAttributions?.[i] ?? [], frag);
-    write(ctx, names.length ? `${frag}  — ${names.join(', ')}` : frag, LINE.body + 0.5, LINE.body);
+    const own = namesOf(lesson.bodyAttributions?.[i] ?? [], frag);
+    const below = names.length > 0 && i === fragments.length - 1 ? LINE.body + 1 : 0;
+    write(ctx, own.length ? `${frag}  — ${own.join(', ')}` : frag, LINE.body + 0.5, LINE.body, below);
     if (i < fragments.length - 1) {
       ctx.y += 1;
       doc.setDrawColor(180);
@@ -373,9 +382,6 @@ function renderLesson(
     }
   });
 
-  // Whoever is not credited with a quote of their own
-  const hasPerFragment = !!lesson.bodyAttributions?.some((ids) => ids.length > 0);
-  const names = namesOf(sourcesOfTheWhole(lesson));
   if (names.length > 0) {
     ctx.y += 1;
     ensureRoom(ctx, LINE.body);

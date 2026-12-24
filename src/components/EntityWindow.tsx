@@ -60,7 +60,7 @@ export function EntityWindow({ store, data, locked, kind, id, start, onClose, on
   const list = data[kind] as Entity[];
   const saved = list.find((e) => e.id === own);
   const [opened] = useState(saved ?? blank);
-  const { form, set, flush, drop, change } = useLive<Entity>({
+  const { form, set, flush, drop, undo, change } = useLive<Entity>({
     store,
     data,
     locked,
@@ -115,7 +115,7 @@ export function EntityWindow({ store, data, locked, kind, id, start, onClose, on
   };
 
   return (
-    <Modal live title={id ? entityName(saved ?? opened) : `New ${words.one}`} size={kind === 'themes' ? 'sm' : 'md'} onClose={close} first={() => (id ? null : field.current)}>
+    <Modal live undo={undo} title={id ? entityName(saved ?? opened) : `New ${words.one}`} size={kind === 'themes' ? 'sm' : 'md'} onClose={close} first={() => (id ? null : field.current)}>
       <div className="cp-lesson-form">
         {id && !saved && <Gone locked={locked} what={entityName(opened)} />}
         <div className="cp-form-field">

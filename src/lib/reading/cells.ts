@@ -145,7 +145,11 @@ function textOf(cell: Element, exact: boolean): string {
 
 /** Only the mark of a list: "1.", "•", "o". What follows it behind a tab is its item, not a cell. */
 const ONLY_MARK = /^\s*(?:[([]?[\d٠-٩]{1,3}[.)\]:/-]|[-*•▪▫◦‣⁃·+–●○■□►➢✓o§])\s*$/;
-const filled = (r: Row) => r.cells.filter((c, i) => c.trim() && !(i === 0 && ONLY_MARK.test(c))).length;
+const filled = (r: Row) => {
+  const cells = r.cells.filter((c) => c.trim());
+  // A Mac puts a tab in front of the mark as well.
+  return ONLY_MARK.test(cells[0] ?? '') ? cells.length - 1 : cells.length;
+};
 
 /**
  * A poem copied from a page has a tab between the halves of its lines: "على

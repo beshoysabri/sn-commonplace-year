@@ -105,6 +105,9 @@ export function probablySameName(a: string, b: string): boolean {
   if (x.join(' ') === y.join(' ')) return true;
   const joinedX = x.join('');
   const joinedY = y.join('');
+  // "Marcus Aurelius" and "Marcus Aurelius Antoninus", "جلال الدين" and "جلال الدين الرومي".
+  const [few, more] = x.length <= y.length ? [x, y] : [y, x];
+  if (few.length >= 2 && few.every((w, i) => w === more[i])) return true;
   const longest = Math.max(joinedX.length, joinedY.length);
   if (longest >= 6 && editDistance(joinedX, joinedY, 2) <= (longest >= 12 ? 2 : 1)) return true;
   if (x[x.length - 1] !== y[y.length - 1] || x[x.length - 1].length < 3) return false;

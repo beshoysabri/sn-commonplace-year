@@ -632,25 +632,54 @@ describe('the lesson window', () => {
     });
   });
 
-  it('after Delete, Previous is the lesson before it', async () => {
-    const { user } = openApp(yearOf(YEAR));
-    await user.click(screen.getByRole('article', { name: 'Lesson 26#2' }));
-    await user.click(screen.getByRole('button', { name: 'Delete' }));
-    expect(screen.getByRole('dialog', { name: 'Lesson 26#3' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Previous lesson' }));
-    expect(screen.getByRole('dialog', { name: 'Lesson 26#1' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Previous lesson' })).toBeDisabled();
+  it('Delete closes the window, so that a second press deletes nothing more, and the message has it back', async () => {
+    const { user, saved } = openApp(yearOf(YEAR));
+    const numbers = () => saved()!.lessons.map((l) => l.number);
+    await user.click(screen.getByRole('article', { name: 'Lesson 26#1' }));
+    doubleTap(screen.getByRole('button', { name: 'Delete' }), () => screen.getByRole('article', { name: 'Lesson 26#2' }), 40, 600);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(numbers()).toEqual(['26#2', '26#3']);
+    expect(status()).toHaveTextContent('26#1 deleted.');
+    await user.click(within(status()).getByRole('button', { name: 'Undo' }));
+    expect(numbers()).toEqual(['26#1', '26#2', '26#3']);
   });
 
-  it('a double tap on Delete deletes one lesson, not the next one too', () => {
-    const { saved } = openApp(yearOf(YEAR));
-    tap(screen.getByRole('article', { name: 'Lesson 26#1' }), 200, 300);
-    doubleTap(screen.getByRole('button', { name: 'Delete' }), () => screen.getByRole('button', { name: 'Delete' }), 40, 600);
-    expect(saved()!.lessons.map((l) => l.number)).toEqual(['26#2', '26#3']);
-    expect(status()).toHaveTextContent('26#1 deleted.');
-    act(() => void vi.advanceTimersByTime(600));
-    tap(screen.getByRole('button', { name: 'Delete' }), 40, 600);
-    expect(saved()!.lessons.map((l) => l.number)).toEqual(['26#3']);
+  it('Ctrl+Z takes back the last tap in the window, and leaves the words he wrote before it', async () => {
+    const { user, saved } = openApp(yearOf(YEAR));
+    await user.click(screen.getByRole('article', { name: 'Lesson 26#1' }));
+    await user.type(text(), ' My own words.');
+    await user.click(screen.getByRole('button', { name: 'Remove Marcus Aurelius' }));
+    expect(who(saved(), lesson(saved(), '26#1').sourceIds)).toEqual([]);
+    // The cross is gone, and the keys are still in the window.
+    act(() => void vi.advanceTimersByTime(50));
+    expect(screen.getByRole('dialog')).toHaveFocus();
+    await user.keyboard('{Control>}z{/Control}');
+    const now = saved();
+    const l = lesson(now, '26#1');
+    expect(who(now, l.sourceIds)).toEqual(['Marcus Aurelius']);
+    expect(l.body).toBe('The obstacle on the road helps us on this road. My own words.');
+    // What is left to take back is typing, and he is in no field: a browser would do it all the same.
+    const more = new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true });
+    act(() => void document.activeElement!.dispatchEvent(more));
+    expect(more.defaultPrevented).toBe(true);
+    act(() => text().focus());
+    const inField = new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true });
+    act(() => void text().dispatchEvent(inField));
+    expect(inField.defaultPrevented).toBe(false);
+  });
+
+  it('says that a new lesson went in, and takes it back', async () => {
+    const { user, saved } = openApp(yearOf(YEAR));
+    await user.click(screen.getByRole('button', { name: 'New lesson' }));
+    await user.type(text(), 'Bread first.');
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(status()).toHaveTextContent('26#4 added.');
+    await user.click(within(status()).getByRole('button', { name: 'Undo' }));
+    expect(saved()!.lessons).toHaveLength(3);
+    // Nothing was written, and nothing is said.
+    await user.click(screen.getByRole('button', { name: 'New lesson' }));
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(status()).not.toHaveTextContent('added');
   });
 
   it('who types without a pause is saved every so often all the same', async () => {
@@ -1077,6 +1106,53 @@ describe('the Book', () => {
     expect(first).toHaveTextContent(`One. — ${long}, Rumi`);
     expect(within(first as HTMLElement).getByText(long)).not.toHaveClass('cp-unbroken');
     expect(within(second as HTMLElement).getByText('Rumi')).toHaveClass('cp-unbroken');
+  });
+});
+
+describe('searching', () => {
+  const search = async (user: App['user'], words: string) => {
+    const field = screen.getByRole('searchbox');
+    await user.clear(field);
+    if (words) await user.type(field, words);
+  };
+
+  it('in the Book puts what is found on top, below nothing but how much it is', async () => {
+    const { user } = openApp(yearOf(YEAR));
+    expect(screen.getByRole('button', { name: 'Edit year' })).toBeInTheDocument();
+    await search(user, 'road');
+    expect(screen.queryByRole('button', { name: 'Edit year' })).toBeNull();
+    expect(screen.getByText('1 lesson found')).toBeInTheDocument();
+  });
+
+  it('finds in Quotes what it finds in the Book: by the text of one, by the name of another', async () => {
+    const { user } = openApp(yearOf(`${YEAR}\n\n26#4\nEvery sentence has an end.\n\n26#5\nWe suffer in imagination.\n— Seneca`));
+    await search(user, 'sen');
+    expect(screen.getAllByRole('article').map((a) => a.getAttribute('aria-label'))).toEqual(['Lesson 26#4', 'Lesson 26#5']);
+    await view(user, 'Quotes');
+    expect(screen.getByRole('button', { name: /Every sentence/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /We suffer/ })).toBeInTheDocument();
+  });
+
+  it('rests where there are no lessons to search, and / goes to where there are', async () => {
+    const { user } = openApp(yearOf(YEAR));
+    for (const name of ['People', 'Themes', 'References', 'Insights']) {
+      await view(user, name);
+      expect(screen.getByRole('searchbox', { name: 'Search lessons…' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Starred only' })).toBeDisabled();
+    }
+    await user.keyboard('/');
+    expect(screen.getByRole('button', { name: 'Book' })).toHaveAttribute('aria-pressed', 'true');
+  });
+});
+
+describe('the Calendar', () => {
+  it('shows the lessons of a day right below its month', async () => {
+    const { user } = openApp(yearOf(`${YEAR}\nDate: 3 Jan`));
+    await view(user, 'Calendar');
+    await user.click(screen.getByRole('button', { name: /^January 3(,|$)/ }));
+    const list = screen.getByRole('button', { name: /Leave ten minutes/ }).closest('.cp-calendar-popover-list')!;
+    expect(list.previousElementSibling).toHaveTextContent('January');
+    expect(list.nextElementSibling).toHaveTextContent('February');
   });
 });
 

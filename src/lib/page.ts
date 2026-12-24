@@ -6,7 +6,7 @@
 import { readAlike, type Loaded } from './compare';
 import { lessonToText, lostWords, writeAside, writeLesson, writeWho } from './lesson-text';
 import { numberKey } from './numbering';
-import { isLeftOut, lessonsOnPage, makePlan, NO_CHOICES, numberIn, plural, sayApplied, writtenNumber, type Applied, type Choices, type OnPage, type Plan, type PlanItem } from './plan';
+import { isLeftOut, isOpen, lessonsOnPage, makePlan, NO_CHOICES, numberIn, plural, sayApplied, writtenNumber, type Applied, type Choices, type OnPage, type Plan, type PlanItem } from './plan';
 import { readLessons, type ReadLesson } from './reading';
 import { fingerprint, likeness, textKey } from './similar';
 import type { StoreState, YearStore } from './store';
@@ -375,23 +375,28 @@ export function tidyPage(text: string, data: CommonplaceYear, loaded: Loaded[], 
   return same ? { text: tidy, choices: next } : null;
 }
 
-/** What stays on the page after adding: the lessons he left out, with what they had from the lines above them. They are left out until he takes them. */
+/** What did not go in with the rest and stays on the page: what he left out, and what still waits for him. */
+const stays = (item: PlanItem, choices: Choices) => choices.as[item.key] === 'skip' || isOpen(item, choices);
+
+/** The page after adding, with what stays on it and what that had from the lines above. What he left out stays left out until he takes it. */
 export function leftAfterAdding(draft: Draft | null, plan: Plan, choices: Choices, data: CommonplaceYear): Draft | null {
-  const left = plan.items.filter((i) => choices.as[i.key] === 'skip');
+  const left = plan.items.filter((i) => stays(i, choices));
   if (left.length === 0) return null;
   const inYear = { ...data, year: plan.year };
   const text = left.map((i) => write(i, i.read, (i.source.number && writtenNumber(i.source.number, inYear, true)) || i.lesson?.number || '#', plan.year)).join('\n\n');
   const numbers = new Set(left.flatMap((i) => (i.lesson ? [numberKey(i.lesson.number), numberKey(i.read.number ?? '')] : [])));
   const loaded = (draft?.loaded ?? []).filter((n) => numbers.has(numberKey(n)));
-  const as = Object.fromEntries(lessonsOnPage(text, data, NO_CHOICES).map((l) => [l.key, 'skip' as const]));
+  const names = lessonsOnPage(text, data, NO_CHOICES);
+  const isOut = names.length === left.length ? (i: number) => choices.as[left[i].key] === 'skip' : () => left.every((x) => choices.as[x.key] === 'skip');
+  const as = Object.fromEntries(names.flatMap((l, i) => (isOut(i) ? [[l.key, 'skip' as const]] : [])));
   return { text, choices: { ...NO_CHOICES, as }, ...(loaded.length > 0 ? { loaded, ...(draft?.since ? { since: draft.since } : {}) } : {}) };
 }
 
 /** "3 lessons added. 1 is left on the page. 2 lines that belonged to no lesson are gone." */
 export function sayAdded(applied: Applied, plan: Plan, choices: Choices): string {
-  const left = plan.items.filter((i) => choices.as[i.key] === 'skip').length;
+  const left = plan.items.filter((i) => stays(i, choices)).length;
   // Notes to himself under a lesson go with it, unless the lesson stays.
-  const notes = plan.items.reduce((n, i) => n + (choices.as[i.key] === 'skip' ? 0 : i.asides.length), 0);
+  const notes = plan.items.reduce((n, i) => n + (stays(i, choices) ? 0 : i.asides.length), 0);
   const lost = plan.reading.leftOut.length + plan.items.filter((i) => i.kind === 'none' && !isLeftOut(i, choices)).length + notes;
   return [
     `${sayApplied(applied)}.`,

@@ -7,7 +7,7 @@ import { parseMarkdown } from './lib/markdown';
 import { setImportant, type Entity, type LinkKind } from './lib/ops';
 import { YearStore, type Standalone } from './lib/store';
 import { readSnThemeIsDark, SN_THEME_CHANGED_EVENT } from './lib/theme-luminance';
-import { VIEW_MODES, type CommonplaceYear, type Lesson, type UUID, type ViewMode } from './types/commonplace';
+import { LISTS_LESSONS, VIEW_MODES, type CommonplaceYear, type Lesson, type UUID, type ViewMode } from './types/commonplace';
 import { Desk, type DeskPage } from './components/desk/Desk';
 import { EntityWindow } from './components/EntityWindow';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -174,10 +174,11 @@ function App({ store: given }: { store?: YearStore }) {
       if (e.altKey || keysTaken()) return;
       const actions: Record<string, () => void> = {
         '/': () => {
+          if (!LISTS_LESSONS.has(view)) setView('book');
           setSearchOpen(true);
           requestAnimationFrame(() => searchInputRef.current?.focus());
         },
-        i: () => setShowImportantOnly((v) => !v),
+        i: () => LISTS_LESSONS.has(view) && setShowImportantOnly((v) => !v),
         p: togglePaperMode,
         '?': () => setDialog({ kind: 'shortcuts' }),
         n: newLesson,
@@ -197,7 +198,7 @@ function App({ store: given }: { store?: YearStore }) {
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [dialog, kind, searchQuery, store, togglePaperMode, newLesson, openEntity, goWrite]);
+  }, [dialog, kind, view, searchQuery, store, togglePaperMode, newLesson, openEntity, goWrite]);
 
   const shell = (children: React.ReactNode, className = '') => (
     <div className={`app ${dark ? 'cp-dark' : 'cp-light'} ${paperMode ? `cp-paper-mode ${dark ? 'cp-paper-mode-dark' : ''}` : ''} ${className}`}>
