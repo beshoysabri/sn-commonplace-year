@@ -83,6 +83,20 @@ describe('a change from another device', () => {
     expect(y.lessons).toHaveLength(5);
   });
 
+  it('knows the lesson that is typed in the last row by its first save: it has one time of birth', async () => {
+    const app = await openTable();
+    await click(app, 6, TEXT);
+    const born = async (words: string) => {
+      const before = app.sn.saves().length;
+      await app.user.keyboard(words);
+      await waitFor(() => expect(app.sn.saves().length).toBeGreaterThan(before));
+      return lesson(app.saved(), '26#7')!.createdAt;
+    };
+    const first = await born('Written down in two');
+    expect(await born(' goes.')).toBe(first);
+    expect(lesson(app.saved(), '26#7')!.body).toBe('Written down in two goes.');
+  });
+
   it('comes before the lesson that is being typed in the last row', async () => {
     const app = await openTable();
     await click(app, 6, TEXT);

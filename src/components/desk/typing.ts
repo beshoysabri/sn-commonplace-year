@@ -50,6 +50,8 @@ export class Typing {
   /** The year before this step, and as the step left it: the words are always written into the former. */
   private before: CommonplaceYear | null = null;
   private after: CommonplaceYear | null = null;
+  /** When the new lesson came into being: with its first words, however often it is written until he leaves it. */
+  private born: string | null = null;
   /** The last year that had the lesson. */
   private known: CommonplaceYear;
   private last: CommonplaceYear;
@@ -220,7 +222,8 @@ export class Typing {
     }
     if (!this.fresh || !this.text.trim()) return { data: year };
     const at = new Date().toISOString();
-    const added = { ...year, lessons: [...year.lessons, { ...this.fresh, number: nextNumber(year), createdAt: at, updatedAt: at }] };
+    this.born ??= at;
+    const added = { ...year, lessons: [...year.lessons, { ...this.fresh, number: nextNumber(year), createdAt: this.born, updatedAt: at }] };
     const result = setCell(added, this.id, this.column, this.text);
     // A value that is refused adds no lesson either.
     return result.problem && result.data === added ? { ...result, data: year } : result;

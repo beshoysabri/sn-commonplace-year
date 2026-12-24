@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createEmptyYear, createNewLesson, createSampleYear } from './data';
+import { createEmptyYear, createNewLesson, createNewReference, createSampleYear } from './data';
 import { parseMarkdown, serializeMarkdown } from './markdown';
 import { nextNumber } from './numbering';
 import { ensureNamed, removeLessons, renumber, updateLessons } from './ops';
@@ -126,23 +126,78 @@ describe('one note on two devices', () => {
   it('the same words changed on both: the later ones stand, and the others are one press away', () => {
     const { d } = share(createSampleYear(2023));
     const [here, there] = d;
-    here.change(edit('23#1', { reflection: 'Written here.' }));
+    here.change(edit('23#1', { title: 'Written here' }));
     wait(1000);
-    there.change(edit('23#1', { reflection: 'Written there.', title: 'Beasts' }));
+    there.change(edit('23#1', { title: 'Written there', reflection: 'A thought.' }));
     there.sync();
     here.sync(false);
     const { toast } = here.store.getSnapshot();
-    expect(lesson(here.year, '23#1')).toMatchObject({ reflection: 'Written there.', title: 'Beasts' });
+    expect(lesson(here.year, '23#1')).toMatchObject({ title: 'Written there', reflection: 'A thought.' });
     expect(toast).toMatchObject({ text: '23#1 was changed on two devices. The later words are here.', action: { label: 'Take the others' } });
     // Something else is done in the meantime.
     here.change(edit('23#5', { important: true }));
     expect(here.store.getSnapshot().toast).toBe(toast);
     toast!.action!.run();
-    expect(lesson(here.year, '23#1')).toMatchObject({ reflection: 'Written here.', title: 'Beasts' });
+    expect(lesson(here.year, '23#1')).toMatchObject({ title: 'Written here', reflection: 'A thought.' });
     settle(d);
-    expect(lesson(there.year, '23#1').reflection).toBe('Written here.');
+    expect(lesson(there.year, '23#1').title).toBe('Written here');
     here.store.undo();
-    expect(lesson(here.year, '23#1').reflection).toBe('Written there.');
+    expect(lesson(here.year, '23#1').title).toBe('Written there');
+  });
+
+  it('something new written on both, in one field: both of it stays, whichever comes first', () => {
+    for (const first of [0, 1]) {
+      const { d } = share(createSampleYear(2023));
+      const body = lesson(d[0].year, '23#5').body;
+      d[0].change(edit('23#1', { reflection: 'Written on the train.' }));
+      d[0].change(edit('23#5', { body: `${body}\nAnd sleep.` }));
+      d[1].change(edit('23#1', { reflection: 'Thought at home.' }));
+      d[1].change(edit('23#5', { body: `${body} Or walk.` }));
+      d[first].sync();
+      d[1 - first].sync(first === 0);
+      settle(d);
+      for (const x of d) {
+        expect(lesson(x.year, '23#1').reflection).toBe('Thought at home.\n\nWritten on the train.');
+        expect(lesson(x.year, '23#5').body).toBe(`${body} Or walk.\nAnd sleep.`);
+        expect(x.store.getSnapshot().toast).toBeNull();
+      }
+    }
+  });
+
+  it('who goes on writing here gets no answer for it there: what was deleted there stays deleted, and is said when he rests', () => {
+    const { d } = share(createSampleYear(2023));
+    const [here, there] = d;
+    there.change(remove('23#2'));
+    // Fifteen saves here, each of which comes over there before that one has had its turn.
+    for (let i = 1; i <= 15; i++) {
+      here.change(edit('23#5', { reflection: `A thought${' and more'.repeat(i)}.` }));
+      here.sync(true);
+      there.sync(false);
+      wait(2000);
+    }
+    expect(numbers(there.year)).not.toContain('23#2');
+    settle(d);
+    for (const x of d) {
+      expect(numbers(x.year)).toEqual(['23#1', '23#3', '23#4', '23#5']);
+      expect(lesson(x.year, '23#5').reflection).toMatch(/^A thought( and more){15}\.$/);
+    }
+  });
+
+  it('a lesson deleted here stays so when the book it stands in got another name there', () => {
+    const { d } = share(createSampleYear(2023));
+    const [here, there] = d;
+    const book = there.year.references[0];
+    const cited = there.year.lessons.find((l) => l.referenceIds.includes(book.id))!.number;
+    here.change(remove(cited));
+    there.change((y) => ({ ...y, references: [...y.references.map((r) => (r.id === book.id ? { ...r, title: `${r.title}, new edition` } : r)), createNewReference('Another one')] }));
+    there.sync();
+    here.sync(false);
+    settle(d);
+    for (const x of d) {
+      expect(numbers(x.year)).not.toContain(cited);
+      expect(x.year.references.map((r) => r.title)).toContain(`${book.title}, new edition`);
+      expect(x.year.references.map((r) => r.title)).not.toContain(book.title);
+    }
   });
 
   it('a person renamed here keeps the new name when a version with the old one arrives', () => {
@@ -355,9 +410,10 @@ describe('random days with two or three devices', () => {
         const [body, f] = key.split('|');
         // One that was deleted here and changed there is back, as it was there.
         if (gone.has(body)) continue;
-        const l = lessons.find((x) => x.body === body)!;
+        const now = lessons.find((x) => x.body === body)![f as (typeof field)[number]]!;
         // With three, words can arrive by way of the third before the newer ones of the first; there is no time on single fields.
-        expect(d.length === 2 ? values.slice(0, 1) : values, `seed ${seed}: ${key}`).toContain(l[f as (typeof field)[number]]);
+        if (d.length === 2) expect(now, `seed ${seed}: ${key}`).toBe(values[0]);
+        else expect(values.filter((v) => now.includes(v)), `seed ${seed}: ${key}`).not.toEqual([]);
       }
       d.forEach((x) => x.store.dispose());
     }

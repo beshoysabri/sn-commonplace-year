@@ -9,7 +9,7 @@ import type { CommonplaceYear, Lesson, UUID } from '../types/commonplace';
 import { splitSynthesis } from './fragments';
 import { mergeText } from './merge-text';
 import { compareNumbers, numberDispenser, numberKey } from './numbering';
-import { fingerprint, likeness, type Fingerprint } from './similar';
+import { fingerprint, likeness, probablySameName, words, type Fingerprint } from './similar';
 
 interface Entry {
   id: UUID;
@@ -57,6 +57,8 @@ export function adoptIdentity(now: CommonplaceYear, next: CommonplaceYear, base:
     }
   }
 
+  for (const kind of ['sources', 'themes', 'references'] as const) matchRenamed(kind, next, base, ids);
+
   const id = (x: UUID) => ids.get(x) ?? x;
   const same = <T extends Entry>(of: (y: Lists) => T[], fresh: T[]): T[] => {
     const lists = [now, base, all].map(of);
@@ -100,14 +102,53 @@ function matchNames(fresh: Entry[], known: Entry[][], ids: Map<UUID, UUID>) {
     for (const old of list) if (!used.has(old.id)) free.set(nameOf(old), [...(free.get(nameOf(old)) ?? []), old]);
     for (const x of fresh) if (!ids.has(x.id)) pair(x, free.get(nameOf(x))?.shift());
   }
-  // Another name, and all the rest as it was in the same place: renamed there.
-  const was = known[0];
-  if (was.length !== fresh.length) return;
-  fresh.forEach((x, i) => {
-    const old = was[i];
-    const field = 'title' in old ? 'title' : 'name';
-    if (!ids.has(x.id) && !used.has(old.id) && sameContent({ ...old, id: x.id, [field]: '' }, { ...x, [field]: '' })) pair(x, old);
-  });
+}
+
+/** "C. G. Jung" for "Carl Jung", "the path" for "path": a word of it stayed, or it is spelled another way. */
+const isLikeName = (a: string, b: string) => probablySameName(a, b) || words(a).some((w) => w.length > 2 && words(b).includes(w));
+
+const ON = { sources: 'sourceIds', themes: 'themeIds', references: 'referenceIds' } as const;
+/** What every person, theme and book has: it tells nobody from another. */
+const COMMON = new Set(['id', 'name', 'title', 'kind', 'color', 'createdAt', 'updatedAt']);
+
+/**
+ * Whoever and whatever got another name there. One that went and another that
+ * came may look the same, and then what was written about the one must not go
+ * over to the other. So it has to stand in the same place between the others,
+ * and either say the same of itself, on the same lessons or with something of
+ * its own to be known by; or, on the same lessons, have a name like the old one.
+ */
+function matchRenamed(kind: keyof typeof ON, next: Lists, base: Lists, ids: Map<UUID, UUID>) {
+  const [fresh, was] = [next[kind] as Entry[], base[kind] as Entry[]];
+  const taken = new Set(ids.values());
+  if (fresh.every((x) => ids.has(x.id)) || was.every((o) => taken.has(o.id))) return;
+  const [here, there] = [new Set(was.map((o) => o.id)), new Set(ids.values())];
+  /** Which of those that both have stand before and behind it. */
+  const places = (list: Entry[], known: (x: Entry) => UUID | undefined) => {
+    const all = list.map(known);
+    return new Map(list.map((x, i) => [x, `${all.slice(0, i).reverse().find(Boolean) ?? ''}|${all.slice(i + 1).find(Boolean) ?? ''}`]));
+  };
+  const placeNow = places(fresh, (x) => (here.has(ids.get(x.id) ?? '') ? ids.get(x.id) : undefined));
+  const placeWas = places(was, (o) => (there.has(o.id) ? o.id : undefined));
+  const lessons = (y: Lists, x: Entry, idOf: (l: Lesson) => UUID, both: Set<UUID>) =>
+    y.lessons.filter((l) => l[ON[kind]].includes(x.id) && both.has(idOf(l))).map(idOf).sort().join();
+  const inBase = new Set(base.lessons.map((l) => l.id));
+  const inBoth = new Set(next.lessons.map((l) => ids.get(l.id) ?? '').filter((x) => inBase.has(x)));
+  for (const x of fresh) {
+    if (ids.has(x.id)) continue;
+    const old = was.find((o) => {
+      if (taken.has(o.id) || placeWas.get(o) !== placeNow.get(x)) return false;
+      const field = 'title' in o ? 'title' : 'name';
+      const on = lessons(base, o, (l) => l.id, inBoth);
+      const sameLessons = on !== '' && on === lessons(next, x, (l) => ids.get(l.id) ?? '', inBoth);
+      if (!sameContent({ ...o, id: x.id, [field]: '' }, { ...x, [field]: '' })) return sameLessons && isLikeName(nameOf(o), nameOf(x));
+      const itsOwn = Object.entries(o).some(([key, value]) => !COMMON.has(key) && value !== undefined && value !== '');
+      return itsOwn || sameLessons || (was.length === fresh.length && was.indexOf(o) === fresh.indexOf(x));
+    });
+    if (!old) continue;
+    ids.set(x.id, old.id);
+    taken.add(old.id);
+  }
 }
 
 /**
@@ -215,6 +256,8 @@ export function mergeFields<T extends object>(was: T, mine: T, theirs: T, decide
   const w = was as Record<string, unknown>;
   const m = mine as Record<string, unknown>;
   const t = theirs as Record<string, unknown>;
+  // Without what it was, two texts may be the same one, written on and on.
+  const known = Object.keys(w).some((key) => key !== 'id');
   for (const key of new Set([...Object.keys(w), ...Object.keys(m)])) {
     if (equal(w[key], m[key]) || equal(m[key], t[key])) continue;
     let value = m[key];
@@ -223,7 +266,7 @@ export function mergeFields<T extends object>(was: T, mine: T, theirs: T, decide
       else if (NAMES.has(key)) value = mergeNames(w[key] as string[], m[key] as string[], t[key] as string[]);
       else if (isGroup(w[key]) && isGroup(m[key]) && isGroup(t[key])) value = mergeFields(w[key], m[key], t[key], decide);
       else {
-        const together = TEXTS.has(key) && textOf(m[key]) && textOf(t[key]) ? mergeText(textOf(w[key]), textOf(m[key]), textOf(t[key])) : null;
+        const together = known && TEXTS.has(key) && textOf(m[key]) && textOf(t[key]) ? mergeText(textOf(w[key]), textOf(m[key]), textOf(t[key])) : null;
         if (together?.trim()) value = together;
         else if (decide(key, m[key], t[key]) === 'theirs') value = t[key];
       }

@@ -103,6 +103,9 @@ export class YearStore {
   private signs: Sign[];
   private readonly me = newEditor();
   private savedAt = 0;
+  /** Times at which something was done, here or elsewhere. An answer has none of its own. */
+  private readonly deeds = new Set<string>();
+  /** Answers since something was last done. */
   private answers = 0;
   /** What waits to be saved is only for a device that has missed it. */
   private answering = false;
@@ -237,6 +240,8 @@ export class YearStore {
     this.future = [];
     const { signs, homeless, ...read } = readNote(text);
     this.saved = { text, year: read.data, draft: read.draft };
+    this.deeds.clear();
+    this.deeds.add(read.data.updatedAt);
     this.signs = signs;
     this.versions = [{ print: printOf(text), year: read.data, draft: read.draft, signs }];
     this.everything = read.data;
@@ -250,6 +255,7 @@ export class YearStore {
   /** The note as it stands from now on. */
   private keep(text: string, v: Omit<Version, 'print'>) {
     this.saved = { text, year: v.year, draft: v.draft };
+    this.deeds.add(v.year.updatedAt);
     this.signs = joinSigns(this.signs, v.signs);
     this.versions = withVersion(this.versions, { ...v, print: printOf(text) });
     this.everything = withAll(this.everything, v.year);
@@ -277,6 +283,8 @@ export class YearStore {
       this.goBack(text, read);
       return;
     }
+    // He goes on over there: that is not two editors answering each other.
+    if (!this.deeds.has(read.data.updatedAt)) this.answers = 0;
     const { data: now, draft: page } = this.state;
     // Without a version that both had, what is missing in one of them may never have been there: all of it stays.
     const base = baseOf(this.versions, read.signs);
@@ -298,7 +306,7 @@ export class YearStore {
     // Undo stays: it is applied to what is there now (see `revert`).
     this.set({ data: ours ? data : theirs, draft, unsaved: ours && this.state.unsaved });
     if (ours && waiting) this.saveSoon();
-    else if (ours && (this.answers += 1) <= MOST_ANSWERS) this.saveSoon(crossed ? TYPING_DELAY : QUIET + Math.random() * 10_000);
+    else if (ours && this.answers < MOST_ANSWERS) this.saveSoon(crossed ? TYPING_DELAY : QUIET + Math.random() * 10_000);
     else if (this.timer) clearTimeout(this.timer);
     if (was === base) this.tellClashes(clashes);
   }
@@ -359,7 +367,10 @@ export class YearStore {
       const { saved, versions, signs: before } = this;
       this.keep(text, { year: data, draft, signs });
       if (!this.bridge) this.standalone?.save(text);
-      else if (noteId && this.bridge.save(noteId, text, previewOf(data))) this.savedAt = Date.now();
+      else if (noteId && this.bridge.save(noteId, text, previewOf(data))) {
+        this.savedAt = Date.now();
+        if (this.answering) this.answers += 1;
+      }
       else {
         Object.assign(this, { saved, versions, signs: before });
         this.dirty = true;

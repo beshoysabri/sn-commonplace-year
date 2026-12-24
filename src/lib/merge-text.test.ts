@@ -17,10 +17,31 @@ describe('mergeText', () => {
     expect(mergeText('a b c', 'a x c', 'a x c')).toBe('a x c');
   });
 
-  it('gives up where both changed the same words, and where nothing was there before', () => {
+  it('gives up where both changed the same words', () => {
     expect(mergeText('The cat sat', 'The dog sat', 'The cow sat')).toBeNull();
-    expect(mergeText('', 'Mine.', 'Theirs.')).toBeNull();
     expect(mergeText('An old thought of his.', 'Something new.', 'An old thought of his, longer.')).toBeNull();
+  });
+
+  it('keeps both where both wrote something new: in the line, below it, and where nothing was', () => {
+    const both = (was: string, a: string, b: string) => {
+      const merged = mergeText(was, a, b);
+      expect(mergeText(was, b, a)).toBe(merged);
+      return merged;
+    };
+    expect(both('A thought', 'A thought from the train', 'A thought\nAnd a line below.')).toBe('A thought from the train\nAnd a line below.');
+    expect(both('A thought.', 'A thought. Home by six.', 'A thought. Bread!')).toBe('A thought. Bread! Home by six.');
+    expect(both('A thought.', 'A thought.\n\nHome by six.', 'A thought.\n\nBread!')).toBe('A thought.\n\nBread!\n\nHome by six.');
+    expect(both('One.\nTwo.', 'One.\nMine is here.\nTwo.', 'One.\nTheirs.\nTwo.')).toBe('One.\nMine is here.\nTheirs.\nTwo.');
+    expect(both('', 'Home by six.', 'Bread!')).toBe('Bread!\n\nHome by six.');
+    expect(both('الصبر', 'الصبر جميل', 'الصبر\nمفتاح الفرج')).toBe('الصبر جميل\nمفتاح الفرج');
+    expect(both('Bread', 'Bread, salt and water', 'Bread is enough')).toBe('Bread is enough, salt and water');
+    expect(mergeText('It costs 3.5 pounds', 'It costs 3.6 pounds', 'It costs 4.5 pounds')).toBeNull();
+  });
+
+  it('the same thing written twice is not kept twice', () => {
+    expect(mergeText('', 'Home by si', 'Home by six.')).toBe('Home by six.');
+    expect(mergeText('', 'Home by six today.', 'Home by six tomorrow.')).toBeNull();
+    expect(mergeText('So.', 'So. I bought bread and salt.', 'So. I bought bread and sugar.')).toBeNull();
   });
 
   it('comes to the same end from both sides, and leaves nothing out', () => {
