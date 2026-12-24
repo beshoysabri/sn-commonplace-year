@@ -2,7 +2,7 @@
 import { isMonth, readDate } from './dates';
 import { readWorks, type Above } from './lesson';
 import { isOnlyName, nameLine, readCredit } from './names';
-import { isArabic, opensQuote, readLabel, SENTENCE_END, splitItems, splitThemes, unmark, words, type Label } from './text';
+import { isArabic, isBookSource, opensQuote, readLabel, SENTENCE_END, splitItems, splitThemes, unmark, words, type Label } from './text';
 import type { Line, ReadOptions } from './types';
 
 export const isEscaped = (s: string) => s.trimStart().startsWith('\\');
@@ -15,7 +15,8 @@ export function readHead(line: string, year: number): { year: number; theme?: st
   if (!/\d{4}/.test(t) || readDate(t.replace(/^#+\s*/, ''), year)) return null;
   let m = /^#+\s*the commonplace book of (\d{4})(?:\s+—\s+(.+))?$/i.exec(t);
   m ??= /^(?:#+\s*)?(\d{4})(?:\s*[|·:–—-]\s*(\S.*))?$/.exec(t);
-  if (m && words(m[2] ?? '').length <= 4 && isListYear(Number(m[1]))) {
+  // "2024-1" is the number of a lesson.
+  if (m && words(m[2] ?? '').length <= 4 && !/^[\d٠-٩]+$/.test(m[2] ?? '') && isListYear(Number(m[1]))) {
     return { year: Number(m[1]), ...(m[2] ? { theme: m[2].trim() } : {}) };
   }
   m = /^(?:#+\s*)?(?:my\s+)?(?:(\d{4})\s*_?lessons?|lessons?(?:\s+(?:of|from|in))?\s*[:–-]?\s*(\d{4}))\s*:?$/i.exec(t);
@@ -66,10 +67,12 @@ export const isCommonLabel = (line: Line) => {
   return !!label && !!label.value && COMMON.has(label.key);
 };
 
-/** "Who: Kahlil Gibran" on top of several lessons. */
-export function readTopLabel(line: Line, options: ReadOptions): Above | null {
+/** "Who: Kahlil Gibran" on top of several lessons; `beside` are the lines it stands with. */
+export function readTopLabel(line: Line, options: ReadOptions, beside: Line[] = []): Above | null {
   const label = isCommonLabel(line) ? readLabel(line.s)! : null;
   if (!label) return null;
+  const named = beside.some((l) => l !== line && readLabel(l.s)?.key === 'who' && !readLabel(l.s)!.source);
+  if (isBookSource(label, named, options.isKnown, options.isWork)) label.key = 'from';
   if (label.key === 'themes') return { line, gives: { themes: splitThemes(label.value) } };
   if (label.key === 'from') return { line, gives: { from: readWorks(label.value) } };
   if (label.key === 'date') {

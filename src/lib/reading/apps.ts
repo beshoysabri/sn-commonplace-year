@@ -87,7 +87,7 @@ function readClipping(part: Line[], options: ReadOptions, leave: (...lines: Line
     title,
     about,
     place: range ? [Number(range[1]), wholeEnd(range[1], range[2])] : null,
-    block: { lines: text, context: [{ line: part[at], gives, used: true }], ...(note ? { check: 'A note without its highlight' } : {}) },
+    block: { lines: text, context: [{ line: part[at], gives, used: true, own: true }], ...(note ? { check: 'A note without its highlight' } : {}) },
   }];
 }
 

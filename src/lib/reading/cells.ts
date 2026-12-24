@@ -4,8 +4,8 @@
  */
 import { splitSynthesis } from '../fragments';
 import { readDate, writesMonthFirst } from './dates';
-import { readNumberLine } from './marks';
 import { inlineName, isHomely, isOnlyName, readWho } from './names';
+import { readNumberLine } from './numbers';
 import { isArabic, isYes, normalizeBreaks, SENTENCE_END, splitItems, splitThemes, western, words } from './text';
 import type { Field, ReadLesson, ReadOptions } from './types';
 
@@ -161,7 +161,7 @@ export function findTables(lines: string[], options: ReadOptions): Table[] {
     const rows = rowsFromText(lines.join('\n'));
     if (looksLikeCells(rows)) return [{ rows, from: 0, to: lines.length }];
   }
-  return [...barTables(lines), ...tabTables(lines)].sort((a, b) => a.from - b.from);
+  return [...barTables(lines), ...tabTables(lines, options)].sort((a, b) => a.from - b.from);
 }
 
 const BAR_ROW = /^\s*\|(.*)\|\s*$/;
@@ -192,7 +192,7 @@ const barCells = (line: string) =>
     .split(/(?<!\\)\|/)
     .map((c) => c.replace(/\\\|/g, '|').replace(/\s*<br\s*\/?>\s*/gi, '\n').trim());
 
-function tabTables(lines: string[]): Table[] {
+function tabTables(lines: string[], options: ReadOptions): Table[] {
   if (!lines.some((l) => l.includes('\t'))) return [];
   const rows = rowsFromText(lines.join('\n'));
   const isRow = (r: Row | undefined) => !!r && r.cells.length > 1 && !r.cells[0].trimStart().startsWith('\\') && filled(r) >= 2;
@@ -219,7 +219,7 @@ function tabTables(lines: string[]): Table[] {
     .filter((run) => {
       const [from, to] = [run[0].lines[0], run[run.length - 1].lines[1]];
       if (isHeader(run[0].cells) && run.length > 1) return true;
-      if (insideLesson(lines, from)) return false;
+      if (insideLesson(lines, from, options)) return false;
       return run.length > 1 || (!lines[from - 1]?.trim() && !lines[to + 1]?.trim());
     })
     .map((run) => ({ rows: run, from: run[0].lines[0], to: run[run.length - 1].lines[1] + 1 }));
@@ -228,8 +228,8 @@ function tabTables(lines: string[]): Table[] {
 const widest = (rows: Row[]) => Math.max(...rows.map((r) => r.cells.length));
 
 /** Right under the number of a lesson, without a blank line between, stands its text. */
-function insideLesson(lines: string[], from: number): boolean {
-  for (let i = from; i >= 0 && lines[i].trim(); i--) if (readNumberLine(lines[i]) && !lines[i].includes('\t')) return true;
+function insideLesson(lines: string[], from: number, { ownNumber }: ReadOptions): boolean {
+  for (let i = from; i >= 0 && lines[i].trim(); i--) if (readNumberLine(lines[i], ownNumber) && !lines[i].includes('\t')) return true;
   return false;
 }
 
@@ -324,6 +324,9 @@ const isText = (v: string) =>
 
 function fromNames(row: string[]): Array<Column | null> {
   const named = row.map((c) => columnNamed(c));
+  // Beside "Author", "Source" is the book.
+  const source = row.findIndex((c) => /^(sources?|المصدر)$/i.test(c.trim()));
+  if (source >= 0 && !named.includes('from') && named.some((c, i) => c === 'who' && i !== source)) named[source] = 'from';
   const spoken = row.flatMap((c, i) => (!named[i] && LANGUAGE.test(c.trim()) ? [i] : []));
   // Two languages and no "Quote": English is what he reads, the other is where it comes from.
   if (!named.includes('body') && spoken.length > 0) {
@@ -406,8 +409,16 @@ export function lessonsFromRows(rows: Row[], options: ReadOptions): ReadLesson[]
   });
 }
 
+/** "Born 1803 / Died 1882": the small table beside an article holds no lessons. */
+const isFacts = (rows: Row[], year: number) =>
+  rows.every((r) => {
+    const [name, value, more] = r.cells.map((c) => c.trim()).filter(Boolean);
+    return !more && !!value && words(name).length <= 3 && /\p{L}/u.test(name) && /^[\d٠-٩][\d٠-٩\s.,:%–-]*$/.test(value) && !readDate(value, year);
+  });
+
 /** Rows as lessons, and the rows that say nothing about any: no text, and no number to find one by. */
 export function readRows(rows: Row[], options: ReadOptions): { lessons: ReadLesson[]; rest: Row[] } {
+  if (isFacts(rows, options.year)) return { lessons: [], rest: rows };
   const all = lessonsFromRows(rows, options);
   const lessons = all.filter((l) => l.body || l.title || l.original || l.number);
   const there = new Set(lessons.map((l) => l.lines[0]));

@@ -1,4 +1,5 @@
 import type { ISODate } from '../../types/commonplace';
+import type { OwnNumber } from './numbers';
 
 /** A line of the text, and where it stands in it. */
 export interface Line {
@@ -48,6 +49,11 @@ export interface ReadLesson {
   language?: string;
   links?: string[];
   shareable?: boolean;
+  /**
+   * What stood above several lessons and not in this one: a heading, labels on
+   * top. It is in the fields above as well.
+   */
+  inherited?: Pick<ReadLesson, 'who' | 'from' | 'themes' | 'date'>;
   /** Labels that stand there without a value: "Themes:". */
   emptied: Field[];
   /** Fields that were filled by a guess, not by a mark in the text. */
@@ -86,6 +92,9 @@ export interface Reading {
   splits: Split[];
 }
 
+/** What a lesson says in the book. */
+export type InBook = Pick<ReadLesson, 'body' | 'reflection' | 'original'>;
+
 export interface ReadOptions {
   /** The note's year, for dates written without one. */
   year: number;
@@ -96,6 +105,8 @@ export interface ReadOptions {
   /** The same for a theme, and for the title of a book. */
   isTheme?: (name: string) => boolean;
   isWork?: (title: string) => boolean;
+  /** Finds a number that is written the way this year writes its own: "26-1", "Lesson 1". */
+  ownNumber?: OwnNumber;
   /** What the lesson of this number says in the book: where its last text ends, the lesson on the page ends too. */
-  inBook?: (number: string) => Pick<ReadLesson, 'body' | 'reflection' | 'original'> | undefined;
+  inBook?: (number: string) => InBook | undefined;
 }

@@ -6,12 +6,13 @@
 import { readMessage } from './apps';
 import { readDate } from './dates';
 import { readWorks } from './lesson';
-import { isDivider, isNumberLine, readMark } from './marks';
+import { isDivider, readMark } from './marks';
+import { isNumberLine, readDashed, type OwnNumber } from './numbers';
 import { inlineName, isHomely, nameLine, readWho } from './names';
 import { isTagLine, opensQuote, readLabel, splitThemes, tagsBehind, unmark } from './text';
 
 /** Would be read as something else than text, wherever it stands. */
-function isMark(line: string): boolean {
+function isMark(line: string, own?: OwnNumber): boolean {
   const s = line.trim();
   const inside = readMark(line)?.text ?? s;
   return (
@@ -22,7 +23,8 @@ function isMark(line: string): boolean {
     !!nameLine(inside) ||
     (/^-\s/.test(s) && isHomely(inside)) ||
     !!readLabel(s) ||
-    isNumberLine(line) ||
+    isNumberLine(line, own) ||
+    !!readDashed(line) ||
     isDivider(line) ||
     isTagLine(s) ||
     tagsBehind(s).tags.length > 0 ||
@@ -38,10 +40,10 @@ function startsLesson(paragraph: string[]): boolean {
 }
 
 /** The lines of a text, with a backslash in front of those that need one. */
-export function markLines(lines: string[]): string[] {
+export function markLines(lines: string[], own?: OwnNumber): string[] {
   return lines.map((line, i) => {
     if (!line.trim()) return line;
-    if (isMark(line)) return `\\${line}`;
+    if (isMark(line, own)) return `\\${line}`;
     if (i === 0 || lines[i - 1].trim()) return line;
     const end = lines.findIndex((l, k) => k > i && !l.trim());
     return startsLesson(lines.slice(i, end < 0 ? undefined : end)) ? `\\${line}` : line;

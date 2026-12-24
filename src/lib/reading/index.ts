@@ -4,16 +4,18 @@
  * word: what has no place in a lesson is listed, or named in its `checks`.
  */
 import { parseMarkdown } from '../markdown';
-import { numberKey, readNumber } from '../numbering';
+import { numberKey } from '../numbering';
 import { textKey } from '../similar';
 import type { CommonplaceYear } from '../../types/commonplace';
 import { divide } from './divide';
 import { readBlock } from './lesson';
-import { isDivider } from './marks';
+import { isDivider, withoutPictureMarks } from './marks';
+import { ownNumbers } from './numbers';
 import { cleanLines, normalizeBreaks } from './text';
 import type { Line, ReadLesson, ReadOptions, Reading, Split } from './types';
 
-export { isDivider, isNumberLine } from './marks';
+export { isDivider } from './marks';
+export { isNumberLine } from './numbers';
 export type { Field, Line, ReadLesson, ReadOptions, Reading, Split, Work } from './types';
 
 const blank = (l: Line) => !l.s.trim();
@@ -30,9 +32,9 @@ export function knownIn(data: CommonplaceYear, year = data.year): ReadOptions {
     isKnown: knows(data.sources.map((s) => s.name)),
     isTheme: knows(data.themes.map((t) => t.name)),
     isWork: knows(data.references.map((r) => r.title)),
+    ownNumber: ownNumbers(year === data.year ? data : { ...data, year }),
     inBook: (number) => {
-      // "#7" is a place in some list; "24#7" is that lesson.
-      const l = (readNumber(number)?.yy ?? null) === null ? undefined : lessons.get(numberKey(number));
+      const l = lessons.get(numberKey(number));
       return l && { body: l.body, ...(l.reflection ? { reflection: l.reflection } : {}), ...(l.originalText ? { original: l.originalText } : {}) };
     },
   };
@@ -48,7 +50,7 @@ export function readLessons(raw: string, options: ReadOptions): Reading {
   const reading: Reading = { ...(page.year ? { year: page.year } : {}), ...(page.theme ? { theme: page.theme } : {}), lessons: [], leftOut: [...page.left], split: 'one', splits: [] };
   const count = new Map<Split, number>();
   for (const found of page.found) {
-    const lesson = 'lesson' in found ? found.lesson : readBlock(found.block, options);
+    const lesson = 'lesson' in found ? found.lesson : asWritten(readBlock(found.block, options));
     if (!lesson) {
       const { start, head, lines: left } = (found as { block: { start?: Line; head?: Line; lines: Line[] } }).block;
       reading.leftOut.push(...(start ?? head ? [(start ?? head)!] : []), ...left);
@@ -61,6 +63,13 @@ export function readLessons(raw: string, options: ReadOptions): Reading {
   reading.leftOut.push(...page.tops.filter((a) => !a.used).map((a) => a.line));
   reading.lessons.sort((a, b) => a.lines[0] - b.lines[0]);
   return withSplit(withLeftOut(reading, lines), count, page.found.length > 0);
+}
+
+/** The signs the reader put in front of lines for itself go before anybody sees them. */
+function asWritten<T>(x: T): T {
+  if (typeof x === 'string') return withoutPictureMarks(x) as T;
+  if (Array.isArray(x)) return x.map(asWritten) as T;
+  return x && typeof x === 'object' ? (Object.fromEntries(Object.entries(x).map(([k, v]) => [k, asWritten(v)])) as T) : x;
 }
 
 /** Each line that is in no lesson once, in the order of the page, as it stands there. */

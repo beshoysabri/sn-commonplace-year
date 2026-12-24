@@ -12,6 +12,7 @@ import { readMark } from './marks';
 import { inlineName, isHomely, isOnlyName, nameInFront, nameLine, readCredit, readWho, type Inline } from './names';
 import {
   isArabic,
+  isBookSource,
   isQuotation,
   isTagLine,
   isYes,
@@ -28,7 +29,7 @@ import {
   words,
   type Label,
 } from './text';
-import type { Field, Line, ReadLesson, ReadOptions, Split, Work } from './types';
+import type { Field, InBook, Line, ReadLesson, ReadOptions, Split, Work } from './types';
 
 export { isTagLine } from './text';
 
@@ -40,11 +41,15 @@ export interface Above {
   check?: string;
   /** Some lesson took it. Else the line is not part of any. */
   used?: boolean;
+  /** It belongs to this lesson alone: the day of a message, the book of a clipping. */
+  own?: boolean;
 }
 
 /** The lines between two dividers, before anybody looked inside. */
 export interface Block {
   number?: string;
+  /** What the lesson of this number says in the book. */
+  there?: InBook;
   /** What stands behind the number on its line. */
   head?: Line;
   /** The whole line with the number. */
@@ -112,25 +117,18 @@ function saysSomething(out: ReadLesson): boolean {
 /** What a lesson says itself goes before what stands above it; themes add up. */
 function takeFromAbove(out: ReadLesson, above: Above) {
   const { who, from, themes, date } = above.gives;
-  let took = false;
-  if (who?.length && !out.who?.length && !out.whoByQuote) {
-    out.who = who;
-    took = true;
-  }
-  if (from?.length && !out.from) {
-    out.from = from;
-    took = true;
-  }
+  const took: NonNullable<ReadLesson['inherited']> = {};
+  if (who?.length && !out.who?.length && !out.whoByQuote) took.who = out.who = who;
+  if (from?.length && !out.from) took.from = out.from = from;
   if (themes?.length) {
-    out.themes = unique([...(out.themes ?? []), ...themes]);
-    took = true;
+    const more = themes.filter((t) => !out.themes?.includes(t));
+    out.themes = [...(out.themes ?? []), ...more];
+    took.themes = more;
   }
-  if (date && !out.date) {
-    out.date = date;
-    took = true;
-  }
-  if (!took) return;
+  if (date && !out.date) took.date = out.date = date;
+  if (Object.keys(took).length === 0) return;
   above.used = true;
+  if (!above.own) out.inherited = { ...out.inherited, ...took, ...(out.inherited?.themes ? { themes: [...out.inherited.themes, ...(took.themes ?? [])] } : {}) };
   if (!above.check) return;
   out.checks.push(above.check);
   out.guessed.push(...(['who', 'from', 'themes', 'date'] as const).filter((f) => above.gives[f]));
@@ -335,9 +333,9 @@ function readTolerant(out: ReadLesson, block: Block, head: string, options: Read
     }
   }
   pieces = starInFront(out, pieces, isText);
-  if (!pieces.some(isText)) labelAsText(out, pieces, options);
+  if (!pieces.some(isText)) labelAsText(pieces, block, options);
 
-  const { text, long, labelled } = takeLabels(out, pieces, isText, options);
+  const { text, long, labelled } = takeLabels(out, pieces, isText, block, options);
   takeTags(out, text, options, block);
   takeDate(out, text, options);
   let rest = text;
@@ -361,16 +359,20 @@ function readTolerant(out: ReadLesson, block: Block, head: string, options: Read
   if (out.from) out.from = out.from.filter((w, i, all) => all.findIndex((x) => x.title === w.title && x.author === w.author) === i);
 }
 
-/** Names behind "Who:". They don't take the place of a name that stands with its quote. */
+/** Names behind "Who:". Beside a name that stands with its quote they are more people of the lesson. */
 function takeLabelled(out: ReadLesson, labelled: string[], options: ReadOptions) {
   const names = labelled.join('; ');
   if (!out.who?.length && !out.whoByQuote) {
     setNames(out, names, options);
     return;
   }
-  const there = new Set([...(out.who ?? []), ...(out.whoByQuote?.flat() ?? [])]);
-  const more = (readWho(names, 1, options.isKnown, false, options.isWork).who ?? []).filter((n) => !there.has(n));
-  if (more.length > 0) drop(out, `Who: ${more.join('; ')}`);
+  const there = new Set([...(out.who ?? []), ...(out.whoByQuote?.flat() ?? []), ...(out.also ?? [])]);
+  const read = readWho(names, 1, options.isKnown, false, options.isWork);
+  const more = (read.who ?? []).filter((n) => !there.has(n));
+  takeCredit(out, read);
+  if (more.length === 0) return;
+  if (out.whoByQuote) out.also = [...(out.also ?? []), ...more];
+  else out.who = [...(out.who ?? []), ...more];
 }
 
 /** The lines of a lesson without the signs that belong to the list or the quotation around them. */
@@ -440,10 +442,10 @@ function starInFront(out: ReadLesson, pieces: Piece[], isText: (p: Piece) => boo
 }
 
 /** "Note: buy less, choose well." is the text when there is no other. */
-function labelAsText(out: ReadLesson, pieces: Piece[], options: ReadOptions) {
+function labelAsText(pieces: Piece[], block: Block, options: ReadOptions) {
   const named = pieces.some((p) => p.name);
   // Under the number of a lesson of the book, "Note: …" is what to change in it.
-  const known = !!out.number && options.inBook?.(out.number) !== undefined;
+  const known = !!block.there;
   const p = pieces.find(({ label: l }) => {
     if (!l?.value) return false;
     if (l.key === 'date') return !readDate(l.value, options.year, true);
@@ -454,20 +456,23 @@ function labelAsText(out: ReadLesson, pieces: Piece[], options: ReadOptions) {
 }
 
 /** Labels, and the text that goes on under them. */
-function takeLabels(out: ReadLesson, pieces: Piece[], isText: (p: Piece) => boolean, options: ReadOptions) {
+function takeLabels(out: ReadLesson, pieces: Piece[], isText: (p: Piece) => boolean, block: Block, options: ReadOptions) {
   const text: Piece[] = [];
   const long: Record<LongField, string[] | null> = { reflection: null, original: null };
   const labelled: string[] = [];
   let field: LongField | null = null;
   /** The label stands above the text: it ends with its own line or paragraph. */
   let short = false;
+  const named = pieces.some((p) => p.name || (p.label?.key === 'who' && !p.label.source));
   pieces.forEach((p, i) => {
     if (p.label) {
-      const took = takeLabel(out, p.label, p.s, options, false);
+      const book = isBookSource(p.label, named, options.isKnown, options.isWork);
+      if (book && !options.isWork?.(p.label.value)) out.checks.push(`Taken as the book: ${p.label.value}`);
+      const took = takeLabel(out, book ? { ...p.label, key: 'from' } : p.label, p.s, options, false);
       field = took.long ?? null;
       if (took.long) {
         long[took.long] = [...(long[took.long] ?? []), ...(p.label.value ? [unmark(p.label.value)] : [])];
-        short = !text.some((x) => x.s) && pieces.slice(i + 1).some(isText) && !goesOn(out, pieces.slice(i + 1), isText, options);
+        short = !text.some((x) => x.s) && pieces.slice(i + 1).some(isText) && !goesOn(block, pieces.slice(i + 1), isText);
         if (short && p.label.value) field = null;
       }
       if (took.who) labelled.push(...tagged(out, took.who));
@@ -493,8 +498,8 @@ const tagged = (out: ReadLesson, value: string): string[] => {
  * "24#07 / Reflection: … / (a second paragraph)" of a lesson of the book: the
  * paragraph is its text only when it reads like the text the lesson has.
  */
-function goesOn(out: ReadLesson, below: Piece[], isText: (p: Piece) => boolean, options: ReadOptions): boolean {
-  const there = out.number ? options.inBook?.(out.number)?.body : undefined;
+function goesOn(block: Block, below: Piece[], isText: (p: Piece) => boolean): boolean {
+  const there = block.there?.body;
   if (there === undefined || below.some((p) => p.name)) return false;
   const known = new Set(words(there.toLowerCase()));
   const said = words(below.filter(isText).map((p) => p.s).join(' ').toLowerCase());

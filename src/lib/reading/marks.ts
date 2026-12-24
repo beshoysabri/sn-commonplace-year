@@ -1,7 +1,4 @@
-/**
- * What divides a page: dividers, the numbers of lessons, and the marks in
- * front of the items of a list.
- */
+/** What divides a page: lines of dashes and the like, and the marks in front of the items of a list. */
 import { readDate } from './dates';
 import { DIGIT, westernDigits } from './text';
 
@@ -14,51 +11,6 @@ export const isRule = (s: string) => RULE.test(s) || DECORATION.test(s);
 export const isFence = (s: string) => FENCE.test(s);
 export const isLoneHash = (s: string) => LONE_HASH.test(s);
 export const isDivider = (s: string) => isRule(s) || isFence(s) || isLoneHash(s);
-
-// ---------------------------------------------------------------
-// Numbers of lessons
-// ---------------------------------------------------------------
-
-/** "24#07", "- 24#07", "## 24#7 · Title", "**24#12 ⭐ Title**", "1. 24#7", "2024.1", "٢٤#٧" */
-const FULL_NUMBER = new RegExp(
-  `^(\\s*)((?:[-*•●]\\s+|${DIGIT}{1,3}[.)]\\s+)?)((?:#{1,6}\\s+|\\*{1,3})?)` +
-    `(?:(${DIGIT}{4}|${DIGIT}{2})\\s*#\\s*(${DIGIT}{1,4}(?:[a-z](?![a-z])|-${DIGIT}+)?)|((?:20|٢٠)${DIGIT}{2})\\.(${DIGIT}{1,3}))` +
-    '(?=$|[\\s.:·)*★⭐☆])\\*{0,3}[.:)]?\\s*(?:·\\s*)?(.*?)\\*{0,3}\\s*$',
-  'iu',
-);
-/** "#7", "Lesson 7:", "الدرس ٧:" */
-const HASH_NUMBER = new RegExp(
-  `^\\s*(?:\\*\\*)?(?:#\\s?(${DIGIT}{1,3})|(?:lesson|(?:ال)?درس)\\s+#?(${DIGIT}{1,3}))(?=$|[\\s.:)–—*-])[.:)–—*-]*\\s*(.*)$`,
-  'iu',
-);
-/** "Number: 24#7" */
-const NUMBER_LABEL = /^\s*[*_]*(?:number|الرقم)[*_]*\s*:[*_]*\s*(?=\S*[\d٠-٩])/i;
-const ONLY_DIGITS = new RegExp(`^${DIGIT}{1,3}\\s*$`);
-
-export interface NumberLine {
-  number: string;
-  /** What stands behind it on its line. */
-  head: string;
-  /** With its year: "24#7". Without one, "#7" is only a place in a list. */
-  full: boolean;
-  bulleted: boolean;
-}
-
-/** A line that starts a lesson with its number. */
-export function readNumberLine(s: string): NumberLine | null {
-  const label = NUMBER_LABEL.exec(s);
-  const line = label ? s.slice(label[0].length) : s;
-  const full = FULL_NUMBER.exec(line);
-  if (full) {
-    const number = full[4] ? `${full[4]}#${full[5]}` : `${full[6]}.${full[7]}`;
-    return { number: westernDigits(number), head: full[8], full: true, bulleted: !!full[2] };
-  }
-  const hash = HASH_NUMBER.exec(line);
-  if (hash) return { number: westernDigits(hash[1] ?? hash[2]), head: hash[3], full: false, bulleted: false };
-  return label && ONLY_DIGITS.test(line) ? { number: westernDigits(line.trim()), head: '', full: false, bulleted: false } : null;
-}
-
-export const isNumberLine = (s: string) => readNumberLine(s) !== null;
 
 // ---------------------------------------------------------------
 // Marks of a list
@@ -77,8 +29,15 @@ export interface Mark {
   weak: boolean;
 }
 
+/** Stands in front of a line that begins with the same picture as its neighbours; never seen outside the reader. */
+const PICTURE = '\u{e010}';
+/** Pictures that chats use for nothing but this. Any other is his, and stays in the text. */
+const ONLY_BULLETS = '🔹🔸🔷🔶▪▫◾◽◼◻➡👉✔❇✳📌🔵🔴🟢🟡🟠🟣🟤⚫⚪🔘⭕💠';
 /** "o" and "§" are what is left of Word's bullets; a wide space follows them. */
-const BULLET = /^(\s*)([-*•▪▫◦‣⁃∙·+–●○■□▶►➢➤➔✓✔☐☑✅]|[o§](?=\t|\s{2}))\s+(?:\[[ xX]\]\s+)?(\S.*)$/u;
+const BULLET = new RegExp(
+  `^(\\s*)([-*•▪▫◦‣⁃∙·+–●○■□▶►➢➤➔✓✔☐☑✅]|[o§](?=\\t|\\s{2})|${PICTURE}(?:[${ONLY_BULLETS}]\u{fe0f}?)?)\\s+(?:\\[[ xX]\\]\\s+)?(\\S.*)$`,
+  'u',
+);
 const BOX = /^(\s*)(\[[ xX]\])\s+(\S.*)$/;
 /** "1. ", "1) ", "(1) ", "1- ", "1 - ", "1/ ", "1: ", "١- ", "### 1. ", "**1. On beginning**" */
 const NUMBERED = new RegExp(`^(\\s*)(#{1,6}\\s+|\\*\\*)?(\\()?(${DIGIT}{1,3})(\\s*)([.)/:–—-])(\\*\\*)?(\\s*)(\\S.*)$`, 'u');
@@ -107,6 +66,21 @@ export function readMark(s: string): Mark | null {
     weak: !strong,
   };
 }
+
+const STARTS_WITH_PICTURE = /^\s*(?![★⭐☆🌟])(\p{Extended_Pictographic})\u{fe0f}?\s+\S/u;
+
+/** Lines right below each other that begin with the same picture are a list. */
+export function markPictures(lines: string[]): string[] {
+  const pictures = lines.map((s) => (readMark(s) ? undefined : STARTS_WITH_PICTURE.exec(s)?.[1]));
+  return lines.map((s, i) => {
+    const picture = pictures[i];
+    if (!picture || (pictures[i - 1] !== picture && pictures[i + 1] !== picture)) return s;
+    return s.replace(/^\s*/, (space) => `${space}${PICTURE}${ONLY_BULLETS.includes(picture) ? '' : ' '}`);
+  });
+}
+
+/** The same line as he wrote it. */
+export const withoutPictureMarks = (s: string) => s.replace(new RegExp(`${PICTURE} ?`, 'gu'), '');
 
 /** A line without the sign of a list in front. */
 export const withoutMark = (s: string): string => {

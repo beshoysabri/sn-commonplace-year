@@ -124,10 +124,11 @@ export type LabelKey =
  * Our own words, and those that other people and programs use. The borrowed
  * ones are also how sentences begin ("Note: buy less, choose well.").
  */
-const LABELS: Array<{ key: LabelKey; names: string; borrowed?: true }> = [
+const LABELS: Array<{ key: LabelKey; names: string; borrowed?: true; source?: true }> = [
   { key: 'title', names: 'title|العنوان' },
   { key: 'who', names: 'who|authors?|said by|القائل|المؤلف|الكاتب' },
-  { key: 'who', names: 'sources?|speaker', borrowed: true },
+  { key: 'who', names: 'speaker', borrowed: true },
+  { key: 'who', names: 'sources?', borrowed: true, source: true },
   { key: 'also', names: 'also', borrowed: true },
   { key: 'from', names: 'from' },
   { key: 'from', names: 'books?|references?|work|full title|الكتاب|من كتاب|المصدر|المرجع', borrowed: true },
@@ -143,9 +144,10 @@ const LABELS: Array<{ key: LabelKey; names: string; borrowed?: true }> = [
   { key: 'number', names: 'number|الرقم' },
   { key: 'other', names: 'category|url|link|pages?|location|chapter|الصفحة|صفحة|الفصل', borrowed: true },
 ];
-const LABEL_LINES = LABELS.map(({ key, names, borrowed }) => ({
+const LABEL_LINES = LABELS.map(({ key, names, borrowed, source }) => ({
   key,
   borrowed,
+  source,
   pattern: new RegExp(
     `^\\s*(?:[-*•●◦○▪‣·+]\\s+)?[*_]*(?:${names})(?:\\s*\\(([^)]*)\\))?[*_]*\\s*[:：][*_]*(?:\\s+(.*)|\\s*)$`,
     'i',
@@ -159,11 +161,13 @@ export interface Label {
   detail?: string;
   /** Not our word: "Note:" and "Work:" also begin sentences. */
   borrowed?: boolean;
+  /** "Source:" is somebody, or the book beside an "Author:". */
+  source?: boolean;
 }
 
 export function readLabel(line: string): Label | null {
   if (!/[:：]/.test(line)) return null;
-  for (const { key, borrowed, pattern } of LABEL_LINES) {
+  for (const { key, borrowed, source, pattern } of LABEL_LINES) {
     const m = pattern.exec(line);
     if (!m) continue;
     const value = (m[2] ?? '').trim();
@@ -171,10 +175,14 @@ export function readLabel(line: string): Label | null {
     // "Important: call the bank." is a sentence, and so is "Note (to Karim): …".
     if ((key === 'star' || key === 'shareable') && value && !isYes(value) && !isNo(value)) return null;
     if (detail && key !== 'original' && !/^s$/i.test(detail)) return null;
-    return { key, value, ...(detail ? { detail } : {}), ...(borrowed ? { borrowed } : {}) };
+    return { key, value, ...(detail ? { detail } : {}), ...(borrowed ? { borrowed } : {}), ...(source ? { source } : {}) };
   }
   return null;
 }
+
+/** "Source: Walden" names a book: one the year knows, or one beside the name of its author. */
+export const isBookSource = (label: Label, named: boolean, isKnown?: (name: string) => boolean, isWork?: (title: string) => boolean): boolean =>
+  !!label.source && !isKnown?.(label.value) && (named || !!isWork?.(label.value));
 
 export const isYes = (s: string) => /^(yes|true|y|1|x|★|⭐|starred|shareable|نعم)$/i.test(s.trim());
 const isNo = (s: string) => /^(no|false|n|0|private|لا)$/i.test(s.trim());

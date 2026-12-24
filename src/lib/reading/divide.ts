@@ -16,10 +16,11 @@ import { findClippings, messageDay, readClippings, readMessage, withoutCitation,
 import { findTables, readRows, type Table } from './cells';
 import { isMonth, readDate } from './dates';
 import { brokenByPage, readsAsTitle, type Above, type Block, type Habits } from './lesson';
-import { isFence, isLoneHash, isRule, readMark, readNumberLine, withoutMark, type Mark, type NumberLine } from './marks';
+import { isFence, isLoneHash, isRule, markPictures, readMark, withoutMark, type Mark } from './marks';
 import { inlineName, isHomely, isOnlyName, nameInFront, nameLine, readCredit } from './names';
+import { readDashed, readNumberLine, type NumberLine } from './numbers';
 import { isArabic, isOpenQuotation, isQuotation, isTagLine, opensQuote, readLabel, SENTENCE_END, tagsBehind, unmark, words, type Label } from './text';
-import type { Line, ReadLesson, ReadOptions, Split } from './types';
+import type { InBook, Line, ReadLesson, ReadOptions, Split } from './types';
 
 export interface Page {
   options: ReadOptions;
@@ -34,6 +35,8 @@ export interface Page {
   headed?: boolean;
   /** Headings and labels on top. What no lesson took from them is part of none. */
   tops: Above[];
+  /** The years of numbers that stand with a dash behind them: "2024-1", "26-06". */
+  dashed: Set<string>;
 }
 
 const blank = (l: Line | undefined) => !l || !l.s.trim();
@@ -45,7 +48,7 @@ const leave = (page: Page, ...lines: Line[]) => void page.left.push(...lines);
 
 /** `raw` has the same lines with the tabs at their ends, which are empty cells. */
 export function divide(lines: Line[], options: ReadOptions, raw: string[] = text(lines)): Page {
-  const page: Page = { options, found: [], left: [], habits: {}, tops: [] };
+  const page: Page = { options, found: [], left: [], habits: {}, tops: [], dashed: dashedYears(lines, options.year) };
   const own = withoutWrapping(lines);
   if (options.split && options.split !== 'cells') {
     divideAs(options.split, page, listHead(page, own.map(withoutTabs)));
@@ -61,6 +64,24 @@ export function divide(lines: Line[], options: ReadOptions, raw: string[] = text
     }
   });
   return page;
+}
+
+/** The number at the start of a line. */
+function numberOf(page: Page, line: Line): NumberLine | null {
+  if (isEscaped(line.s)) return null;
+  const dashed = readDashed(line.s);
+  return readNumberLine(line.s, page.options.ownNumber) ?? (dashed && page.dashed.has(dashed.year) ? dashed : null);
+}
+
+/** "26-06" is a number in the year 2026, and "2024-1, 2024-2" are some in any year. */
+function dashedYears(lines: Line[], year: number): Set<string> {
+  const found = new Map<string, Set<string>>();
+  for (const { s } of lines) {
+    const n = readDashed(s);
+    if (n) found.set(n.year, (found.get(n.year) ?? new Set()).add(n.number));
+  }
+  const own = [String(year), String(year % 100).padStart(2, '0')];
+  return new Set([...found].filter(([y, numbers]) => own.includes(y) || numbers.size > 1).map(([y]) => y));
 }
 
 /** A page that was copied as a quotation (">" in front of each line), or with Markdown's "\\" at the end of each. */
@@ -113,7 +134,7 @@ const YEAR_TAG = /(?:^|\s)#(20\d\d)\s?_?lessons?\b/i;
 
 function listHead(page: Page, lines: Line[]): Line[] {
   const start = lines.findIndex((l) => !blank(l));
-  const head = readHead(lines[start].s, page.options.year);
+  const head = numberOf(page, lines[start]) ? null : readHead(lines[start].s, page.options.year);
   if (head) {
     page.year = head.year;
     if (head.theme) page.theme = head.theme;
@@ -164,15 +185,15 @@ interface Piece {
 }
 
 function mixed(page: Page, raw: Line[], around: Around) {
-  const { lines, book } = readwise(page, pictureBullets(raw.map((l) => ({ ...l, s: withoutCitation(l.s) }))));
+  const { lines, book } = readwise(page, pictureBullets(page, raw.map((l) => ({ ...l, s: withoutCitation(l.s) }))));
   page.habits = habitsOf(lines, page.options);
   page.headed = lines.some((l, i) => !readMark(l.s) && !!readMark(lines[i + 1]?.s ?? '') && !!headingOf(page, l)?.above.some((a) => a.gives.who && !a.check));
-  let pieces = cut(lines);
+  let pieces = cut(page, lines);
   const context = [...(around.context ?? []), ...book];
   // Labels right above the numbers hold for all of them.
   const top = pieces.length > 1 && !pieces[0].start ? pieces[0].lines.filter((l) => !blank(l)) : [];
   if (top.length > 0 && groupsOf(top).length === 1 && kindOf(page, top) === 'labels') {
-    const read = top.map((l) => ({ line: l, above: readTopLabel(l, page.options) }));
+    const read = top.map((l) => ({ line: l, above: readTopLabel(l, page.options, top) }));
     leave(page, ...read.filter((x) => !x.above).map((x) => x.line));
     const common = read.flatMap((x) => x.above ?? []);
     page.tops.push(...common);
@@ -203,6 +224,7 @@ function mixed(page: Page, raw: Line[], around: Around) {
       const { number } = start;
       const block: Block = {
         number: number.number,
+        there: number.full ? page.options.inBook?.(number.key) : undefined,
         start: start.line,
         head: { s: number.head, n: start.line.n },
         lines: [],
@@ -277,20 +299,20 @@ function withRest(page: Page, split: Split, block: Block, lines: Line[], around:
 /** Paragraphs that nothing shows to be of this lesson, in a list where no other lesson has any. */
 function hasMore(page: Page, block: Block, lines: Line[]): boolean {
   const texts = (groups: Group[]) => groups.filter((g) => kindOf(page, g) === 'text').length;
-  const there = block.number ? page.options.inBook?.(block.number) : undefined;
+  const { there } = block;
   const known = there ? there.body.split(/\n\s*\n/).length + (there.reflection ?? '').split(/\n\s*\n/).length : 1;
   const begun = [...(block.head?.s ? [block.head] : []), ...block.lines].some((l) => !blank(l));
   return texts(groupsOf(lines)) + (begun ? 1 : 0) > known && groupsOf(lines).length > (begun ? 0 : 1);
 }
 
-function cut(all: Line[]): Piece[] {
+function cut(page: Page, all: Line[]): Piece[] {
   const rules = all.some((l) => isRule(l.s) && !/\d/.test(l.s));
   // "- 20 -" alone is a page number that was copied along.
   const lines = rules ? all : all.filter((l) => !isRule(l.s));
   const pieces: Piece[] = [{ start: null, lines: [] }];
   let full = false;
   lines.forEach((line, i) => {
-    const start = startAt(line, blank(lines[i - 1]), full);
+    const start = startAt(page, line, blank(lines[i - 1]), full);
     if (!start) {
       pieces[pieces.length - 1].lines.push(line);
       return;
@@ -302,13 +324,13 @@ function cut(all: Line[]): Piece[] {
   return isEmpty(pieces[0].lines) ? pieces.slice(1) : pieces;
 }
 
-function startAt(line: Line, blankAbove: boolean, inFull: boolean): Start | null {
+function startAt(page: Page, line: Line, blankAbove: boolean, inFull: boolean): Start | null {
   if (isEscaped(line.s)) return null;
   const message = readMessage(line.s);
   if (message) return { kind: 'message', line, message };
-  const number = readNumberLine(line.s);
-  // "#1" inside a lesson with a full number is text, until a blank line stands above it.
-  if (number && (number.full || !inFull || blankAbove)) return { kind: 'number', line, number };
+  const number = numberOf(page, line);
+  // "#1 rule: …" inside a lesson with a full number is text; "#41" alone is a number everywhere.
+  if (number && (number.full || !inFull || blankAbove || !number.head)) return { kind: 'number', line, number };
   if (isFence(line.s)) return { kind: 'fence', line };
   if (isLoneHash(line.s)) return { kind: 'hash', line };
   return isRule(line.s) ? { kind: 'rule', line } : null;
@@ -329,21 +351,21 @@ function message(page: Page, m: Message, line: Line, lines: Line[], all: Message
     return;
   }
   const date = messageDay(m, all, page.options);
-  const day: Above[] = date ? [{ line, gives: { date }, used: true }] : [];
+  const day: Above[] = date ? [{ line, gives: { date }, used: true, own: true }] : [];
   const context = around.context ?? [];
   const block: Block = { start: { s: line.s, n: line.n }, lines: [{ s: m.text, n: line.n }], context: [...day, ...context] };
   // Up to the next message all was sent that day; what stands below the last one may be from anywhere.
-  const rest = inside ? [...day.map((a) => ({ ...a, check: 'Its day is that of the message above it' })), ...context] : context;
+  const rest = inside ? [...day.map((a) => ({ ...a, own: false, check: 'Its day is that of the message above it' })), ...context] : context;
   withRest(page, 'app', block, lines, { ...around, context: rest });
 }
 
 const headingOf = (page: Page, line: Line) => readHeading(line, page.options, page.headed);
 
-/** The same small picture in front of several lines is a bullet. */
-function pictureBullets(lines: Line[]): Line[] {
-  const picture = /^(\s*)(?![★⭐☆🌟])\p{Extended_Pictographic}\u{fe0f}?\s+/u;
-  if (lines.filter((l) => picture.test(l.s) && !readMark(l.s)).length < 2) return lines;
-  return lines.map((l) => ({ ...l, s: l.s.replace(picture, '$1• ') }));
+/** The same small picture in front of lines below each other is a bullet, where no numbers divide the page. */
+function pictureBullets(page: Page, lines: Line[]): Line[] {
+  if (lines.some((l) => numberOf(page, l))) return lines;
+  const marked = markPictures(lines.map((l) => l.s));
+  return lines.map((l, i) => ({ ...l, s: marked[i] }));
 }
 
 /** Names behind a dash at the end of a line, or alone on the last one, are trusted when the list does it again and again. */
@@ -464,7 +486,7 @@ function endOf(page: Page, block: Block, lines: Line[], closed?: Around['closed'
   // Words behind the number that read like a title are not the text yet.
   const head = block.head && !readsAsTitle(unmark(block.head.s).replace(/^[★⭐☆🌟*]\s*/u, ''), block.own) ? [block.head] : [];
   const before = (g: Group): Line[] => [...head, ...block.lines, ...lines.slice(0, at(g))];
-  const there = block.number ? page.options.inBook?.(block.number) : undefined;
+  const { there } = block;
   const indented = groups.length > 0 && /^\s/.test(groups[0][0].s);
   for (let i = 0; i < groups.length; i++) {
     const group = groups[i];
@@ -507,7 +529,7 @@ const repeats = (group: Group, said: Said) =>
   });
 
 /** The lesson of this number says exactly this in the book, so it ends here. */
-function isWhole(lines: Line[], there: Pick<ReadLesson, 'body' | 'reflection' | 'original'>): boolean {
+function isWhole(lines: Line[], there: InBook): boolean {
   const letters = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
   const said = lines.filter((l) => !blank(l)).map((l) => ({ s: l.s, label: isEscaped(l.s) ? null : readLabel(l.s) }));
   const last = said.map((x) => !!x.label).lastIndexOf(true);
@@ -707,7 +729,7 @@ function soft(page: Page, lines: Line[], around: Around) {
   }
   let context = around.context ?? [];
   if (!around.labelled && holdsForAll(page, groups)) {
-    const top = groups[0].flatMap((l) => readTopLabel(l, page.options) ?? []);
+    const top = groups[0].flatMap((l) => readTopLabel(l, page.options, groups[0]) ?? []);
     const said = new Set(top.map((a) => a.line));
     leave(page, ...groups[0].filter((l) => !said.has(l)));
     context = [...top, ...context];
@@ -875,12 +897,18 @@ function paragraphs(page: Page, groups: Group[], around: Around, alone: boolean)
     const { parts, byLine, guess } = partsOf(page, titled(page, unit.lines), alone && units.length === 1);
     const split: Split = byLine ? 'lines' : alone && units.length === 1 && parts.length === 1 ? 'one' : 'paragraphs';
     const numbered = !isEscaped(unit.lines[0].s) && readMark(unit.lines[0].s)?.weak ? 'It may begin with the number of a list' : null;
-    const check = guess ?? unit.check ?? around.check ?? numbered ?? doubt;
+    const check = guess ?? unit.check ?? around.check ?? numbered ?? (holdsList(unit.lines) ? 'Its list may be lessons of their own' : null) ?? doubt;
     parts.forEach((lines, k) => {
       const above = k === 0 && unit.above.length > 0 ? [...unit.above, { s: '', n: unit.above[unit.above.length - 1].n }] : [];
       add(page, split, { lines: [...above, ...lines], context: around.context, ...(check ? { check } : {}) });
     });
   });
+}
+
+/** "What Father used to say / (in the hospital) / - Ask the second question. / - …" */
+function holdsList(lines: Line[]): boolean {
+  const at = lines.findIndex((l) => !isEscaped(l.s) && !!readMark(l.s));
+  return at > 0 && !/[:：]$/.test(lines[at - 1].s.trim()) && lines.slice(at).filter((l) => !isEscaped(l.s) && readMark(l.s)).length > 1;
 }
 
 /** Neither a name nor a label nor a quotation: nothing shows that it is a lesson. */
@@ -993,7 +1021,7 @@ function partsOf(page: Page, lines: Line[], alone: boolean): { parts: Line[][]; 
   const list = seen.filter((x) => x.s);
   const broken = brokenByPage(list.filter((x) => !x.name).map((x) => x.s));
   if (list.length > 1 && !broken && list.filter((x) => x.inline).length > 1) return { parts: byNames(seen), byLine: true };
-  if (alone && list.length > 1 && !broken && list.every((x) => x.text && SENTENCE_END.test(x.s))) {
+  if (alone && list.length > 1 && !broken && list.every((x) => x.text && SENTENCE_END.test(x.s) && !readMark(x.line.s))) {
     return { parts: list.map((x) => [x.line]), byLine: true, guess: 'Divided line by line' };
   }
   // A name between the lines shows that they are several lessons, however even their lengths are.
@@ -1091,19 +1119,19 @@ function byPattern(seen: Seen[]): Line[][] {
 
 /** One lesson for each of something. A line that is only a number stays the number of what follows. */
 function divideAs(split: Split, page: Page, raw: Line[]) {
-  const lines = pictureBullets(raw);
+  const lines = pictureBullets(page, raw);
   page.habits = habitsOf(lines, page.options);
   const alone = (part: Line[], as: Split = split) => {
     const at = part.findIndex((l) => !blank(l));
     if (at < 0) return;
-    const number = readNumberLine(part[at].s);
+    const number = numberOf(page, part[at]);
     const rest = part.slice(at + 1).filter((l) => {
       // A second number has no place in one lesson.
-      const more = readNumberLine(l.s);
+      const more = numberOf(page, l);
       if (more && !more.head) leave(page, l);
       return !(more && !more.head);
     });
-    add(page, as, number ? { number: number.number, start: part[at], head: { s: number.head, n: part[at].n }, lines: rest, own: number.full && !number.bulleted, bulleted: number.bulleted, keepBreaks: number.full } : { lines: [part[at], ...rest] });
+    add(page, as, number ? { number: number.number, there: number.full ? page.options.inBook?.(number.key) : undefined, start: part[at], head: { s: number.head, n: part[at].n }, lines: rest, own: number.full && !number.bulleted, bulleted: number.bulleted, keepBreaks: number.full } : { lines: [part[at], ...rest] });
   };
   if (split === 'one') alone(lines);
   else if (split === 'lines') linesAlone(page, lines).forEach((part) => alone(part));
@@ -1126,7 +1154,7 @@ function linesAlone(page: Page, lines: Line[]): Line[][] {
   for (const line of lines) {
     if (blank(line) || isRule(line.s) || isFence(line.s) || isLoneHash(line.s)) continue;
     const x = see(page, line);
-    const number = readNumberLine(line.s);
+    const number = numberOf(page, line);
     if (parts.length > 0 && (open || (!number && !x.text && !x.inline))) parts[parts.length - 1].push(line);
     else parts.push([line]);
     open = !!number && !number.head;
@@ -1139,7 +1167,7 @@ function paragraphsAlone(page: Page, lines: Line[]): Line[][] {
   let open = false;
   for (const group of groupsOf(lines.filter((l) => !isRule(l.s) && !isFence(l.s)))) {
     const kind = kindOf(page, group);
-    const number = readNumberLine(group[0].s);
+    const number = numberOf(page, group[0]);
     if (kind === 'year') leave(page, ...group);
     else if (parts.length > 0 && !number && (open || kind === 'name' || kind === 'labels')) parts[parts.length - 1].push(...group);
     else parts.push([...group]);
