@@ -383,8 +383,9 @@ function placeAsides(page: Page, items: PlanItem[], leftOut: Line[]): Line[] {
     while (above >= 0 && isAside(page.lines[above])) above -= 1;
     const item = page.lines[above]?.trim() ? items.find((i) => above >= i.source.lines[0] && above <= i.source.lines[1]) : undefined;
     if (item) {
+      const note = a.s.replace(/\.$/, '');
       item.asides.push(a.s);
-      item.notes.push(a.s.replace(/\.$/, ''));
+      if (!item.notes.includes(note)) item.notes.push(note);
     } else left.push(a);
   }
   return left.sort((a, b) => a.n - b.n);

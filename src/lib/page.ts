@@ -242,9 +242,10 @@ function readsAsBefore(before: string, after: string, more: number, data: Common
 
 const LABELS = { title: 'Title', who: 'Who', from: 'From', themes: 'Themes', date: 'Date', links: 'See also', original: 'Original', reflection: 'Reflection' } as const;
 
-/** A lesson of the page in our own form, with everything it says there. */
+/** A lesson of the page in our own form, with everything it says there, and every doubt about it that its card shows. */
 function write(item: PlanItem, r: ReadLesson, number: string, year: number): string {
-  const notes = [...lostWords(r), ...item.asides].map(writeAside);
+  const doubts = item.lesson && item.changes.length === 0 ? lostWords(r) : r.checks;
+  const notes = [...new Set([...doubts, ...item.asides])].map(writeAside);
   const emptied = (Object.keys(LABELS) as Array<keyof typeof LABELS>).filter((f) => r.emptied.includes(f)).map((f) => `${LABELS[f]}:`);
   const add = (text: string, more: string[] = []) => [text, ...emptied, ...more, ...notes].join('\n');
   const reads = (text: string) => {
