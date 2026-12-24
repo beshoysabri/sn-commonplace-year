@@ -248,6 +248,42 @@ describe('a number without a text is that lesson, with these fields only', () =>
   });
 });
 
+describe('a lesson that was brought in ends where it ended then', () => {
+  const LINK = 'A talk worth hearing again.\n\nhttps://example.com/two';
+  let book: CommonplaceYear;
+  beforeEach(() => {
+    book = update(y, '26#17', { reflection: LINK });
+  });
+  /** As a reader would divide it that takes a paragraph of its own for a lesson. */
+  const divided = (text: string): Reading => {
+    const lines = text.split('\n');
+    const cut = lines.indexOf('');
+    const { reflection, ...said } = says(book, '26#17');
+    void reflection;
+    return reading({ ...said, body: lines[1], reflection: 'A talk worth hearing again.', lines: [0, cut - 1] }, { body: lines[cut + 1], lines: [cut + 1, cut + 1] });
+  };
+
+  it('left alone', () => {
+    const text = textOf(book, '26#17');
+    const p = planReading(divided(text), text, book, bring(book, '26#17'));
+    expect(p.items).toMatchObject([{ kind: 'same', number: '26#17', source: { reflection: LINK } }]);
+  });
+
+  it('and with a word of it corrected', () => {
+    const text = textOf(book, '26#17').replace('one sentence', 'one short sentence');
+    const p = planReading(divided(text), text, book, bring(book, '26#17'));
+    expect(p.items).toHaveLength(1);
+    expect(listed(p).map((c) => c[0])).toEqual(['body']);
+    expect(says(applyPlan(book, p).data, '26#17').reflection).toBe(LINK);
+  });
+
+  it('but where he wrote something else below it, the reader has the word', () => {
+    const text = textOf(book, '26#17').replace('https://example.com/two', 'Festina lente.');
+    const p = planReading(divided(text), text, book, bring(book, '26#17'));
+    expect(p.items.map((i) => i.kind)).toEqual(['changed', 'new']);
+  });
+});
+
 describe('numbers are worked out after the renumbering on the page', () => {
   const up = (text: string, from: number, by = 1) =>
     text.replace(/^26#(\d+)/gm, (m, n: string) => (Number(n) >= from ? `26#${String(Number(n) + by).padStart(2, '0')}` : m));
