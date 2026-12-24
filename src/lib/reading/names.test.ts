@@ -91,3 +91,53 @@ describe('who can stand behind a dash', () => {
     }
   });
 });
+
+describe('an Arabic name right behind a quotation', () => {
+  const read = (text: string) => readLessons(text, { year: 2026 }).lessons;
+
+  it.each(['«%q» %n', '«%q.» %n', '«%q» (%n)', '«%q»، %n', '"%q" %n'])('%s: a guess, as Arabic has no capitals to show it', (form) => {
+    const [quote, name] = ['الحياة كد والموت راحة لمن فهم', 'جبران خليل جبران'];
+    const text = form.replace('%q', quote).replace('%n', name);
+    expect(read(text)).toMatchObject([{ body: text.slice(0, text.indexOf(quote) + quote.length + (form.includes('.') ? 2 : 1)), who: [name], checks: ['The name is a guess'] }]);
+  });
+
+  it('three of them below each other are three lessons', () => {
+    const list = '«من جد وجد ومن زرع حصد» علي بن أبي طالب\n«الحياة كد والموت راحة لمن فهم» جبران خليل جبران\n«وما نيل المطالب بالتمني» أحمد شوقي';
+    expect(read(list).map((l) => l.who)).toEqual([['علي بن أبي طالب'], ['جبران خليل جبران'], ['أحمد شوقي']]);
+  });
+
+  it.each(['«لا» جملة كاملة', '«الباب المفتوح رزق للناس» قالت جدتي', '«الصبر مفتاح الفرج دائما» كلام جميل', '«الصبر مفتاح الفرج» هو ما تعلمته من أبي', '«كل شيء بخير» كتبت على الجدار.'])('%s is his own sentence', (text) => {
+    expect(read(text)).toMatchObject([{ body: text, checks: [] }]);
+    expect(read(text)[0].who).toBeUndefined();
+  });
+});
+
+describe('behind a hyphen in Arabic, as in English', () => {
+  const under = (line: string) => readLessons(`26#40\nالصبر مفتاح الفرج\n- ${line}`, { year: 2026 }).lessons[0];
+
+  it.each(['أحمد شوقي', 'علي بن أبي طالب', 'صديق في العمل', 'رجل من القاهرة', 'مثل شعبي'])('%s is somebody', (name) => {
+    expect(under(name)).toMatchObject({ body: 'الصبر مفتاح الفرج', who: [name] });
+  });
+
+  it.each(['في القاهرة', 'كل يوم', 'من أجمل ما سمعت', 'يا سلام', 'اليوم', 'مرة أخرى', 'الحمد لله'])('%s is a word of his', (line) => {
+    expect(under(line).body).toBe(`الصبر مفتاح الفرج\n- ${line}`);
+    expect(under(line).who).toBeUndefined();
+  });
+
+  it('and the line above such a word is no heading, without a number either', () => {
+    expect(readLessons('الصبر مفتاح الفرج\n- في القاهرة', { year: 2026 }).lessons).toMatchObject([{ body: 'الصبر مفتاح الفرج\n- في القاهرة', checks: [] }]);
+    expect(readLessons('أحمد شوقي\n- وما نيل المطالب بالتمني', { year: 2026 }).lessons).toMatchObject([{ body: 'وما نيل المطالب بالتمني', who: ['أحمد شوقي'] }]);
+  });
+
+  it.each([
+    ['- من كتاب النبي', undefined, 'النبي'],
+    ['— من رواية آنا كارنينا', undefined, 'آنا كارنينا'],
+    ['- من كتاب «النبي» لجبران خليل جبران', ['جبران خليل جبران'], 'النبي'],
+    ['- من ديوان «السيف والقلم» للمتنبي', ['المتنبي'], 'السيف والقلم'],
+    ['- from The Prophet', undefined, 'The Prophet'],
+    ['- from “The Prophet” by Kahlil Gibran', ['Kahlil Gibran'], 'The Prophet'],
+  ])('%s names the book', (line, who, title) => {
+    const [l] = readLessons(`“A quotation from a book.”\n${line}`, { year: 2026 }).lessons;
+    expect([l.body, l.who?.length ? l.who : undefined, l.from?.map((w) => w.title), l.checks]).toEqual(['“A quotation from a book.”', who, [title], []]);
+  });
+});

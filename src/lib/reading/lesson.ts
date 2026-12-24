@@ -9,7 +9,7 @@ import type { ISODate } from '../../types/commonplace';
 import { splitSynthesis } from '../fragments';
 import { isMonth, readDate } from './dates';
 import { readMark } from './marks';
-import { inlineName, isArabicName, isHomely, isOfTheCalendar, isOnlyName, isSomebody, nameInFront, nameLine, readCredit, readWho, type Inline } from './names';
+import { inlineName, isArabicName, isClearArabic, isHomely, isOfTheCalendar, isOnlyName, isSomebody, nameInFront, nameLine, readCredit, readWho, type Inline } from './names';
 import {
   isArabic,
   isBookSource,
@@ -468,11 +468,12 @@ function unbulleted(line: string, text: string, above: boolean, pieces: Piece[],
   if (nameLine(text, options.isKnown) && /^[—―–~]/.test(text)) return text;
   if (above && !readLabel(text)) {
     const credit = tagsBehind(text).text;
-    const name = readCredit(credit, options.isKnown).who[0] ?? '';
+    const { who, from } = readCredit(credit, options.isKnown);
+    const [name = ''] = who;
     const last = [...pieces].reverse().find((p) => p.s);
     const quote = !!last && isQuotation(last.s);
     const finished = quote || (!!last && !block.bulleted && SENTENCE_END.test(last.s));
-    const somebody = isOnlyName(name) ? !SENTENCE_END.test(credit) : isArabic(name) ? quote && words(name).length <= 5 && !SENTENCE_END.test(name) : finished && isSomebody(credit);
+    const somebody = isOnlyName(name) ? !SENTENCE_END.test(credit) : isArabic(name) ? quote && isClearArabic(name) : name ? finished && isSomebody(credit) : from.length > 0;
     if (options.isKnown?.(name) || somebody) return `— ${text}`;
   }
   return block.bulleted || readLabel(line) ? text : line;
@@ -769,7 +770,8 @@ function isDialogue(pieces: Piece[], at: number): boolean {
 function nameAlone(quote: Quote, pieces: Piece[], at: number, block: Block, { isKnown }: ReadOptions): 'above' | 'below' | 'perhaps' | null {
   const line = unmark(pieces[at].s);
   const after = pieces[at + 1];
-  if (isMonth(line)) return null;
+  // Behind a hyphen it would have been taken already.
+  if (isMonth(line) || readMark(line)?.kind === 'bullet') return null;
   if (!quote.text.some(Boolean)) {
     if (!after?.s || !opensQuote(after.s) || quote.above) return null;
     const colon = /[:：]$/.test(line);

@@ -27,6 +27,10 @@ const CLAUSES = new Set(
 const ALSO_NAMES = /^(?:Will|May|Can)$/;
 const NO_BODY =
   /^(?:(?:(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day|Today|Tomorrow|Yesterday|Tonight)[.!?…]*|(?:Really|Right|Sure|True|Ready|Enough|Stop|Wait|Listen|Look|Go|Come|Please|Thanks|Well|Exactly|Indeed|Wow|Oh|Ah|Hey|Hello)[.!?…]+)$/;
+const NO_BODY_AR = /^(?:الآن|اليوم|غدا|غدًا|أمس|(?:يوم\s+)?(?:السبت|الأحد|الاثنين|الإثنين|الثلاثاء|الأربعاء|الخميس|الجمعة))[.!؟…]*$/;
+/** An Arabic name does not begin like this: "في القاهرة", "كل يوم", "يا سلام". */
+const REMARK_AR =
+  /^(?:و|ف)?(?:في|من|على|إلى|عن|مع|كل|يا|بلا|بدون|حتى|بعد|قبل|عند|عندما|حين|منذ|دائما|دائمًا|أبدا|أبدًا|أحيانا|أحيانًا|مرة|الحمد)(?=\s|$)/;
 /** Somebody nobody needs to know: "My mother", "A friend at work", "someone on the train". */
 const HOMELY = /^(?:my|our|his|her|their|your|a|an|the|some|someone|somebody|every|everyone|all|one|another|old|not|only|just)\b/i;
 /** Small words inside names: "Ludwig van Beethoven", "Augustine of Hippo". */
@@ -175,6 +179,12 @@ function commaIn(s: string): number {
 const LIFE_YEARS =
   /\s?\(\s*(?:(?:b|c|ca|born)\.?\s*)?(?:AD\s*)?\d{1,4}\s*(?:BCE?|CE|AD)?\s*[–-]\s*(?:(?:c|d)\.\s*)?(?:AD\s*)?\d{1,4}\s*(?:BCE?|CE|AD)?\s*\)|\s?\(\s*(?:b|c|d|ca|born|died)\.?\s*\d{1,4}\s*(?:BCE?|CE|AD)?\s*\)/gi;
 
+/** "«النبي» لجبران خليل جبران", "«الشوقيات» للشاعر أحمد شوقي": the book, and whose it is. */
+function bookOf(text: string): Required<Pick<Work, 'title' | 'author'>> | null {
+  const m = /^["“«]([^"”»]+)["”»]\s*(لـ\s*|ل(?=\p{L})|(?:بقلم|تأليف)\s+)(\S.*)$/u.exec(text);
+  return m && { title: m[1].trim(), author: m[2] === 'ل' && m[3].startsWith('ل') ? `ا${m[3]}` : m[3] };
+}
+
 /** One name with its work: "Marcus Aurelius, Meditations, V.16", "Walden by Henry David Thoreau". */
 export function readCredit(raw: string, isKnown?: Knows, isWork?: Knows): Credit {
   const whole = (name: string): Credit => ({ who: name ? [name] : [], from: [], dropped: [], unsure: [] });
@@ -190,12 +200,15 @@ export function readCredit(raw: string, isKnown?: Knows, isWork?: Knows): Credit
     const author = titled[2].trim();
     return { ...whole(author), from: [{ title: titled[1].trim(), author }] };
   }
+  const named = /^من\s+(?:كتاب|رواية|ديوان|مسرحية|قصيدة)\s+(.+)$/u.exec(s)?.[1];
+  const written = named && bookOf(named);
+  if (written) return { ...whole(written.author), from: [written] };
   // "from The Prophet", "من كتاب النبي": the book, and nobody. "from Mum" may be anybody.
-  const [, book = ''] = /^from\s+(?=["“«*_]?\p{L})(.+)$/iu.exec(s) ?? /^من\s+(?:كتاب|رواية|ديوان|مسرحية|قصيدة)\s+(.+)$/u.exec(s) ?? [];
+  const book = named ?? /^from\s+(?=["“«*_]?\p{L})(.+)$/iu.exec(s)?.[1] ?? '';
   const first = unmark(book).replace(/[,،].*$/, '');
   if (book && (isArabic(plain) || isWork?.(first) || /^["“«*_]/.test(book) || (/^\p{Lu}/u.test(book) && !isOnlyName(first)))) {
     const work = readWork(book, isWork);
-    if (work.title) return { ...whole(''), from: [{ title: work.title, ...(work.year !== undefined ? { year: work.year } : {}) }], dropped: work.dropped, unsure: work.sure ? [] : [work.title] };
+    if (work.title) return { ...whole(''), from: [{ title: work.title, ...(work.year !== undefined ? { year: work.year } : {}) }], dropped: work.dropped, unsure: work.sure || named ? [] : [work.title] };
   }
   const dropped: string[] = [];
   // "Augustus (@augustus) March 14, 2024": the name of a post
@@ -285,7 +298,7 @@ function couldBeSomebody(t: string, isKnown?: Knows, own = false): boolean {
   if (list.length === 0 || list.length > 20 || /[:：]$/.test(said) || !/[\p{L}\p{N}]/u.test(said)) return false;
   if (list.length > 14 && !/^[\p{Lu}\p{Script=Arabic}]/u.test(said)) return false;
   if (ALSO_NAMES.test(said)) return true;
-  if (NO_BODY.test(said) || readDate(said, 2000)) return false;
+  if (NO_BODY.test(said) || NO_BODY_AR.test(said) || readDate(said, 2000)) return false;
   const first = list[0].replace(/[^\p{L}'’]/gu, '').replace('’', "'").toLowerCase();
   // The full stop of "(attrib.)" does not end a sentence.
   const end = said.replace(/(\S)\s*[([][^()[\]]*[)\]]$/, '$1');
@@ -322,13 +335,17 @@ export function nameLine(line: string, isKnown?: Knows, own = false): string | n
   // Between two dashes stands an aside, not a name.
   if (!m || /\s[—–―-]+$/.test(m[1]) || !couldBeCredit(m[1], isKnown, own)) return null;
   if (/^[—―–~ـ]|^--/.test(line)) return m[1];
-  // A hyphen is also a bullet: only a clear name counts, and none ends with a comma.
+  // A hyphen is also a bullet: only a clear name counts, or "from The Prophet", and none ends with a comma.
   const clear = !/[,،]$/.test(m[1]) && partsOf(m[1]).every((part) => {
-    const name = readCredit(part, isKnown).who[0] ?? '';
-    return isKnown?.(name) || isOnlyName(name.replace(/,\s*(?:Jr|Sr)\.?$/, '')) || isVerse(name) || (isArabic(name) && words(name).length <= 6 && !SENTENCE_END.test(name));
+    const { who, from } = readCredit(part, isKnown);
+    const [name = ''] = who;
+    return isKnown?.(name) || isOnlyName(name.replace(/,\s*(?:Jr|Sr)\.?$/, '')) || isVerse(name) || isClearArabic(name) || (!name && from.length > 0);
   });
   return clear ? m[1] : null;
 }
+
+/** What may be an Arabic name behind a hyphen. */
+export const isClearArabic = (name: string) => isArabic(name) && words(name).length <= 6 && !SENTENCE_END.test(name) && !REMARK_AR.test(name);
 
 /**
  * "- Aristotle" under a text: behind the hyphen stands a name and nothing
@@ -378,7 +395,7 @@ export function inlineName(line: string, options: InlineOptions = {}): Inline | 
   const end = quoteEnd(line);
   const close = end > 0 ? end + (/^(?:\[\d+\]|[¹²³⁰⁴-⁹]+)/.exec(line.slice(end))?.[0].length ?? 0) : 0;
   if (close > 0) {
-    const found = afterQuotation(line.slice(close).trim(), options);
+    const found = afterQuotation(line.slice(close).trim(), line.slice(0, close), options);
     if (found) return { text: line.slice(0, close), ...found };
   }
   const sentence = new RegExp(`^(.*[.!?…؟]["”“»’']?)\\s*${DASH}\\s*(\\S.*)$`).exec(line);
@@ -399,11 +416,13 @@ export function inlineName(line: string, options: InlineOptions = {}): Inline | 
 }
 
 /** What stands between the closing mark and the end of the line. */
-function afterQuotation(tail: string, { isKnown }: InlineOptions): Omit<Inline, 'text'> | null {
+function afterQuotation(tail: string, quotation: string, { isKnown }: InlineOptions): Omit<Inline, 'text'> | null {
   if (!tail) return null;
   const dashed = DASH_LINE.exec(tail);
   if (dashed) return behind(dashed[1], true, isKnown, true);
   const bracket = /^[([]([^()[\]]+)[)\]]$/.exec(tail);
+  const bare = bracket?.[1] ?? tail.replace(/^[،,|]\s*/, '');
+  if (opensQuote(quotation) && words(quotation).length > 2 && isArabicSomebody(bare, isKnown)) return { credit: bare, guess: true };
   if (bracket) {
     const name = readCredit(bracket[1], isKnown).who[0] ?? '';
     return couldBeCredit(bracket[1], isKnown) && (isOnlyName(name) || isKnown?.(name)) ? { credit: bracket[1] } : null;
@@ -414,6 +433,13 @@ function afterQuotation(tail: string, { isKnown }: InlineOptions): Omit<Inline, 
     return isOnlyName(name) || isKnown?.(name) ? { credit: by[1], ...(/^by/i.test(tail) ? {} : { guess: true }) } : null;
   }
   return behind(tail, false, isKnown);
+}
+
+const ARABIC_SAYS = /^(?:و|ف)?(?:قال|قالت|يقول|تقول|كتب|كتبت|هكذا|هذا|هذه|ذلك|تلك|كما|كلام|كلمة|كلمات|جملة|عبارة)(?=\s)/;
+/** "علي بن أبي طالب" right behind a quotation. Without a dash or a capital that is a guess; "قالت جدتي" and "كلام جميل" are none. */
+function isArabicSomebody(text: string, isKnown?: Knows): boolean {
+  const name = readCredit(text, isKnown).who[0] ?? '';
+  return isArabic(name) && /^\p{L}/u.test(text) && words(name).length > 1 && isArabicName(name) && !ARABIC_SAYS.test(name) && !isKnown?.(name) && couldBeCredit(text, isKnown);
 }
 
 /** The words behind the last dash of a line without a full stop: somebody, or the end of the sentence? */
