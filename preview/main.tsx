@@ -110,7 +110,8 @@ function Page({ store, onAgain }: { store: YearStore; onAgain: () => void }) {
             <li><b>Every window saves by itself</b>, also for people, themes, books and the year. Undo takes it back.</li>
             <li><b>On the phone</b> the Write page leads to Check first; nothing goes in before you have seen it.</li>
             <li><b>Lists from WhatsApp, Kindle, spreadsheets and chats</b> are read with more care, in Arabic too. What is not understood is shown, never dropped.</li>
-            <li><b>The same note open on two devices:</b> both changes stay. This can’t be tried here, only in Standard Notes.</li>
+            <li><b>A lesson you leave out</b> stays on the page, and stays left out until you take it.</li>
+            <li><b>The same note open on two devices:</b> what you wrote on each stays, also in the same text. This can’t be tried here, only in Standard Notes.</li>
             <li><b>A note with a damaged line</b> opens whole. In the live version it can open empty.</li>
           </ul>
 
