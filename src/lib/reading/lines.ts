@@ -21,18 +21,26 @@ interface Seen {
   text: boolean;
 }
 
-export function partsOf(page: Page, lines: Line[], alone: boolean): { parts: Line[][]; byLine: boolean; guess?: string } {
+/** The lines of one lesson, and why they may be meant otherwise. */
+interface Part {
+  lines: Line[];
+  check?: string;
+}
+
+const BY_LINE = 'Divided line by line';
+
+export function partsOf(page: Page, lines: Line[], alone: boolean): { parts: Part[]; byLine: boolean } {
   const seen = lines.map((line) => see(page, line));
   findNames(page, seen);
   const list = seen.filter((x) => x.s);
   const broken = brokenByPage(list.filter((x) => !x.name).map((x) => x.s));
   if (list.length > 1 && !broken && list.filter((x) => x.inline).length > 1) return { parts: byNames(seen), byLine: true };
   if (alone && list.length > 1 && !broken && list.every((x) => x.text && SENTENCE_END.test(x.s) && !readMark(x.line.s))) {
-    return { parts: list.map((x) => [x.line]), byLine: true, guess: 'Divided line by line' };
+    return { parts: list.map((x) => ({ lines: [x.line], check: BY_LINE })), byLine: true };
   }
   // A name between the lines shows that they are several lessons, however even their lengths are.
   const last = list.map((x) => x.text).lastIndexOf(true);
-  return { parts: broken && !list.slice(0, last).some((x) => x.name) ? [lines] : byPattern(seen), byLine: false };
+  return { parts: broken && !list.slice(0, last).some((x) => x.name) ? [{ lines }] : byPattern(seen), byLine: false };
 }
 
 export function see(page: Page, line: Line): Seen {
@@ -65,22 +73,26 @@ function findNames(page: Page, seen: Seen[]) {
 }
 
 /** Each line that ends with a name ends a lesson; a verse goes on until its last line. */
-function byNames(seen: Seen[]): Line[][] {
-  const parts: Line[][] = [];
+function byNames(seen: Seen[]): Part[] {
+  const parts: Part[] = [];
   let open = false;
   for (const x of seen) {
     if (!x.s) continue;
     const before = parts[parts.length - 1];
-    if (before && (!x.text || (open && !x.opens))) before.push(x.line);
-    else parts.push([x.line]);
+    if (before && (!x.text || (open && !x.opens))) before.lines.push(x.line);
+    else parts.push({ lines: [x.line], check: BY_LINE });
+    // One without a name may just as well be his word on the one above.
+    if (x.name || x.inline || x.front) delete parts[parts.length - 1].check;
     open = x.text && !x.inline && !SENTENCE_END.test(x.s);
   }
   return parts;
 }
 
 /** Text and name, text and name; or labels above each text, or below each. */
-function byPattern(seen: Seen[]): Line[][] {
-  const parts: Line[][] = [];
+function byPattern(seen: Seen[]): Part[] {
+  const parts: Part[] = [];
+  /** Those with a name, those with words below it, and those whose first line is a sentence with another one below. */
+  const [named, thought, long] = [new Set<Part>(), new Set<Part>(), new Set<Part>()];
   let has = { text: false, name: false, labels: new Set<Label['key']>(), long: false };
   const labelsFirst = !!seen.find((x) => x.s)?.label;
   const nameAhead = (i: number) => {
@@ -104,17 +116,29 @@ function byPattern(seen: Seen[]): Line[][] {
   };
   seen.forEach((x, i) => {
     if (parts.length === 0 || starts(x, i)) {
-      parts.push([]);
+      parts.push({ lines: [] });
       has = { text: false, name: false, labels: new Set(), long: false };
     }
-    parts[parts.length - 1].push(x.line);
+    const part = parts[parts.length - 1];
+    part.lines.push(x.line);
+    if (x.text && has.name && has.labels.size === 0) thought.add(part);
+    if (x.text && has.text && !has.name && !x.opens && SENTENCE_END.test(part.lines[0].s.trim())) long.add(part);
     if (x.label) {
       has.labels.add(x.label.key);
       has.long = has.text && (x.label.key === 'reflection' || x.label.key === 'original');
       if (x.label.key === 'text') has.text = true;
     }
-    if (x.name || x.inline || x.front) has.name = true;
+    if (x.name || x.inline || x.front) {
+      has.name = true;
+      named.add(part);
+    }
     if (x.text) has.text = true;
+  });
+  // Where only some have words below the name, they may be a lesson of their own.
+  if (named.size > thought.size) thought.forEach((part) => (part.check = 'The words below the name are taken as the reflection'));
+  // "— Virgil / On the bus. / Simplify, simplify. / — Thoreau"
+  parts.forEach((part, k) => {
+    if (long.has(part) && named.has(part) && k > 0 && named.has(parts[k - 1])) part.check ??= 'Its first line may belong to the lesson above';
   });
   return parts;
 }

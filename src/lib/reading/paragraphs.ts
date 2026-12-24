@@ -50,14 +50,15 @@ export function paragraphs(page: Page, groups: Group[], around: Around, alone: b
       leave(page, ...unit.lines);
       return;
     }
-    const { parts, byLine, guess } = partsOf(page, titled(page, unit.lines), alone && units.length === 1);
+    const top = titled(page, unit.lines);
+    const { parts, byLine } = partsOf(page, top.lines, alone && units.length === 1);
     const split: Split = byLine ? 'lines' : alone && units.length === 1 && parts.length === 1 ? 'one' : 'paragraphs';
     const numbered = !isEscaped(unit.lines[0].s) && readMark(unit.lines[0].s)?.weak ? 'It may begin with the number of a list' : null;
     const listed = parts.length === 1 && holdsList(page, unit.lines) ? 'Its list may be lessons of their own' : null;
-    const check = guess ?? unit.check ?? around.check ?? numbered ?? listed ?? doubt;
-    parts.forEach((lines, k) => {
+    const check = top.check ?? unit.check ?? around.check ?? numbered ?? listed ?? doubt;
+    parts.forEach(({ lines, check: own }, k) => {
       const above = k === 0 && unit.above.length > 0 ? [...unit.above, { s: '', n: unit.above[unit.above.length - 1].n }] : [];
-      add(page, split, { lines: [...above, ...lines], context: around.context, ...(check ? { check } : {}) });
+      add(page, split, { lines: [...above, ...lines], context: around.context, ...((own ?? check) ? { check: (own ?? check)! } : {}) });
     });
   });
 }
@@ -142,14 +143,18 @@ function loneName(page: Page, group: Group, next: Group | undefined, last: Unit)
 }
 
 /** "## On patience" or "**On patience**" above a text is its title, or says who, or when. */
-function titled(page: Page, lines: Line[]): Line[] {
+function titled(page: Page, lines: Line[]): { lines: Line[]; check?: string } {
   const [first, ...rest] = lines;
   const s = first.s.trim();
   const marked = /^#{1,6}\s+\S/.test(s) || /^(?:\*\*[^*]+\*\*|__[^_]+__)$/.test(s);
-  if (!marked || rest.length === 0 || !look(page, rest).text) return lines;
+  if (!marked || rest.length === 0 || !look(page, rest).text) return { lines };
   const t = headingText(s);
-  if (readDate(t, page.options.year)) return [{ ...first, s: t }, ...rest];
-  const heading = headingOf(page, first);
-  if (heading?.above[0]?.gives.who && !look(page, rest).name) return [{ ...first, s: `Who: ${t}` }, ...rest];
-  return readsAsTitle(t) ? [{ ...first, s: `Title: ${t}` }, ...rest] : lines;
+  if (readDate(t, page.options.year)) return { lines: [{ ...first, s: t }, ...rest] };
+  const who = headingOf(page, first)?.above[0]?.gives.who?.[0];
+  if (who && !look(page, rest).name) {
+    // "Late Bloomers" looks like a name as well.
+    const sure = page.options.isKnown?.(who) || opensQuote(unmark(rest[0].s.trim()));
+    return { lines: [{ ...first, s: `Who: ${t}` }, ...rest], ...(sure ? {} : { check: `Taken as the name: ${t}` }) };
+  }
+  return { lines: readsAsTitle(t) ? [{ ...first, s: `Title: ${t}` }, ...rest] : lines };
 }

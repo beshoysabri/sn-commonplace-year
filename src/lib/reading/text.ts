@@ -228,6 +228,8 @@ export const splitItems = (text: string, signs: string): string[] => splitMarked
 
 /** Themes as people write them after a label: with commas, semicolons or hash signs. */
 export function splitThemes(text: string): string[] {
+  // "_fear, trembling_, _path_", as our readable file writes them.
+  if (/^(?:_[^_]+_\s*(?:[,،]\s*|$))+$/.test(text.trim())) return [...text.matchAll(/_([^_]+)_/g)].map((m) => m[1].trim());
   const signs = /[,،;؛]/.test(text) ? ',،;؛' : /\s[|/]\s/.test(text) ? '|/' : ',';
   return splitMarked(text, signs).flatMap(({ text: item, quoted }) => {
     if (quoted) return [item];

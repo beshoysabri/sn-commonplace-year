@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { randomList } from '../../test/randomList';
 import { randomYear } from '../../test/randomYear';
 import { seeded } from '../../test/random';
+import { createEmptyYear } from '../data';
+import { markdownText } from '../export-md';
 import { lessonsToText, lessonToText, readOwn, writeLesson, writeWho } from '../lesson-text';
 import { numberWriter } from '../numbering';
+import { applyPlan, makePlan } from '../plan';
 import { knownIn, lessonOf, readLessons, type ReadLesson } from './index';
 import { isPlainName, markLines } from './own';
 
@@ -60,6 +64,18 @@ describe('our own text, read like any other list', () => {
       const there = y.lessons.map((l) => ({ ...lessonOf(y, l.id), number: undefined })).filter((l) => l.body.trim());
       const read = readLessons(there.map((l) => writeLesson(l, y.year)).join('\n\n'), { year: y.year });
       expect(read.lessons.map(said), `seed ${seed}`).toEqual(there.map(said));
+    }
+  });
+
+  it('and the readable file of a year, letter and all', () => {
+    for (let seed = 1; seed <= 60; seed++) {
+      const empty = createEmptyYear(2024);
+      const { data } = applyPlan(empty, makePlan(randomList(seeded(seed), ['ours'], 1).text, empty));
+      const y = { ...data, theme: 'PATH', summary: 'A year of walking.\n\nسنة من المشي.' };
+      const read = readLessons(markdownText(y, { scope: 'all', variant: 'readable' }), { year: 2024 });
+      // A star is not written in it.
+      expect(read.lessons.map(said), `seed ${seed}`).toEqual(y.lessons.map((l) => said({ ...lessonOf(y, l.id), important: false })));
+      expect(read.leftOut.map((l) => l.s)).toEqual(['A year of walking.', 'سنة من المشي.']);
     }
   });
 

@@ -55,11 +55,14 @@ export function readNumberLine(s: string, own?: OwnNumber): NumberLine | null {
   return { number: westernDigits(short), key: westernDigits(short), head: hash?.[3] ?? '', full: false, bulleted: false };
 }
 
-/** "26-06": the number of a lesson where the page or the year shows that 26 is one. */
+/**
+ * "26-06": the number of a lesson where the page or the year shows that 26 is
+ * one. It is 26#06, as everywhere else in the plugin.
+ */
 export function readDashed(s: string): (NumberLine & { year: string }) | null {
   const m = DASHED.exec(s);
   if (!m) return null;
-  const number = westernDigits(`${m[1]}-${m[2]}`);
+  const number = westernDigits(`${m[1].slice(-2)}#${m[2]}`);
   return { number, key: number, head: m[3], full: true, bulleted: false, year: westernDigits(m[1]) };
 }
 

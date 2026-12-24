@@ -11,8 +11,8 @@
  * It was worked out on the texts in reading.corpus.json; change it only with
  * them passing.
  */
-import { findClippings, messageDays, readClippings, readMessage, withoutCitation, type Message } from './apps';
-import { isEscaped, isTalk, readHead, readTopLabel } from './around';
+import { findClippings, messageDays, readClippings, readExcerpts, readMessage, withoutCitation, type Message } from './apps';
+import { isEscaped, isOurHead, isTalk, readHead, readTopLabel } from './around';
 import { findTables, readRows, type Table } from './cells';
 import { divideAs } from './chosen';
 import { endOf } from './ends';
@@ -102,6 +102,7 @@ function listHead(page: Page, lines: Line[]): Line[] {
   const start = lines.findIndex((l) => !blank(l));
   const head = numberOf(page, lines[start]) ? null : readHead(lines[start].s, page.options.year);
   if (head) {
+    page.ours = isOurHead(lines[start].s);
     page.year = head.year;
     if (head.theme) page.theme = head.theme;
   }
@@ -125,7 +126,8 @@ interface Piece {
 
 /** Numbers, messages, lines of dashes, and whatever stands between them. */
 function mixed(page: Page, raw: Line[], around: Around) {
-  const { lines, book } = readwise(page, pictureBullets(page, raw.map((l) => ({ ...l, s: withoutCitation(l.s) }))));
+  const cited = readExcerpts(raw, (...lines) => leave(page, ...lines)).map((l) => ({ ...l, s: withoutCitation(l.s) }));
+  const { lines, book } = readwise(page, pictureBullets(page, cited));
   page.habits = habitsOf(lines, page.options);
   page.headed = lines.some((l, i) => !readMark(l.s) && !!readMark(lines[i + 1]?.s ?? '') && !!headingOf(page, l)?.above.some((a) => a.gives.who && !a.check));
   const { pieces, top } = withoutTop(page, cut(page, lines));
@@ -133,6 +135,7 @@ function mixed(page: Page, raw: Line[], around: Around) {
   const dayOf = messageDays(pieces.flatMap((p) => (p.start?.kind === 'message' ? [p.start.message] : [])), page.options);
   const numbered = pieces.some((p) => p.start?.kind === 'number');
   const closed = closedBy(pieces);
+  const odd = oddOnes(pieces);
   const divided = numbered || rulesDivide(page, pieces);
   let fences = 0;
 
@@ -148,7 +151,7 @@ function mixed(page: Page, raw: Line[], around: Around) {
       outside: fences > 0 && fences % 2 === 0,
       attached: next?.kind === 'number' && !blank(piece.lines[piece.lines.length - 1]),
       own: next?.kind === 'number' && next.number.full && !next.number.bulleted,
-      closed: start && next && kindOfStart(start) === kindOfStart(next) ? undefined : closed.get(kindOfStart(start ?? next)),
+      closed: odd.has(piece) ? 'perhaps' : start && next && kindOfStart(start) === kindOfStart(next) ? undefined : closed.get(kindOfStart(start ?? next)),
     };
     if (start?.kind === 'number') {
       const { number } = start;
@@ -200,6 +203,17 @@ function closedBy(pieces: Piece[]): Map<ReturnType<typeof kindOfStart>, Around['
     closed.set(kind, kind === 'message' || (kind === 'place' && inside.length > 1) ? 'ends' : 'perhaps');
   }
   return closed;
+}
+
+/** Of three lessons or more of one kind the only one with a blank line inside: something else may have got in there. */
+function oddOnes(pieces: Piece[]): Set<Piece> {
+  const odd = new Set<Piece>();
+  for (const kind of ['number', 'place', 'hash'] as const) {
+    const inside = pieces.filter((p, i) => kindOfStart(p.start) === kind && kindOfStart(pieces[i + 1]?.start) === kind);
+    const more = inside.filter((p) => groupsOf(p.lines).length > 1);
+    if (inside.length > 2 && more.length === 1) odd.add(more[0]);
+  }
+  return odd;
 }
 
 /** Readwise: a head with the author and the title, then "## Highlights". */

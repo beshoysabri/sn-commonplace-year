@@ -9,7 +9,7 @@ import type { ISODate } from '../../types/commonplace';
 import { splitSynthesis } from '../fragments';
 import { readDate } from './dates';
 import { readMark } from './marks';
-import { inlineName, isHomely, isOnlyName, nameInFront, nameLine, readCredit, readWho, type Inline } from './names';
+import { inlineName, isHomely, isOfTheCalendar, isOnlyName, nameInFront, nameLine, readCredit, readWho, type Inline } from './names';
 import {
   isArabic,
   isBookSource,
@@ -182,7 +182,7 @@ function takeLabel(out: ReadLesson, { key, value, detail }: Label, line: string,
       return {};
     case 'themes': {
       // "tags: books, soul	112k likes": behind a tab stands something of the page it was copied from.
-      const [said, ...rest] = strict ? [plain] : plain.split(/\t+/);
+      const [said, ...rest] = strict ? [plain] : value.split(/\t+/);
       if (!empty('themes')) out.themes = unique([...(out.themes ?? []), ...(strict ? splitItems(said, ',') : splitThemes(said))]);
       if (rest.length > 0) drop(out, rest.join(' '));
       return {};
@@ -305,6 +305,8 @@ interface Piece {
   /** It began an item of a list inside the lesson. */
   item: boolean;
   indented: boolean;
+  /** Behind a ">", in a lesson whose other lines have none: a quotation, whatever stands above it. */
+  quoted: boolean;
   label: Label | null;
   /** What stands behind the dash, on a line that is only a name. */
   name: string | null;
@@ -388,6 +390,8 @@ function takeLabelled(out: ReadLesson, labelled: string[], options: ReadOptions)
 function lookAt(block: Block, below: boolean, options: ReadOptions): { pieces: Piece[]; titles: string[] } {
   const titles: string[] = [];
   const pieces: Piece[] = [];
+  const inQuotation = (s: string) => /^\s*>/.test(s);
+  const some = block.lines.some((l) => inQuotation(l.s)) && block.lines.some((l) => l.s.trim() && !inQuotation(l.s));
   for (const line of block.lines) {
     const quoted = line.s.replace(/^\s*(?:>\s?)+/, '');
     const callout = /^\s*\[!\w+\][+-]?\s*(.*)$/.exec(quoted);
@@ -398,7 +402,7 @@ function lookAt(block: Block, below: boolean, options: ReadOptions): { pieces: P
     const mark = quoted.trimStart().startsWith('\\') ? null : readMark(quoted);
     const above = below || pieces.some((p) => p.s);
     const s = mark?.kind === 'bullet' ? unbulleted(quoted, mark.text, above, pieces, block, options) : quoted;
-    pieces.push({ ...look({ s, n: line.n }, block, options), item: !!mark && s !== quoted, indented: /^\s/.test(line.s) });
+    pieces.push({ ...look({ s, n: line.n }, block, options), item: !!mark && s !== quoted, indented: /^\s/.test(line.s), quoted: some && inQuotation(line.s) });
   }
   return { pieces, titles };
 }
@@ -429,6 +433,7 @@ function look({ s, n }: Line, block: Block, options: ReadOptions): Piece {
     escaped,
     item: false,
     indented: false,
+    quoted: false,
     label: escaped ? null : readLabel(t),
     name,
     tags: name ? tags : [],
@@ -623,7 +628,7 @@ function readQuotes(out: ReadLesson, pieces: Piece[], block: Block, options: Rea
     const inline = inlineOf(p);
     if (quote.credit) {
       // Behind a name, a quotation or a text with its own name is the next quote; anything else is his.
-      if (opensQuote(line) || inline || nameAhead(pieces, i, inlineOf)) next();
+      if (opensQuote(line) || inline || p.quoted || nameAhead(pieces, i, inlineOf)) next();
       else {
         thought.push(line);
         return;
@@ -644,6 +649,10 @@ function readQuotes(out: ReadLesson, pieces: Piece[], block: Block, options: Rea
     }
   });
   next();
+  // Among quotes with their names, a paragraph without one may be a quote of nobody.
+  if (quotes.length > 1 && pieces.some((p) => p.quoted) && quotes.some((q) => q.credit && /\S\n\n+\S/.test(q.text.join('\n')))) {
+    guess('Its paragraphs may be quotes of their own', 'who');
+  }
   if (thought.some(Boolean) && standsApart(pieces, thought)) {
     guess('The words below the name are taken as the reflection', 'reflection');
   }
@@ -692,11 +701,14 @@ function nameAlone(quote: Quote, pieces: Piece[], at: number, block: Block, { is
     const colon = /[:：]$/.test(line);
     const name = readCredit(line.replace(/\s*[:：]$/, ''), isKnown).who[0] ?? '';
     const quotation = !!after?.s && opensQuote(after.s) && !quote.above;
-    return quotation && (isKnown?.(name) || (colon && isOnlyName(name))) ? 'above' : null;
+    if (quotation && (isKnown?.(name) || (colon && isOnlyName(name)))) return 'above';
+    return quotation && isOnlyName(name) && !pieces.some((p) => p.name) ? 'perhaps' : null;
   }
   if (SENTENCE_END.test(line) || (after?.s && !opensQuote(after.s) && !after.item)) return null;
   const name = readCredit(line, isKnown).who[0] ?? '';
   if (isKnown?.(name)) return 'below';
+  // "One, two, three" and "Monday" are none.
+  if (/[,،]\s*\p{Ll}/u.test(line) || isOfTheCalendar(name)) return null;
   const text = quote.text.join('\n').trim();
   const quotation = isQuotation(text);
   if (!quotation && !SENTENCE_END.test(text)) return block.habits?.below && isOnlyName(name) ? 'below' : null;
@@ -704,10 +716,10 @@ function nameAlone(quote: Quote, pieces: Piece[], at: number, block: Block, { is
   return quotation && words(line).length <= 4 && (isArabic(line) || isHomely(line)) ? 'perhaps' : null;
 }
 
-/** His words stand below a blank line, and nothing but their place says that they are his. */
+/** Some of his words stand below a blank line, and nothing but their place says that they are his. */
 function standsApart(pieces: Piece[], thought: string[]): boolean {
   const first = pieces.findIndex((p) => p.s && unmark(p.s) === thought.find(Boolean));
-  return first > 0 && !pieces[first - 1].s && !pieces[first].indented;
+  return first > 0 && pieces.some((p, i) => i >= first && p.s && !p.indented && !pieces[i - 1].s);
 }
 
 function writeQuotes(out: ReadLesson, quotes: Quote[], options: ReadOptions) {

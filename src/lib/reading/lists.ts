@@ -48,7 +48,7 @@ function listFrom(page: Page, groups: Group[], g: number, at: number, first: Mar
 }
 
 const inARow = (items: List['items']) => items.length > 1 && items.every((x, i) => i === 0 || x.mark.value === items[i - 1].mark.value + 1);
-export const isRich = (page: Page, list: List) => list.items.filter((x) => holds(page, x.lines)).length >= list.items.length / 2;
+const isRich = (page: Page, list: List) => list.items.filter((x) => holds(page, x.lines)).length >= list.items.length / 2;
 
 /** A list item that holds a quotation or a name is a lesson, wherever its list stands. */
 const holds = (page: Page, lines: Line[]) =>
@@ -72,7 +72,9 @@ function gather(page: Page, groups: Group[], g: number, at: number, first: Mark)
   };
   take(groups[g].slice(at), g);
   let next = g + 1;
-  while (next < groups.length && goesOn(page, groups, next, { first, isItem, outer, last: items[items.length - 1] })) {
+  let above: boolean | undefined;
+  const labelsAbove = () => (above ??= standsAbove(groups.map((x) => kindOf(page, x)), 'labels'));
+  while (next < groups.length && goesOn(page, groups, next, { first, isItem, outer, last: items[items.length - 1], labelsAbove })) {
     take(groups[next], next);
     next += 1;
   }
@@ -99,10 +101,12 @@ interface Running {
   isItem: (m: Mark | null) => m is Mark;
   outer: number;
   last: List['items'][number];
+  /** Paragraphs of labels stand above what they belong to. */
+  labelsAbove: () => boolean;
 }
 
 /** Whether a group behind a blank line is still part of the list. */
-function goesOn(page: Page, groups: Group[], i: number, { first, isItem, outer, last }: Running): boolean {
+function goesOn(page: Page, groups: Group[], i: number, { first, isItem, outer, last, labelsAbove }: Running): boolean {
   const group = groups[i];
   const mark = isEscaped(group[0].s) ? null : readMark(group[0].s);
   // Behind a blank line another sign begins another list.
@@ -113,7 +117,7 @@ function goesOn(page: Page, groups: Group[], i: number, { first, isItem, outer, 
   const below = groups[i + 1];
   if (kind === 'name') return !said.name;
   if (kind === 'labels') {
-    const heading = below && readMark(below[0].s) && first.kind === 'bullet' && standsAbove(groups.map((x) => kindOf(page, x)), 'labels');
+    const heading = below && readMark(below[0].s) && first.kind === 'bullet' && labelsAbove();
     return !repeats(group, said) && !heading && !belongBelow(page, groups, i);
   }
   if (kind === 'long') return true;

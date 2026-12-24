@@ -130,7 +130,9 @@ function sayAs(l: Known, fields: Array<keyof Known>, more: Partial<Said> = {}): 
   };
 }
 
-const written = (date: string) => DATES.find(([iso]) => iso === date)![1];
+/** Arabic lessons have their days in Arabic. */
+const DATES_AR: Record<string, string> = { '2024-03-12': '١٢ مارس', '2024-04-03': '٣ إبريل', '2024-02-29': '٢٩ فبراير ٢٠٢٤', '2024-05-14': '14 مايو 2024' };
+const written = (l: Known) => (isArabic(l.body) ? DATES_AR[l.date!] : DATES.find(([iso]) => iso === l.date)![1]);
 
 export function randomLessons(r: Random, count: number, arabic: number): Known[] {
   const used = new Set<Known>();
@@ -159,7 +161,7 @@ type Way = (r: Random, lessons: Known[], from: number) => Stretch;
 /** Labels as we write them, in our order. */
 const labels = (l: Known, bullet = '', bold = false): string[] => {
   const say = (name: string, value: string | undefined) => (value ? [`${bullet}${bold ? `**${name}:**` : `${name}:`} ${value}`] : []);
-  return [...say('Themes', l.themes?.join(', ')), ...say('From', l.from), ...say('Date', l.date && written(l.date)), ...say('Reflection', l.reflection)];
+  return [...say('Themes', l.themes?.join(', ')), ...say('From', l.from), ...say('Date', l.date && written(l)), ...say('Reflection', l.reflection)];
 };
 
 const ALL: Array<keyof Known> = ['title', 'star', 'who', 'from', 'themes', 'date', 'reflection'];
@@ -251,7 +253,7 @@ export const WAYS: Record<string, Way> = {
   days: (r, list) => {
     const gap = r.chance(0.5) ? '\n' : '\n\n';
     const each = list.map((l) => ({ ...l, date: l.date ?? '2024-03-12' }));
-    return { text: each.map((l) => `${written(l.date)}${gap}${marks(l)}${l.who ? ` — ${l.who}` : ''}`).join('\n\n'), said: each.map((l) => sayAs(l, ['who', 'date'])) };
+    return { text: each.map((l) => `${written(l)}${gap}${marks(l)}${l.who ? ` — ${l.who}` : ''}`).join('\n\n'), said: each.map((l) => sayAs(l, ['who', 'date'])) };
   },
   messages: (r, list) => {
     const head = r.pick([
@@ -273,7 +275,7 @@ export const WAYS: Record<string, Way> = {
   cells: (_, list) => {
     const cell = (s: string) => (/[\t\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
     return {
-      text: [['Quote', 'Author', 'Themes', 'Date'], ...list.map((l) => [marks(l), l.who ?? '', l.themes?.join(', ') ?? '', l.date ? written(l.date) : ''])].map((row) => row.map(cell).join('\t')).join('\n'),
+      text: [['Quote', 'Author', 'Themes', 'Date'], ...list.map((l) => [marks(l), l.who ?? '', l.themes?.join(', ') ?? '', l.date ? written(l) : ''])].map((row) => row.map(cell).join('\t')).join('\n'),
       said: list.map((l) => sayAs(l, ['who', 'themes', 'date'])),
     };
   },
@@ -300,7 +302,7 @@ export const WAYS: Record<string, Way> = {
   },
   dashedNumbers: (_, list, from) => ({
     text: list.map((l, i) => `24-${from + i}\n${marks(l)}${l.who ? `\n— ${l.who}` : ''}`).join('\n\n'),
-    said: list.map((l, i) => sayAs(l, ['who'], { number: `24-${from + i}` })),
+    said: list.map((l, i) => sayAs(l, ['who'], { number: `24#${from + i}` })),
   }),
   nameFirst: (r, list) => {
     const sign = r.pick([': ', ' — ']);

@@ -25,8 +25,8 @@ describe('the number at the start of a line', () => {
   });
 
   it('with a dash it counts when nothing but a star stands behind it', () => {
-    expect(readDashed('26-06')).toMatchObject({ number: '26-06', year: '26' });
-    expect(readDashed('2024-1 ★')).toMatchObject({ number: '2024-1', head: '★' });
+    expect(readDashed('26-06')).toMatchObject({ number: '26#06', year: '26' });
+    expect(readDashed('2024-1 ★')).toMatchObject({ number: '24#1', head: '★' });
     expect(readDashed('24-7 is a lie')).toBeNull();
     expect(readDashed('2026-03-12')).toBeNull();
   });
@@ -37,13 +37,13 @@ describe('numbers with a dash on a page', () => {
 
   it('26-06 is a lesson of 2026', () => {
     const r = readLessons('26-06\nOur life is frittered away by detail.\n\n26-15\nA foolish consistency.', { year: 2026 });
-    expect(r.lessons.map((l) => [l.number, l.body])).toEqual([['26-06', 'Our life is frittered away by detail.'], ['26-15', 'A foolish consistency.']]);
+    expect(r.lessons.map((l) => [l.number, l.body])).toEqual([['26#06', 'Our life is frittered away by detail.'], ['26#15', 'A foolish consistency.']]);
   });
 
   it('2024-1 is no head of a list, and two of them are numbers in any year', () => {
     const r = readLessons('2024-1\nOne.\n\n2024-2\nTwo.', { year: 2026 });
     expect([r.year, r.theme]).toEqual([undefined, undefined]);
-    expect(numbers('2024-1\nOne.\n\n2024-2\nTwo.')).toEqual(['2024-1', '2024-2']);
+    expect(numbers('2024-1\nOne.\n\n2024-2\nTwo.')).toEqual(['24#1', '24#2']);
   });
 
   it('two digits and two more in a sentence are none', () => {

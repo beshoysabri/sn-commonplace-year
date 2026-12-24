@@ -2661,14 +2661,14 @@
     "expect": {
       "lessons": [
         {
-          "number": "2024-1",
+          "number": "24#1",
           "body": "No man is an island.",
           "who": [
             "John Donne"
           ]
         },
         {
-          "number": "2024-2",
+          "number": "24#2",
           "body": "Our life is frittered away by detail.",
           "who": [
             "Henry David Thoreau"
@@ -2683,7 +2683,7 @@
     "expect": {
       "lessons": [
         {
-          "number": "24-06",
+          "number": "24#06",
           "body": "Our life is frittered away by detail.",
           "who": [
             "Henry David Thoreau"
@@ -3687,6 +3687,184 @@
         }
       ],
       "leftover": "Sure! Here is your list with the names filled in:\nWould you like me to add themes as well?"
+    }
+  },
+  {
+    "name": "apple-books-excerpt-from",
+    "text": "“Let there be spaces in your togetherness.”\n\nExcerpt From\nThe Prophet\nKahlil Gibran\nhttps://books.apple.com/book/the-prophet/id1\nThis material may be protected by copyright.\n\n“Work is love made visible.”\n\nExcerpt From: Kahlil Gibran. “The Prophet.” Apple Books. https://books.apple.com/x",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“Let there be spaces in your togetherness.”",
+          "who": [
+            "Kahlil Gibran"
+          ],
+          "from": [
+            "The Prophet"
+          ]
+        },
+        {
+          "body": "“Work is love made visible.”",
+          "who": [
+            "Kahlil Gibran"
+          ],
+          "from": [
+            "The Prophet"
+          ]
+        }
+      ],
+      "leftover": "https://books.apple.com/book/the-prophet/id1\nThis material may be protected by copyright."
+    }
+  },
+  {
+    "name": "cells-as-text-with-commas",
+    "text": "Quote,Author,Book\n\"Festina lente,\nalways.\",Augustus,\nKnow thyself.,Pausanias,Description of Greece\n\nReply before lunch.",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Festina lente,\nalways.",
+          "who": [
+            "Augustus"
+          ]
+        },
+        {
+          "body": "Know thyself.",
+          "who": [
+            "Pausanias"
+          ],
+          "from": [
+            "Description of Greece"
+          ]
+        },
+        {
+          "body": "Reply before lunch."
+        }
+      ]
+    }
+  },
+  {
+    "name": "cells-as-text-with-semicolons",
+    "text": "Quote;Author;Tags\nFestina lente.;Augustus;time, haste\nالصبر مفتاح الفرج;مثل شعبي;الصبر",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Festina lente.",
+          "who": [
+            "Augustus"
+          ],
+          "themes": [
+            "time",
+            "haste"
+          ]
+        },
+        {
+          "body": "الصبر مفتاح الفرج",
+          "who": [
+            "مثل شعبي"
+          ],
+          "themes": [
+            "الصبر"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "cells-bars-without-a-frame",
+    "text": "Festina lente. | Augustus | time\nKnow thyself. | Pausanias | self",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Festina lente.",
+          "who": [
+            "Augustus"
+          ],
+          "themes": [
+            "time"
+          ]
+        },
+        {
+          "body": "Know thyself.",
+          "who": [
+            "Pausanias"
+          ],
+          "themes": [
+            "self"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "trap-commas-in-sentences",
+    "text": "Quote, author, book: what matters?\nOne, two, three",
+    "expect": {
+      "lessons": [
+        {
+          "body": "Quote, author, book: what matters?\nOne, two, three"
+        }
+      ]
+    }
+  },
+  {
+    "name": "goodreads-with-tags-and-likes",
+    "text": "“So many books, so little time.”\n― Frank Zappa\ntags: books, humor\t149k likes\tLike\n\n“It is better to be hated for what you are than to be loved for what you are not.”\n― Andre Gide, Autumn Leaves\ntags: life, love\t65k likes\tLike",
+    "expect": {
+      "lessons": [
+        {
+          "body": "“So many books, so little time.”",
+          "who": [
+            "Frank Zappa"
+          ],
+          "themes": [
+            "books",
+            "humor"
+          ]
+        },
+        {
+          "body": "“It is better to be hated for what you are than to be loved for what you are not.”",
+          "who": [
+            "Andre Gide"
+          ],
+          "from": [
+            "Autumn Leaves"
+          ],
+          "themes": [
+            "life",
+            "love"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "ours-readable-file-with-a-letter",
+    "text": "# The Commonplace Book of 2024 — PATH\n\nA year of walking before the map was ready.\n\nسنة من المشي قبل أن تجهز الخريطة.\n\nI read less and slower.\n\n## 24#3\n_2024-03-12_\n\n> Two men agree. — *Marcus Aurelius*\n>\n> Nobody knows who said this one.\n>\n> What does not kill me makes me stronger. — *Friedrich Nietzsche*\n\nThemes: _fear, trembling_, _path_\n\nOriginal (latin): Festina lente.\n\n**Reflection:** They would not have liked each other.\n\n---",
+    "expect": {
+      "year": 2024,
+      "theme": "PATH",
+      "lessons": [
+        {
+          "number": "24#3",
+          "body": "Two men agree. /\nNobody knows who said this one.\n\nWhat does not kill me makes me stronger.",
+          "whoByQuote": [
+            [
+              "Marcus Aurelius"
+            ],
+            [
+              "Friedrich Nietzsche"
+            ]
+          ],
+          "themes": [
+            "fear, trembling",
+            "path"
+          ],
+          "date": "2024-03-12",
+          "reflection": "They would not have liked each other.",
+          "original": "Festina lente."
+        }
+      ],
+      "leftover": "A year of walking before the map was ready.\nسنة من المشي قبل أن تجهز الخريطة.\nI read less and slower."
     }
   }
 ]

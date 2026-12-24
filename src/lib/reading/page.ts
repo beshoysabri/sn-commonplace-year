@@ -18,6 +18,8 @@ export interface Page {
   left: Line[];
   year?: number;
   theme?: string;
+  /** It is a file of the plugin's own: what stands below its head is the letter of the year. */
+  ours?: boolean;
   /** How this list writes its names. */
   habits: Habits;
   /** Its headings are names: one of them is known, or has a first and a last name. */

@@ -3,7 +3,6 @@
  * begins and ends, `readBlock` looks inside. Nothing is dropped without a
  * word: what has no place in a lesson is listed, or named in its `checks`.
  */
-import { parseMarkdown } from '../markdown';
 import { numberKey } from '../numbering';
 import { textKey } from '../similar';
 import type { CommonplaceYear } from '../../types/commonplace';
@@ -11,11 +10,13 @@ import { divide } from './divide';
 import { readBlock } from './lesson';
 import { isDivider, withoutPictureMarks } from './marks';
 import { ownNumbers } from './numbers';
+import { findSaved, readSaved } from './saved';
 import { cleanLines, normalizeBreaks } from './text';
-import type { Line, ReadLesson, ReadOptions, Reading, Split } from './types';
+import type { Line, ReadOptions, Reading, Split } from './types';
 
 export { isDivider } from './marks';
 export { isNumberLine } from './numbers';
+export { lessonOf } from './saved';
 export type { Field, Line, ReadLesson, ReadOptions, Reading, Split, Work } from './types';
 
 const blank = (l: Line) => !l.s.trim();
@@ -47,11 +48,27 @@ export function knownIn(data: CommonplaceYear, year = data.year): ReadOptions {
 
 export function readLessons(raw: string, options: ReadOptions): Reading {
   const lines = cleanLines(raw);
-  if (lines.every(blank)) return { lessons: [], leftOut: [], split: 'one', splits: [] };
-  const saved = lines.findIndex((l) => /^@(?:lesson|commonplace):/.test(l.s));
-  if (saved >= 0) return fromNote(raw, lines);
+  const written = normalizeBreaks(raw).split('\n');
+  const saved = findSaved(lines);
+  if (saved.length === 0) return readPage(lines, written, options);
 
-  const page = divide(lines, options, normalizeBreaks(raw).split('\n'));
+  // Around a piece of a saved note other lessons may stand.
+  const inside = (n: number) => saved.some(([from, to]) => n >= from && n < to);
+  const around = readPage(lines.map((l) => (inside(l.n) ? { ...l, s: '' } : l)), written.map((s, n) => (inside(n) ? '' : s)), options);
+  const pieces = saved.map(([from, to]) => readSaved(written.slice(from, to), from));
+  return {
+    ...around,
+    ...pieces.find((p) => p.year)?.head,
+    lessons: [...around.lessons, ...pieces.flatMap((p) => p.lessons)].sort((a, b) => a.lines[0] - b.lines[0]),
+    leftOut: [...around.leftOut, ...pieces.flatMap((p) => p.leftOut)].sort((a, b) => a.n - b.n),
+    split: 'numbers',
+    splits: ['numbers', ...(around.splits ?? []).filter((x) => x !== 'numbers')],
+  };
+}
+
+function readPage(lines: Line[], written: string[], options: ReadOptions): Reading {
+  if (lines.every(blank)) return { lessons: [], leftOut: [], split: 'one', splits: [] };
+  const page = divide(lines, options, written);
   const reading: Reading = { ...(page.year ? { year: page.year } : {}), ...(page.theme ? { theme: page.theme } : {}), lessons: [], leftOut: [...page.left], split: 'one', splits: [] };
   const count = new Map<Split, number>();
   for (const found of page.found) {
@@ -80,7 +97,8 @@ function asWritten<T>(x: T): T {
 
 /** Each line that is in no lesson once, in the order of the page, as it stands there. */
 function withLeftOut(reading: Reading, lines: Line[]): Reading {
-  const left = new Map(reading.leftOut.filter((l) => l.s.trim() && !isDivider(l.s)).map((l) => [l.n, lines[l.n] && !blank(lines[l.n]) ? lines[l.n] : l]));
+  const all = reading.leftOut.flatMap((l) => [l, ...(l.with ?? [])]);
+  const left = new Map(all.filter((l) => l.s.trim() && !isDivider(l.s)).map((l) => [l.n, lines[l.n] && !blank(lines[l.n]) ? lines[l.n] : l]));
   return { ...reading, leftOut: [...left.values()].sort((a, b) => a.n - b.n) };
 }
 
@@ -88,66 +106,4 @@ function withSplit(reading: Reading, count: Map<Split, number>, any: boolean): R
   const splits = [...count.keys()];
   const most = [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
   return { ...reading, splits, split: count.has('numbers') ? 'numbers' : (most ?? (any ? 'numbers' : 'one')) };
-}
-
-// ---------------------------------------------------------------
-// A saved note
-// ---------------------------------------------------------------
-
-function fromNote(raw: string, lines: Line[]): Reading {
-  const whole = lines.some((l) => l.s.startsWith('@commonplace:'));
-  const start = raw.search(whole ? /^@commonplace:/m : /^@lesson:/m);
-  const year = parseMarkdown(whole ? raw.slice(start) : `@commonplace: year\n---\n${raw.slice(start)}`);
-  // What belonged to nothing in it is left out like any other line.
-  const at = raw.slice(0, start).split('\n').length - (whole ? 1 : 3);
-  const homeless = new Set(year.homeless?.map((n) => at + n));
-  const starts = lines.filter((l) => l.s.startsWith('@lesson:')).map((l) => l.n);
-  const first = whole ? lines.findIndex((l) => l.s.startsWith('@commonplace:')) : (starts[0] ?? 0);
-  return {
-    ...(whole ? { year: year.year, ...(year.theme ? { theme: year.theme } : {}) } : {}),
-    leftOut: lines.filter((l) => !blank(l) && (l.n < first || homeless.has(l.n))),
-    lessons: year.lessons.map((l, i) => ({
-      ...lessonOf(year, l.id),
-      lines: [starts[i] ?? 0, (starts[i + 1] ?? lines.length) - 1],
-    })),
-    split: 'numbers',
-    splits: ['numbers'],
-  };
-}
-
-/** A lesson of a year in the shape the reader gives. */
-export function lessonOf(year: CommonplaceYear, id: string): ReadLesson {
-  const l = year.lessons.find((x) => x.id === id)!;
-  const people = new Map(year.sources.map((s) => [s.id, s.name]));
-  const themes = new Map(year.themes.map((t) => [t.id, t.name]));
-  const works = new Map(year.references.map((r) => [r.id, r]));
-  const numbers = new Map(year.lessons.map((x) => [x.id, x.number]));
-  const names = (ids: string[], from: Map<string, string>) => ids.flatMap((x) => from.get(x) ?? []);
-  const slots = l.bodyAttributions?.some((s) => s.length > 0) ? l.bodyAttributions : null;
-  const placed = new Set(slots?.flat());
-  const also = slots ? names(l.sourceIds.filter((x) => !placed.has(x)), people) : [];
-  return {
-    ...(l.number ? { number: l.number } : {}),
-    ...(l.title ? { title: l.title } : {}),
-    important: l.important,
-    body: l.body,
-    ...(slots ? { whoByQuote: slots.map((s) => names(s, people)) } : l.sourceIds.length > 0 ? { who: names(l.sourceIds, people) } : {}),
-    ...(also.length > 0 ? { also } : {}),
-    ...(l.referenceIds.length > 0
-      ? { from: l.referenceIds.flatMap((x) => { const r = works.get(x); return r ? [{ title: r.title, ...(r.author ? { author: r.author } : {}) }] : []; }) }
-      : {}),
-    ...(l.themeIds.length > 0 ? { themes: names(l.themeIds, themes) } : {}),
-    ...(l.date ? { date: l.date } : {}),
-    ...(l.reflection ? { reflection: l.reflection } : {}),
-    ...(l.originalText ? { original: l.originalText } : {}),
-    ...(l.originalLanguage ? { language: l.originalLanguage } : {}),
-    ...(l.linkedLessonIds.length > 0 || l.linkedElsewhere?.length
-      ? { links: [...names(l.linkedLessonIds, numbers), ...(l.linkedElsewhere ?? [])] }
-      : {}),
-    shareable: l.visibility === 'shareable',
-    emptied: [],
-    guessed: [],
-    checks: [],
-    lines: [0, 0],
-  };
 }

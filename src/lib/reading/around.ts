@@ -9,11 +9,15 @@ export const isEscaped = (s: string) => s.trimStart().startsWith('\\');
 
 const isListYear = (y: number) => y >= 2000 && y <= new Date().getFullYear() + 1;
 
+const OUR_HEAD = /^#+\s*the commonplace book of (\d{4})(?:\s+—\s+(.+))?$/i;
+/** The first line of the plugin's readable file. */
+export const isOurHead = (line: string) => OUR_HEAD.test(unmark(line).trim());
+
 /** "2024|CODE", "Lessons 2017", "2018 Lessons:". "2026-03-12" is a day, not a year with a theme. */
 export function readHead(line: string, year: number): { year: number; theme?: string } | null {
   const t = unmark(line).trim();
   if (!/\d{4}/.test(t) || readDate(t.replace(/^#+\s*/, ''), year)) return null;
-  let m = /^#+\s*the commonplace book of (\d{4})(?:\s+—\s+(.+))?$/i.exec(t);
+  let m = OUR_HEAD.exec(t);
   m ??= /^(?:#+\s*)?(\d{4})(?:\s*[|·:–—-]\s*(\S.*))?$/.exec(t);
   // "2024-1" is the number of a lesson.
   if (m && words(m[2] ?? '').length <= 4 && !/^[\d٠-٩]+$/.test(m[2] ?? '') && isListYear(Number(m[1]))) {

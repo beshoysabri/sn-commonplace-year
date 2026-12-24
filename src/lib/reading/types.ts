@@ -5,6 +5,8 @@ import type { OwnNumber } from './numbers';
 export interface Line {
   s: string;
   n: number;
+  /** Lines below it that were put together in this one. */
+  with?: Line[];
 }
 
 export interface Work {

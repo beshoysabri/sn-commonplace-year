@@ -5,16 +5,17 @@ import type { Above, Block } from './lesson';
 import { listAt, type List } from './lists';
 import { groupsOf, headingOf, isEmpty, kindOf, leave, look, standsAbove, type Around, type Group, type Page } from './page';
 import { paragraphs } from './paragraphs';
-import { readLabel, SENTENCE_END } from './text';
+import { opensQuote, readLabel, SENTENCE_END, unmark } from './text';
 import type { Line } from './types';
 
 /** Paragraphs and lists, one after the other. */
 export function soft(page: Page, lines: Line[], around: Around) {
   let groups = groupsOf(lines);
   if (groups.length === 0) return;
-  if (around.head && around.below && groups.length === 1 && !look(page, groups[0]).name && !listAt(page, groups, 0)) {
-    // "I will add the others later", between the head of a list and its numbers.
-    leave(page, ...groups[0]);
+  // "I will add the others later", between the head of a list and its numbers.
+  const aside = groups.length === 1 && !look(page, groups[0]).name && !listAt(page, groups, 0);
+  if (around.head && around.below && (aside || page.ours)) {
+    leave(page, ...groups.flat());
     return;
   }
   let context = around.context ?? [];
@@ -64,7 +65,7 @@ export function soft(page: Page, lines: Line[], around: Around) {
     const heading = (kind === 'date' && daysAbove) || kind === 'month' || /^\s*#{1,6}\s/.test(first.s) ? headingOf(page, first) : null;
     if (heading && (kind === 'date' || kind === 'month' || /^\s*#/.test(first.s))) {
       flush(false);
-      section = heading.above;
+      section = kind === 'date' || kind === 'month' ? heading.above : heading.above.map((a) => unsureName(page, a, rest[0] ?? groups[i + 1]?.[0]));
       if (section[0]?.gives.date) days.push(0);
       page.tops.push(...section);
       if (heading.left) leave(page, first);
@@ -77,6 +78,13 @@ export function soft(page: Page, lines: Line[], around: Around) {
   }
   flush(false);
   page.tops.push(...context.filter((a) => !around.context?.includes(a)));
+}
+
+/** "## Late Bloomers" above a paragraph looks like a name as well; above a quotation it is one. */
+function unsureName(page: Page, above: Above, below: Line | undefined): Above {
+  const who = above.gives.who?.[0];
+  if (!who || above.check || page.options.isKnown?.(who) || (below && opensQuote(unmark(below.s.trim())))) return above;
+  return { ...above, check: `Taken as the name: ${who}` };
 }
 
 /**
@@ -93,9 +101,10 @@ function holdsForAll(page: Page, groups: Group[]): boolean {
 /** What stands above a list: right above it, or as the last paragraph before it. */
 function headingAbove(page: Page, list: List, waiting: Group[]): Above[] {
   const { intro } = list;
-  const named = list.items.every((x) => look(page, x.lines).name);
-  const read = (line: Line): Above[] => {
-    const label = readLabel(line.s) ? readTopLabel(line, page.options) : null;
+  // Under somebody's name nobody else is named.
+  const named = list.items.some((x) => look(page, x.lines).name);
+  const read = (line: Line, _: number, beside: Line[]): Above[] => {
+    const label = readLabel(line.s) ? readTopLabel(line, page.options, beside) : null;
     const heading = label ? { above: [label] } : readLabel(line.s) ? null : headingOf(page, line, named);
     if (!heading || heading.left) leave(page, line);
     page.tops.push(...(heading?.above ?? []));

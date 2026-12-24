@@ -37,7 +37,7 @@ const VERSE = '(?:[1-3١-٣]\\s+)?(?:\\p{Lu}\\p{L}+|\\p{Script=Arabic}+)\\.?\\s+
 const isVerse = (s: string) => new RegExp(`^${VERSE}$`, 'u').test(s);
 
 /** The capitalised words a text starts with, and what comes after them. */
-export function nameRun(text: string): { name: string; count: number; rest: string } {
+function nameRun(text: string): { name: string; count: number; rest: string } {
   const list = words(text);
   let count = 0;
   for (let i = 0; i < list.length; i++) {
@@ -137,7 +137,9 @@ function readWork(raw: string, isWork?: Knows): { title: string; year?: number; 
     dropped.push(String(year));
     year = undefined;
   }
-  const sure = !!marked || !!isWork?.(title) || year !== undefined || dropped.some(isPlace) || (words(title).length > 1 && parts.length === 1);
+  // "Animal Farm" could be somebody too, and Arabic has no capitals to tell a title from a name.
+  const reads = words(title).length > 1 && parts.length === 1 && !isOnlyName(title) && !isArabic(title);
+  const sure = !!marked || !!isWork?.(title) || year !== undefined || dropped.some(isPlace) || reads;
   return { title, ...(year !== undefined ? { year } : {}), dropped, sure };
 }
 
@@ -309,10 +311,13 @@ export interface InlineOptions {
   dashed?: boolean;
 }
 
+/** Words of the calendar have a capital letter too. */
 const NO_NAMES = new Set(
   ('Monday Tuesday Wednesday Thursday Friday Saturday Sunday January February March April May June July August September October ' +
     'November December Today Tomorrow Yesterday Tonight').split(' '),
 );
+
+export const isOfTheCalendar = (name: string): boolean => NO_NAMES.has(words(name)[0]);
 
 /** A name at the end of the line it belongs to: `“Quote.” Name`, `Quote. -Name`, `Quote – Name`. */
 export function inlineName(line: string, options: InlineOptions = {}): Inline | null {
@@ -367,7 +372,7 @@ function isTail(text: string, tail: string, { isKnown, dashed }: InlineOptions):
   if (!name || SENTENCE_END.test(tail) || opensQuote(tail)) return false;
   if (isKnown?.(name)) return true;
   if (isArabic(name)) return couldBeCredit(tail) && (dashed ? words(tail).length <= 5 : words(text).length >= 3 && isArabicName(name));
-  if (NO_NAMES.has(words(name)[0])) return false;
+  if (isOfTheCalendar(name)) return false;
   return words(text).length >= 3 && (isOnlyName(name) || isVerse(name) || (!!dashed && (isHomely(name) || couldBeCredit(tail) && words(tail).length <= 4)));
 }
 

@@ -24,11 +24,16 @@ describe('what is a guess says so', () => {
     ['a name with nothing to show it', 'Happiness depends upon ourselves – Aristotle', 'The name is a guess'],
     ['somebody in front of a quotation', 'My mother: “Eat before you argue.”', 'Taken as the name: My mother'],
     ['one word behind a comma', '“To be, or not to be.” — William Shakespeare, Hamlet', 'Taken as the book: Hamlet'],
+    ['two words behind a comma that could be somebody', '“All animals are equal.” — George Orwell, Animal Farm', 'Taken as the book: Animal Farm'],
+    ['an Arabic title behind a comma', '«الصبر مفتاح الفرج» — المتنبي، محمود درويش', 'Taken as the book: محمود درويش'],
     ['one word above a list', 'Patience\n- Say the hard thing early.\n- Reply before lunch.', 'Taken as a theme: Patience'],
     ['words behind the name in a numbered lesson', '26#40\n“Festina lente.”\n— Augustus\n\nI run for every bus.', 'The words below the name are taken as the reflection'],
+    ['a name above a quotation', 'Marcus Aurelius\n“The best revenge is not to be like your enemy.”', 'May be the name: Marcus Aurelius'],
     ['a line that may be the title', '★ ما كل ما يتمنى المرء يدركه\nتجري الرياح بما لا تشتهي السفن', 'May be the title: ما كل ما يتمنى المرء يدركه'],
     ['lines without blank lines between them', 'Say the hard thing early.\nReply before lunch.', 'Divided line by line'],
     ['a printed page', 'I have discovered that all the unhappiness of men arises from\none single fact, that they cannot stay quietly in their own\nchamber.', 'Broken lines were joined'],
+    ['a bold line of capitals above one text', '**Late Bloomers**\nI started at forty.', 'Taken as the name: Late Bloomers'],
+    ['the same as a heading', '## Late Bloomers\nI started at forty.', 'Taken as the name: Late Bloomers'],
     ['a list inside a paragraph', 'What Father used to say\n(in the hospital)\n- Ask the second question.\n- Leave the lamp on.', 'Its list may be lessons of their own'],
     ['a note of a Kindle whose highlight is missing', 'Meditations (Marcus Aurelius)\n- Your Note on page 47 | Location 714 | Added on Thursday, March 14, 2024 10:42:10 PM\n\nLess news.\n==========', 'A note without its highlight'],
   ])('%s', (_, text, check) => {
@@ -43,6 +48,20 @@ describe('what is a guess says so', () => {
     expect(checks('12 Mar\n\nOne.\n\n13 Mar\n\nTwo.\n\nThree.')).toEqual([[], [], ['Its day stands further up: 13 Mar']]);
   });
 
+  it('words below some of the names may be lessons of their own', () => {
+    expect(checks('Omnia vincit Amor.\n— Virgil\nSimplify, simplify.\n— Henry David Thoreau\nI read this on the bus.')).toEqual([[], ['The words below the name are taken as the reflection']]);
+    expect(checks('“A.” — Kabir\nI like this.\n“B.” — Rumi')).toEqual([[], ['Divided line by line'], []]);
+    // Below every name, they are what he thought of each.
+    expect(read('“One.”\n— Virgil\nOn the bus.\n“Two.”\n— Henry David Thoreau\nIn the metro.').lessons).toMatchObject([{ reflection: 'On the bus.', checks: [] }, { reflection: 'In the metro.', checks: [] }]);
+    expect(checks('Omnia vincit Amor.\n— Virgil\nOn the bus.\nSimplify, simplify.\n— Henry David Thoreau')).toEqual([[], ['Its first line may belong to the lesson above']]);
+    expect(checks('Omnia vincit Amor.\n— Virgil\nHe who knows other men is discerning;\nhe who knows himself is intelligent.\n— Lao Tzu')).toEqual([[], []]);
+  });
+
+  it('a paragraph without a name among quotes that have theirs', () => {
+    expect(checks('## 26#3\n\n> One. — *Marcus Aurelius*\n>\n> Two.\n>\n> Three. — *Friedrich Nietzsche*\n\nThemes: _path_')).toEqual([['Its paragraphs may be quotes of their own']]);
+    expect(checks('## 26#3\n\n> One. — *Marcus Aurelius*\n>\n> Three. — *Friedrich Nietzsche*\n\nThemes: _path_')).toEqual([[]]);
+  });
+
   it('labels between two texts may belong to either', () => {
     const text = 'One thought.\n\nThemes: time\n\nAnother thought.\n\nThemes: path\n\nA third.';
     expect(read(text).lessons.map((l) => [l.themes, l.checks])).toEqual([
@@ -50,6 +69,12 @@ describe('what is a guess says so', () => {
       [['time'], ['Its labels stand between two texts']],
       [['path'], ['Its labels stand between two texts']],
     ]);
+  });
+
+  it('a last line that only begins like a name is part of the text', () => {
+    expect(checks('What do you count?\nOne, two, three')).toEqual([[]]);
+    expect(checks('Write to him every week.\nMonday')).toEqual([[]]);
+    expect(checks('Write to him every week.\nKarim Adel')).toEqual([['May be the name: Karim Adel']]);
   });
 
   it('nothing to say where the marks are plain', () => {
@@ -95,6 +120,7 @@ describe('what the year knows', () => {
   it('its themes and books are taken without a doubt', () => {
     expect(read('Path\n- One.\n- Two.', known).lessons.map((l) => [l.themes, l.checks])).toEqual([[['Path'], []], [['Path'], []]]);
     expect(checks('“Simplify.” — Henry David Thoreau, Walden', known)).toEqual([[]]);
+    expect(checks('“Let there be spaces.” — Kahlil Gibran, The Prophet')).toEqual([[]]);
     expect(read('Simplify.\nSource: Walden', known).lessons[0]).toMatchObject({ from: [{ title: 'Walden' }], checks: [] });
   });
 
