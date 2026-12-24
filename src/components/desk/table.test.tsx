@@ -283,6 +283,22 @@ describe('an open cell', () => {
     expect([lesson(y, '26#4')!.date, lesson(y, '26#3')!.body]).toEqual(['2026-03-05', 'Leave ten minutes earlier. Every day.']);
   });
 
+  it('that folds up under the finger does not swallow the tap on the next one', async () => {
+    const app = await openTable();
+    const table = document.querySelector('.cp-table')!;
+    await app.user.pointer({ keys: '[TouchA]', target: cell(1, TEXT) });
+    await app.user.keyboard(' All day.');
+    // The row above has become lower meanwhile: the browser finds only the table under the finger.
+    fireEvent.pointerDown(cell(2, DATE), { pointerType: 'touch' });
+    fireEvent.click(table);
+    expect([marked(), editor()?.value]).toEqual(['2:5', '3 Mar']);
+    expect(lesson(app.saved(), '26#2')!.body).toBe('Most important thing first. All day.');
+    // A tap beside the cells is for none of them.
+    fireEvent.pointerDown(table, { pointerType: 'touch' });
+    fireEvent.click(table);
+    expect(marked()).toBeNull();
+  });
+
   it('stays open when the window loses the focus, with its words saved', async () => {
     const app = await openTable();
     await click(app, 2, TEXT);

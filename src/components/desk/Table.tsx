@@ -107,6 +107,8 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
   const used = useRef('');
   /** The press began in a cell. The click of a drag goes to what the two cells have in common. */
   const inCell = useRef(false);
+  /** The cell a finger went down on. */
+  const downAt = useRef<Place | null>(null);
   const lastTicked = useRef<UUID | null>(null);
   /** Lessons were selected since he was last in a cell. */
   const chosenLast = useRef(false);
@@ -539,7 +541,10 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
   const press = (e: React.PointerEvent, at: Place) => {
     if ((e.target as HTMLElement).closest('button, input, textarea')) return;
     tabbedFrom.current = null;
-    if (e.pointerType !== 'mouse') return; // a tap is a click, a drag scrolls
+    if (e.pointerType !== 'mouse') {
+      downAt.current = at; // a tap is a click, a drag scrolls
+      return;
+    }
     if (e.button !== 0) return;
     e.preventDefault();
     chosenLast.current = false;
@@ -566,6 +571,7 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
     const down = (e: PointerEvent) => {
       used.current = e.pointerType;
       inCell.current = !!(e.target as Element).closest?.('[data-cell]');
+      downAt.current = null;
     };
     const key = () => {
       used.current = 'key';
@@ -628,6 +634,7 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
     tap: useEvent(tap),
     tick: useEvent(tick),
     hold: useEvent((id: UUID) => {
+      downAt.current = null;
       leave();
       tick(id, selecting);
     }),
@@ -656,6 +663,11 @@ export function Table({ ref, store, data, rows, columns, full, locked, selecting
       aria-rowcount={rows.length + 1}
       // The app's one-letter shortcuts keep quiet as long as a cell is marked.
       data-takes-keys={mark ? '' : undefined}
+      // A long cell folds up as soon as another one is touched, and that one moves away from under the
+      // finger. The tap is still meant for it, though the click finds only the table.
+      onClick={(e) => {
+        if (used.current !== 'mouse' && downAt.current && !(e.target as Element).closest('[data-cell]')) tap(e, downAt.current);
+      }}
       // What goes under the number and the words gets a line to go under.
       onScroll={(e) => e.currentTarget.toggleAttribute('data-aside', e.currentTarget.scrollLeft > 0)}
       onKeyDown={(e) => {
