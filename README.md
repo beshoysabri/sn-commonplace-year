@@ -147,7 +147,8 @@ In the Table: arrows move, `Enter` or typing edits, `Tab` goes right, `Shift` ex
 - Full theme support — automatically adapts to any SN theme (light or dark)
 - Data persists as human-readable markdown inside your SN note
 - Works on desktop, web, and mobile SN clients
-- A change made on another device is merged, not overwritten
+- The same note open on two devices: both changes stay. What one had not seen of the other is put together, single names, fields and even two changes in one text; where both changed the same words, the later ones stand and the others are offered
+- An older version brought back from the note's history is shown as it was, with an Undo
 - A locked note can be read and not changed
 - Outside Standard Notes the year is kept in `localStorage`
 - Paper Mode — opt-in warm parchment surface for Book view, independent of SN theme
@@ -308,7 +309,7 @@ The note body is a small, handwritten-style markdown grammar. Section separator 
     Four voices, one argument. The path is a verb, not a noun.
 ```
 
-By hand, put a name with a comma in it in `"quotes"`. An unfinished Write page is kept below the summary as `@draft:`, each of its lines behind `| `. Text above `@commonplace:` is never thrown away: it goes onto the Write page.
+By hand, put a name with a comma in it in `"quotes"`. An unfinished Write page is kept below the summary as `@draft:`, each of its lines behind `| `. What you jot down above `@commonplace:`, or anywhere between, is on the Write page the next time the note is opened.
 
 A copy of version 0.1 may still be open on another device, and it writes the whole note anew when a star is tapped there. What it would break or drop is therefore written so that it passes through:
 
@@ -320,6 +321,9 @@ A copy of version 0.1 may still be open on another device, and it writes the who
 | `&#91;` and `&#93;` | a bracket in a name or a detail that would be taken for the start or end of `[key:value]` |
 | `[also:22#11]` behind a lesson's `@createdAt` | links to lessons in other notes |
 | `[draft:…]` behind the year's `@createdAt` | the unfinished page again, on one line. It is read only when 0.1 saved the note last, which shows in `@version: 1` |
+| `[seen:k3f9x.mjk2l9z0 …]` in the same place | whose saves are in this text: a sign for each open editor, and the time of its last save. It tells "deleted on the other device" from "not there yet" (`lib/versions.ts`) |
+
+A note can be opened as plain text and edited by hand, and other apps can damage it. It is read by its marks, `@lesson:` and the others in the first column, so a missing line of dashes, lost indentation or tabs do no harm. A line that belongs to nothing is never dropped: it goes onto the Write page, and the plugin says so.
 
 `parseMarkdown(serializeMarkdown(x))` is structurally equal to `x` (modulo regenerated UUIDs, which the markdown intentionally doesn't encode for readability).
 
@@ -346,7 +350,9 @@ src/
     sn-bridge.ts                # Standard Notes' component protocol
     store.ts                    # The year, undo, saving, changes from other devices
     markdown.ts                 # parseMarkdown + serializeMarkdown (the note)
+    versions.ts                 # What a text from another device was built on
     identity.ts                 # The same lesson before and after a reload; merging
+    merge-text.ts               # One text changed in two places
     reading/                    # Any list of lessons, read into fields (with a corpus of tests)
     lesson-text.ts              # Lessons as the text above
     plan.ts                     # A page against the year: new, changed, same; and applying it
