@@ -439,6 +439,16 @@ describe('a field of names', () => {
     expect(field()).toHaveFocus();
   });
 
+  it('on a phone, Done on an empty field puts the keyboard away', async () => {
+    window.matchMedia = ((query: string) => ({ matches: query.includes('coarse'), media: query, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
+    const { user } = await start();
+    await user.keyboard('Zeno{Enter}');
+    expect(field()).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(field()).not.toHaveFocus();
+    expect(chips()).toEqual(['Zeno']);
+  });
+
   it('takes what was typed, one name that begins with it, or the one the arrows are on', async () => {
     const { user } = await start();
     // In the middle of a name: not that one.
