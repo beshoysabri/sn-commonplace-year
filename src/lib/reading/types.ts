@@ -89,7 +89,7 @@ export interface Reading {
   /** How the text was divided: by numbers when any lesson was, else the way that made the most lessons. */
   split: Split;
   /** All the ways, in the order of the page: it may hold several kinds of lists. */
-  splits: Split[];
+  splits?: Split[];
 }
 
 /** What a lesson says in the book. */
