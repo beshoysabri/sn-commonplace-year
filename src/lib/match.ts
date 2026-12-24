@@ -525,8 +525,8 @@ export function pairUp(page: PageLesson[], book: BookLesson[]): Pairing {
   page.forEach((x, p) => {
     const i = x.number && x.raw && x.text && lesson[p] === null ? byNumber.get(x.number) : undefined;
     if (i === undefined) return;
-    const all = compareTexts(x.raw!, book[i].text);
-    if (all.numbered && all.score > compareTexts(x.text, book[i].text).score) take(p, i);
+    const [quote, all] = [compareTexts(x.text, book[i].text), compareTexts(x.raw!, book[i].text)];
+    if (quote.numbered && all.numbered && all.score > quote.score) take(p, i);
   });
   for (const first of [true, false]) {
     page.forEach((x, p) => take(p, x.text ? sameWords(x).find((i) => holder[i] === null && !!book[i].brought === first) : undefined));

@@ -168,6 +168,13 @@ describe('a lesson as the first Import wrote it: the name and his own words insi
     expect(listed(makePlan(`${list}\n\t- Themes: haste`, book))).toEqual([['themes', '', 'haste', true]]);
   });
 
+  it('another text above it is another lesson, whatever stands below', () => {
+    // The readable export once wrote the original like a quote, and the text under it.
+    const p = makePlan('26#10\n“Le cœur a ses raisons que la raison ne connaît point.”\n— french\n\nThe heart has its reasons, which reason does not know.\n\n— Blaise Pascal', y);
+    const applied = applyPlan(y, p).data;
+    expect(says(applied, '26#10')).toEqual(says(y, '26#10'));
+  });
+
   it('a corrected word is corrected where it stands', () => {
     for (const [from, to] of [['haste slowly', 'haste very slowly'], ['Make', 'Always make']]) {
       const p = makePlan(list.replace(from, to), book);

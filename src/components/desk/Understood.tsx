@@ -71,7 +71,7 @@ export const Understood = memo(function Understood({ data, plan, choices, checks
   const settled = plan.names.filter((n) => n.answer && !onCards.has(n.key));
 
   return (
-    <div className="cp-read" ref={list}>
+    <div className={`cp-read ${cards.length > 40 ? 'cp-read-long' : ''}`} ref={list}>
       <div className="cp-read-line">
         <span className="cp-read-split">
           {plural(plan.items.length, 'lesson')},{' '}

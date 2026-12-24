@@ -508,7 +508,7 @@
 
 .cp-item { padding: 12px 20px 14px; border-bottom: 1px solid var(--cp-border); scroll-margin: 60px 0 20px; }
 /* Of ninety cards only those on the screen are styled and laid out: that is most of what a key costs. */
-.cp-item { content-visibility: auto; contain-intrinsic-block-size: auto 8rem; }
+.cp-read-long .cp-item { content-visibility: auto; contain-intrinsic-block-size: auto 8rem; }
 .cp-item.current { background: color-mix(in srgb, var(--cp-accent) 6%, transparent); }
 .cp-item.off { opacity: 0.6; }
 .cp-item-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; font-size: 0.75rem; color: var(--cp-muted); }
