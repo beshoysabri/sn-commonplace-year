@@ -304,11 +304,13 @@ export function bringOnto(page: Draft | null, data: CommonplaceYear, lessons: Le
     const was = then.get(l.id);
     first.push(from);
     if (older.has(l.id)) continue;
-    if (was === undefined || (was !== now && lines.slice(from, to + 1).join('\n').trim() === was.trim())) {
-      if (was !== undefined) {
-        lines.splice(from, to - from + 1, ...now.split('\n'));
-        put += 1;
-      }
+    const stands = lines.slice(from, to + 1).join('\n').trim();
+    if (was === undefined) {
+      // In other words it was never brought here, or nobody knows any more what the book said then: it stays as he has pasted it.
+      if (stands === now.trim()) then.set(l.id, now);
+    } else if (was !== now && stands === was.trim()) {
+      lines.splice(from, to - from + 1, ...now.split('\n'));
+      put += 1;
       then.set(l.id, now);
     }
   }

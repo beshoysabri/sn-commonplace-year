@@ -832,7 +832,7 @@ export function mergeWhole(was: Draft | null, mine: Draft, theirs: Draft, both: 
   const [ours, others] = [mine, theirs].map((d) => loadedOnWhole(d, data));
   const [byUs, byThem] = [ours, others].map((list) => new Map(list.map((l) => [l.id, l])));
   const deleted = new Map([...ours, ...others].filter((l) => !l.id).map((l) => [l.text, l]));
-  const loaded = data.lessons.map((lesson): Loaded => {
+  const loaded = data.lessons.flatMap((lesson): Loaded[] => {
     const { id } = lesson;
     const [w, m, t] = [o, a, b].map(({ own }) => own.get(id));
     // What only one of them has changed, or taken off, is as that one has it. A change counts more than what was taken off or taken back.
@@ -840,8 +840,10 @@ export function mergeWhole(was: Draft | null, mine: Draft, theirs: Draft, both: 
     if (one !== undefined) next.own.set(id, one);
     // With a change goes what the book had when it was made: what the book has got since is not taken away by it.
     const [then, other] = one === t && m !== t ? [byThem.get(id), undefined] : [byUs.get(id), one === m && m !== t ? undefined : byThem.get(id)];
-    if (one === null || !then) return asInBook(data, lesson);
-    return other && other.text !== then.text ? { ...then, movedOn: true } : then;
+    // What he has written under its number without having brought it here is no change of a lesson as he saw it.
+    if (one && !then) return [];
+    if (one === null || !then) return [asInBook(data, lesson)];
+    return [other && other.text !== then.text ? { ...then, movedOn: true } : then];
   });
   loaded.push(...deleted.values());
   for (const place of new Set([o, a, b].flatMap(({ between }) => [...between.keys()]))) {
