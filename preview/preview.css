@@ -82,7 +82,7 @@ body { overflow: hidden; }
   font: 15px/1.55 var(--font-sans);
 }
 .pv-sheet h2 { font: 600 21px/1.25 var(--font-serif); margin: 0 0 10px; }
-.pv-sheet dl + p, .pv-sheet h2:not(:first-child) { margin-top: 26px; }
+.pv-sheet ul + p, .pv-sheet h2:not(:first-child) { margin-top: 26px; }
 .pv-sheet ol, .pv-sheet ul { margin: 0; padding-left: 20px; }
 .pv-sheet ul li { margin-bottom: 8px; }
 .pv-sheet li { margin-bottom: 16px; }
@@ -100,5 +100,3 @@ body { overflow: hidden; }
   cursor: pointer;
 }
 .pv-again { background: none; color: var(--cp-fg); border: 1px solid var(--cp-border); margin-top: 18px; }
-.pv-sheet dt { font-weight: 600; margin-top: 14px; }
-.pv-sheet dd { margin: 2px 0 0; }

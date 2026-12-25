@@ -131,26 +131,6 @@ function Page({ store, onAgain }: { store: YearStore; onAgain: () => void }) {
             <li><b>Phone and computer at the same time:</b> what you write on both is kept.</li>
           </ul>
 
-          <h2>Four choices that are yours</h2>
-          <p>This copy shows the first option of each. You can answer “1a 2b 3a 4a”.</p>
-          <dl>
-            <dt>1. How a lesson reads as text</dt>
-            <dd>
-              <b>a)</b> Number, words, — name, then labels such as “Themes: path”. <b>b)</b> Your bullet style, “- 24#01”, exactly.
-            </dd>
-            <dt>2. Where the Desk lives</dt>
-            <dd>
-              <b>a)</b> In List’s place: the Table sorts and selects too, and the header keeps eight tabs. <b>b)</b> List stays, and the Desk is a ninth tab.
-            </dd>
-            <dt>3. What it calls missing</dt>
-            <dd>
-              <b>a)</b> Name and theme in view, the rest behind “More”. <b>b)</b> All six in view.
-            </dd>
-            <dt>4. The words</dt>
-            <dd>
-              <b>a)</b> “Who” and “From” everywhere. <b>b)</b> “Sources” and “References”, as before.
-            </dd>
-          </dl>
           <p>Your plugin has version 0.2.5 as well, after Standard Notes is closed completely and opened again. What you do here stays in this window.</p>
           <button type="button" className="pv-again" onClick={onAgain}>
             Start over with the sample year
