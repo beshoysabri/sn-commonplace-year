@@ -200,6 +200,17 @@ describe('one history for the page', () => {
     expect(w.now.data.lessons[2].reflection).toBe('Harder than it sounds, still.');
   });
 
+  it('what had only waited on the page for his tick comes back with the rest', () => {
+    const w = new Writer();
+    w.type((t) => t.replace('— Henry David Thoreau', '— Henry David Thoreau#1\nAny bread is slow.'));
+    w.add();
+    expect(w.now.data.lessons[1].reflection).toBe('Any bread is slow.');
+    expect(w.page).toContain('Thoreau#1');
+    w.now.toast!.action!.run();
+    expect(w.now.data.lessons[1].reflection).toBeUndefined();
+    expect(w.page).toContain('— Henry David Thoreau#1\nAny bread is slow.');
+  });
+
   it('a message offers no Redo that could not do anything', () => {
     const w = new Writer();
     w.type((t, y) => `${withNext(t, y)}Bread is slow.`);

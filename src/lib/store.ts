@@ -573,8 +573,9 @@ export class YearStore {
     const page = followBook(this.state.draft, now, data);
     const next = { data, draft: page };
     if (draft) {
-      const { goal, after } = withoutRewritten({ goal: followBook(draft[1], to, data), page: this.state.draft, after: page }, now, data, made);
-      next.draft = mergeDrafts(followBook(draft[0], from, data), goal, after, data);
+      const left = followBook(draft[0], from, data);
+      const { goal, after } = withoutRewritten({ goal: followBook(draft[1], to, data), left, page: this.state.draft, after: page }, now, data, made);
+      next.draft = mergeDrafts(left, goal, after, data);
     }
     this.show({ ...next, ...(draft ? standing(asItStood(stood, next, to), next) : {}), turns: this.state.turns + 1, caret: at });
     this.dirty = true;

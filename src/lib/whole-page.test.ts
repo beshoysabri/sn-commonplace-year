@@ -815,6 +815,16 @@ describe('two devices write on the same page', () => {
     }
   });
 
+  it('what both write into the same new lesson is there, from both', () => {
+    const was = write(YEAR, (t) => `${t}\n\n26#4\nBread is a slow teacher.`);
+    const mine = write(YEAR, (t) => t.replace('Bread is a', 'Bread, they say, is a'), was);
+    const theirs = write(YEAR, (t) => `${t} Salt is not.\n\n26#5\nFestina lente.`, was);
+    for (const both of [merged(was, mine, theirs)!, merged(was, theirs, mine)!]) {
+      expect(both.text.endsWith('26#4\nBread, they say, is a slow teacher. Salt is not.\n\n26#5\nFestina lente.')).toBe(true);
+      expect(button(both, YEAR)).toBe('Add 2 lessons');
+    }
+  });
+
   it('a name that stands below two lessons stays below both, also without numbers', () => {
     const mine = write(YEAR, (t) => `${t}\n\nBread is slow.\n\n— Seneca\n\nSalt is quick.\n\n— Seneca`);
     const theirs = write(YEAR, (t) => `${t}\n\nMoss is green.`);

@@ -865,15 +865,17 @@ function mergeBetween(was: string, mine: string, theirs: string, data: Commonpla
   const [o, a, b] = [was, mine, theirs].map((t) => piecesOf(t, data));
   if ([...a].sort().join('\n\n') === [...b].sort().join('\n\n')) return mine < theirs ? mine : theirs;
   // Only the very same words are one lesson, and what one of them has twice stays there twice: a name below two lessons
-  // is no copy. One too many is seen, and left out with a tap; one that is missing is not.
-  const times = (list: string[], said: string) => list.filter((p) => saidIn(p, data) === said).length;
+  // is no copy. One too many is seen, and left out with a tap; one that is missing is not. (What both have written into
+  // one lesson is in neither of them.)
+  const said = (p: string) => saidIn(p, data).trim();
+  const times = (list: string[], words: string) => list.filter((p) => said(p) === words).length;
   const seen = new Map<string, number>();
   return mergeList(o, a, b)
     .filter((p) => {
-      const said = saidIn(p, data);
-      const n = (seen.get(said) ?? 0) + 1;
-      seen.set(said, n);
-      return n <= Math.max(times(a, said), times(b, said));
+      const words = said(p);
+      const n = (seen.get(words) ?? 0) + 1;
+      seen.set(words, n);
+      return n <= Math.max(1, times(a, words), times(b, words));
     })
     .join('\n\n');
 }
@@ -927,12 +929,12 @@ export function mergeWhole(was: Draft | null, mine: Draft, theirs: Draft, both: 
  * Undo of an adding: the page as it was before (`goal`) comes back, and stands
  * beside what he has written since (`page`). A lesson that went in and that he
  * has written on since is on the page as he has it now, and not once more as it
- * was. `now` is the book with the adding, `then` the one without it, `after`
- * the page as it goes along with that one. `made` says which lesson of the page
- * became which of the book.
+ * was. `now` is the book with the adding, `then` the one without it; `left` and
+ * `after`, the page as the adding has left it and as it is, go along with that
+ * one. `made` says which lesson of the page became which of the book.
  */
 export function withoutRewritten(
-  { goal, page, after }: { goal: Draft | null; page: Draft | null; after: Draft | null },
+  { goal, left, page, after }: Record<'goal' | 'left' | 'page' | 'after', Draft | null>,
   now: CommonplaceYear,
   then: CommonplaceYear,
   made: ReadonlyMap<string, UUID> = new Map(),
@@ -942,10 +944,12 @@ export function withoutRewritten(
   const stay = new Map(then.lessons.map((l) => [l.id, l]));
   const [texts, before] = [yearPage(now).texts, yearPage(then).texts];
   const mine = apart(page, now).own;
-  const later = after?.whole ? apart(after, then).own : new Map<UUID, string | null>();
-  // Those that go out of the book, and those that get their old words back while the page has other ones.
+  const [waited, later] = [left, after].map((d) => (d?.whole ? apart(d, then).own : new Map<UUID, string | null>()));
+  // Those that go out of the book, and those that get their old words back while he has written other ones on the page
+  // since. What has only waited there is no reason to forget what comes back.
   const out = new Set(now.lessons.flatMap((l) => (!stay.has(l.id) && mine.get(l.id) ? [l.id] : [])));
-  const back = new Set(now.lessons.flatMap((l) => (stay.has(l.id) && texts.get(l.id) !== before.get(l.id) && mine.get(l.id) && later.get(l.id) === mine.get(l.id) ? [l.id] : [])));
+  const isRewritten = (id: UUID) => !!mine.get(id) && later.get(id) === mine.get(id) && later.get(id) !== waited.get(id);
+  const back = new Set(now.lessons.flatMap((l) => (stay.has(l.id) && texts.get(l.id) !== before.get(l.id) && isRewritten(l.id) ? [l.id] : [])));
   if (out.size + back.size === 0) return { goal, after };
 
   const lines = goal.text.split('\n');
