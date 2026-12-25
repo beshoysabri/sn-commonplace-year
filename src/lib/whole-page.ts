@@ -219,6 +219,17 @@ export function typedOn(draft: Draft | null, was: string, text: string, data: Co
   return isInside ? decide(now, { ticks: { ...ticks, [anewKey(item)]: true } }) : now;
 }
 
+/** The first and the last line of a text that were not there before. */
+function linesThatCame(was: string, now: string): [number, number] {
+  const [a, b] = [was.split('\n'), now.split('\n')];
+  const least = Math.min(a.length, b.length);
+  let from = 0;
+  while (from < least && a[from] === b[from]) from += 1;
+  let same = 0;
+  while (same < least - from && a[a.length - 1 - same] === b[b.length - 1 - same]) same += 1;
+  return [from, b.length - 1 - same];
+}
+
 /**
  * The same after a list has come in. Its new lessons are new, by the numbers
  * they got (`news`), also when one of them is a little like a lesson that he
@@ -231,7 +242,7 @@ export function listOn(draft: Draft | null, text: string, data: CommonplaceYear,
   if (!now?.loaded) return now;
   const { as } = choicesOf(now);
   const given = new Set(news.map(numberKey));
-  const [from, to] = changedLines(text, draft?.text ?? yearPage(data).text);
+  const [from, to] = linesThatCame(draft?.text ?? yearPage(data).text, text);
   const isOfList = ({ lines: [first, last] }: PlanItem['source']) => last >= from && first <= to;
   const others = itemsOf(now, data).filter((i) => as[i.key] === undefined && isOfList(i.source) && (i.other || (i.lesson && given.has(numberKey(i.source.number ?? '')))));
   return others.length === 0 ? now : decide(now, { as: { ...as, ...Object.fromEntries(others.map((i) => [i.key, 'new' as const])) } });
