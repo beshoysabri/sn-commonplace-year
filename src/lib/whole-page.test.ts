@@ -605,6 +605,11 @@ describe('what he has decided goes with the lesson', () => {
 });
 
 describe('a page from which he has taken everything but the number that waits', () => {
+  it('stays where it was when he has left a space behind his last word', () => {
+    const d = write(YEAR, (t) => `${t} And mark it \n\n26#4\n`);
+    expect(followBook(d, YEAR, edit(YEAR, '26#1', { title: 'Thanks' }))!.text.endsWith(' And mark it \n\n26#4\n')).toBe(true);
+  });
+
   it('has a blank line above it when something comes onto the page', () => {
     const only = write(YEAR, () => '26#4\n');
     expect(followBook(only, YEAR, add(YEAR, '26#4', 'Be bold.'))!.text).toBe('26#4\nBe bold.\n\n26#5\n');
@@ -825,6 +830,14 @@ describe('two devices write on the same page', () => {
     }
   });
 
+  it('the same name below a lesson of each, in a paragraph of its own, is there for both', () => {
+    for (const line of ['— Seneca', 'Themes: patience']) {
+      const mine = write(YEAR, (t) => `${t}\n\n“Every door is a question.”\n\n${line}`);
+      const theirs = write(YEAR, (t) => `${t}\n\n“The kettle knows the hour.”\n\n${line}`);
+      for (const both of [merged(null, mine, theirs)!, merged(null, theirs, mine)!]) expect(both.text.split(line)).toHaveLength(3);
+    }
+  });
+
   it('a name that stands below two lessons stays below both, also without numbers', () => {
     const mine = write(YEAR, (t) => `${t}\n\nBread is slow.\n\n— Seneca\n\nSalt is quick.\n\n— Seneca`);
     const theirs = write(YEAR, (t) => `${t}\n\nMoss is green.`);
@@ -965,6 +978,16 @@ describe('a list that is pasted onto the whole year', () => {
     const plan = planOf(listOn(null, over.text, YEAR, over.news)!, YEAR);
     expect(plan.items.map((i) => [i.number, i.kind])).toEqual([['26#1', 'same'], ['26#2', 'same'], ['26#4', 'new']]);
     expect(plan.gone.map((l) => l.number)).toEqual(['26#3']);
+  });
+
+  it('the page itself, corrected in a chat, changes its lessons, however much of one was rewritten', () => {
+    const y = yearOf('26#1 ★\nHe who has a why to live can bear almost any how.\n— Friedrich Nietzsche\n\n26#2\nBread is a slow teacher.\n\n26#3\nWell begun is half done.\n— Aristotle');
+    const page = `26#4\nWolves share while hyenas quarrel.\n\n${restingPage(y)}`;
+    const over = putList(page, [0, page.length], page.replace('can bear almost', 'can softly almost'), y)!;
+    const next = listOn(write(y, () => page), over.text, y, over.news)!;
+    expect(over.taken).toEqual([]);
+    expect(button(next, y)).toBe('Add 1 and change 1');
+    expect(planOf(next, y).items.find((i) => i.kind === 'changed')).toMatchObject({ number: '26#1' });
   });
 
   it('pasted twice it is there twice under the same numbers, and only one of them is taken', () => {

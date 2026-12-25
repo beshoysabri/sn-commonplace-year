@@ -499,11 +499,17 @@ export function Write({ store, data, draft, locked, startAt, bare, onAll, onShow
   };
 
   // Wherever he pressed last, on a card or beside it: Ctrl+Z speaks of the page, never of the lessons that went into
-  // the book before he began to write.
+  // the book before he began to write. And Ctrl+Enter is the button.
   const onKeyBeside = useSteady((e: KeyboardEvent) => {
     const el = e.target as HTMLElement | null;
     const isField = !!el?.closest?.('textarea, select, [contenteditable], input:not([type=checkbox])');
     if (isField || !(e.ctrlKey || e.metaKey) || e.altKey || document.querySelector('[aria-modal="true"]')) return;
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!locked) apply();
+      return;
+    }
     const key = commandOf(e).toLowerCase();
     if (key !== 'z' && key !== 'y') return;
     e.preventDefault();

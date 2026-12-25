@@ -27,7 +27,7 @@ import type { Applied } from './apply';
 import type { Work } from './reading/types';
 import type { CommonplaceYear, Lesson, PageChoices, UUID } from '../types/commonplace';
 
-export { applyPlan, drawItem, linkNumbers, type Applied } from './apply';
+export { applyPlan, drawItem, isPartOnly, linkNumbers, type Applied } from './apply';
 export type { Change, Loaded } from './compare';
 
 export interface PlanItem {
@@ -428,7 +428,8 @@ function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: 
       raw: withoutNumber(page.block(r), r.number),
     };
   });
-  const pairs = pairOthersFirst(lessons, keys.map((k) => choices.as[k] === 'new'), book);
+  // Neither one that he adds as new nor one that he has left out stands in the way of the others.
+  const pairs = pairOthersFirst(lessons, keys.map((k) => choices.as[k] === 'new' || choices.as[k] === 'skip'), book);
 
   // Labels on top of the page speak of the lessons that are new on it, not of those brought in.
   let forNone: Line[] = [];
@@ -502,27 +503,28 @@ function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: 
 }
 
 /**
- * One that he adds as new takes no lesson away from the one that stands under
- * its number. But it leaves none to the others either: that he says of one card
- * "this is new" never makes another card a change of the lesson.
+ * One that he adds as new, or has left out (`aside`), takes no lesson away from
+ * the one that stands under its number. But it leaves none to the others
+ * either: that he says of one card "this is new" never makes another card a
+ * change of the lesson.
  */
-function pairOthersFirst(lessons: PageLesson[], asNew: boolean[], book: BookLesson[]): Pairing {
+function pairOthersFirst(lessons: PageLesson[], aside: boolean[], book: BookLesson[]): Pairing {
   const all = pairUp(lessons, book);
-  if (!asNew.some(Boolean)) return all;
-  const rest = pairUp(lessons.map((x, p) => (asNew[p] ? { number: null, text: '' } : x)), book);
-  const given = new Set(all.lesson.filter((_, p) => asNew[p]));
+  if (!aside.some(Boolean)) return all;
+  const rest = pairUp(lessons.map((x, p) => (aside[p] ? { number: null, text: '' } : x)), book);
+  const given = new Set(all.lesson.filter((_, p) => aside[p]));
   const isIts = (p: number, i: number | null) => i !== null && (all.lesson[p] === i || (given.has(i) && lessons[p].number === book[i].number));
-  const lesson = rest.lesson.map((i, p) => (!asNew[p] && isIts(p, i) ? i : null));
+  const lesson = rest.lesson.map((i, p) => (!aside[p] && isIts(p, i) ? i : null));
   const free = (i: number | null) => (i === null || lesson.includes(i) ? null : i);
   lessons.forEach((_, p) => {
-    if (!asNew[p] && lesson[p] === null) lesson[p] = free(all.lesson[p]);
+    if (!aside[p] && lesson[p] === null) lesson[p] = free(all.lesson[p]);
   });
   return {
     ...rest,
     // Which lesson it would be is still said on its card.
-    lesson: lesson.map((i, p) => (asNew[p] ? free(all.lesson[p]) : i)),
-    like: lesson.map((i, p) => (i !== null ? null : free(asNew[p] ? all.like[p] : (rest.lesson[p] ?? rest.like[p])))),
-    other: rest.other.map((is, p) => is && lesson[p] === rest.lesson[p]),
+    lesson: lesson.map((i, p) => (aside[p] ? free(all.lesson[p]) : i)),
+    like: lesson.map((i, p) => (i !== null ? null : free(aside[p] ? all.like[p] : (rest.lesson[p] ?? rest.like[p])))),
+    other: rest.other.map((is, p) => (aside[p] ? all.other[p] : is) && lesson[p] === (aside[p] ? null : rest.lesson[p])),
   };
 }
 

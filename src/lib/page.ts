@@ -6,7 +6,7 @@
 import { readAlike, type Loaded } from './compare';
 import { lessonToText, lostWords, writeAside, writeLesson, writeNumber, writeWho } from './lesson-text';
 import { numberKey } from './numbering';
-import { isLeftOut, isOpen, lessonsOnPage, makePlan, NO_CHOICES, numberIn, plural, sayApplied, writtenNumber, type Applied, type Choices, type OnPage, type Plan, type PlanItem } from './plan';
+import { isLeftOut, isOpen, isPartOnly, lessonsOnPage, makePlan, NO_CHOICES, numberIn, plural, sayApplied, writtenNumber, type Applied, type Choices, type OnPage, type Plan, type PlanItem } from './plan';
 import { readLessons, type ReadLesson } from './reading';
 import { ownNumbers, readNumberLine } from './reading/numbers';
 import { fingerprint, likeness, textKey } from './similar';
@@ -449,6 +449,7 @@ export function sayAdded(applied: Applied, plan: Plan, choices: Choices): string
     `${sayApplied(applied)}.`,
     left > 0 ? `${plural(left, 'lesson')} left on the page.` : '',
     lost > 0 ? (lost === 1 ? 'A line that belonged to no lesson is gone.' : `${lost} lines that belonged to no lesson are gone.`) : '',
+    plan.items.some((i) => isPartOnly(i, choices)) ? 'What you had unticked was left out.' : '',
   ].filter(Boolean).join(' ');
 }
 

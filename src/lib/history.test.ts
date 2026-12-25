@@ -158,46 +158,55 @@ describe('one history for the page', () => {
     }
   });
 
-  it('and one that he has changed on the page since is there once, as he has changed it, also beside its old words', () => {
-    const w = new Writer();
-    w.type((t) => t.replace('\n\n26#3', '\n\n#\nRead slowly.\n\n26#3'));
-    w.add();
-    const { action } = w.now.toast!;
-    w.type((t) => t.replace('Read slowly.', 'Moss is patient.'));
-    w.type((t, y) => `${withNext(t, y)}Read slowly.`);
-    action!.run();
-    expect(w.page.match(/Moss is patient\./g)).toHaveLength(1);
-    expect(w.page.match(/Read slowly\./g)).toHaveLength(1);
-    const once = new Writer();
-    once.type((t) => t.replace('\n\n26#3', '\n\n#\nRead slowly.\n\n26#3'));
-    once.add();
-    once.type((t) => t.replace('Read slowly.', 'Read slowly, and twice.'));
-    once.store.undo();
-    expect(once.page.match(/Read slowly/g)).toHaveLength(1);
-    expect(once.page).toContain('Read slowly, and twice.');
-  });
-
-  it('however he had typed it, and also when it was only a word more in a lesson of the book', () => {
-    for (const [typed, now] of [['Bread is slow. -Seneca', 'Bread is slow.\n— Seneca'], ['Bread is slow.\n#patience #time', 'Bread is slow.\nThemes: patience, time']]) {
+  it('one that he has changed on the page since is there as he has it now, and, left out, as it was', () => {
+    for (const [typed, was, is] of [
+      ['#\nRead slowly.', 'Read slowly.', 'Read slowly, and twice.'],
+      ['#\n// from the talk on Friday\nRead slowly. -Seneca', 'Read slowly.', 'Read slowly, and twice.'],
+      ['#\nRead slowly.\n#patience #time', 'Read slowly.', 'Moss is patient.'],
+    ]) {
       const w = new Writer();
-      w.type((t, y) => withNext(t, y) + typed);
+      w.type((t) => t.replace('\n\n26#3', `\n\n${typed}\n\n26#3`));
       w.add();
       const { action } = w.now.toast!;
-      expect(w.page).toContain(now);
-      w.type((t) => t.replace('Bread is slow.', 'Bread is very slow.'));
+      w.type((t) => t.replace(was, is));
       action!.run();
-      expect(w.page.match(/Bread is/g)).toHaveLength(1);
-      expect(w.page).toContain('Bread is very slow.');
+      // Nothing of either is gone, not even a note to himself.
+      expect(w.page).toContain(typed);
+      expect(w.page).toContain(is);
+      w.add();
+      expect(w.now.data.lessons.map((l) => l.body)).toEqual([...YEAR.lessons.map((l) => l.body), is]);
+      expect(w.page).toContain(was);
     }
+  });
+
+  it('one that he had called new is new also after that, and the old one stays in the book', () => {
     const w = new Writer();
-    w.type((t) => t.replace(last, `${last}\nReflection: Harder than it sounds.`));
+    const more = `${last.slice(0, -1)} for three weeks and a day.`;
+    w.type((t) => t.replace(last, more));
+    const { draft } = w.now;
+    const key = `26#3~${more.toLowerCase().slice(0, 60)}`;
+    w.store.setDraft({ ...draft!, choices: { ...choicesOf(draft), as: { [key]: 'new' } } });
     w.add();
-    const { action } = w.now.toast!;
-    w.type((t) => t.replace('Harder than it sounds.', 'Harder than it sounds, still.'));
-    action!.run();
-    expect(w.page.match(/Reflection:/g)).toHaveLength(1);
+    expect(w.now.data.lessons.map((l) => l.body)).toEqual([...YEAR.lessons.map((l) => l.body), more]);
+    w.type((t) => t.replace(more, `${more} And then some.`));
+    w.store.undo();
     w.add();
-    expect(w.now.data.lessons[2].reflection).toBe('Harder than it sounds, still.');
+    expect(w.now.data.lessons.map((l) => l.body)).toEqual([...YEAR.lessons.map((l) => l.body), `${more} And then some.`]);
+  });
+
+  it('what he had left out, and corrected since, is there in his latest words, and stays left out', () => {
+    const w = new Writer();
+    w.type((t) => t.replace('\n\n26#3', '\n\nBirds of a feather flock together.\n\nStill waters run deep.\n\n26#3'));
+    const { draft } = w.now;
+    w.store.setDraft({ ...draft!, choices: { ...choicesOf(draft), as: { '~still waters run deep': 'skip' } } });
+    w.add();
+    expect(w.now.data.lessons).toHaveLength(4);
+    w.type((t) => t.replace('Still waters run deep.', 'Still waters run deep, and cold.'));
+    w.store.undo();
+    expect(w.page).toContain('Still waters run deep, and cold.');
+    w.add();
+    expect(w.now.data.lessons.map((l) => l.body)).toEqual([...YEAR.lessons.map((l) => l.body), 'Birds of a feather flock together.']);
+    expect(w.page).toContain('and cold.');
   });
 
   it('what had only waited on the page for his tick comes back with the rest', () => {
@@ -209,6 +218,17 @@ describe('one history for the page', () => {
     w.now.toast!.action!.run();
     expect(w.now.data.lessons[1].reflection).toBeUndefined();
     expect(w.page).toContain('— Henry David Thoreau#1\nAny bread is slow.');
+  });
+
+  it('a line that he has unticked is left out of a lesson that he adds as new, and he is told', () => {
+    const w = new Writer();
+    w.type((t) => t.replace(last, `${last}\nFrom: The Book of Rivers`));
+    const key = `26#3~${last.toLowerCase().slice(0, -1)}`;
+    const { draft } = w.now;
+    w.store.setDraft({ ...draft!, choices: { ...choicesOf(draft), as: { [key]: 'new' }, ticks: { [`${key}|from`]: false } } });
+    w.add();
+    expect(w.now.data.lessons).toHaveLength(4);
+    expect(w.now.toast!.text).toBe('1 lesson added. What you had unticked was left out.');
   });
 
   it('a message offers no Redo that could not do anything', () => {

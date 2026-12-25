@@ -158,6 +158,10 @@ export function drawItem(data: CommonplaceYear, item: PlanItem, choices: Choices
 /** A field he unticked before he chose to add the lesson as a new one. */
 const isRefused = (item: PlanItem, field: Change['field'], choices: Choices) => choices.ticks[`${item.key}|${field}`] === false;
 
+/** Whether something of a new lesson does not go into the book with it: he is told, for it goes from the page too. */
+export const isPartOnly = (item: PlanItem, choices: Choices): boolean =>
+  outcome(item, choices) === 'add' && (['title', 'important', 'who', 'also', 'from', 'themes', 'date', 'reflection', 'original', 'links', 'shareable'] as const).some((f) => speaksOf(item.read, f) && isRefused(item, f, choices));
+
 /** Who said which quote, and who belongs to none: in whatever order it is kept. */
 const saidBy = (l: Lesson) => JSON.stringify([(l.bodyAttributions ?? []).map((s) => [...s].sort()), alsoOf(l).sort()]);
 

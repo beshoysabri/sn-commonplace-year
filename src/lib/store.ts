@@ -16,7 +16,7 @@ import { isClearing, isPageStep, ON_THE_PAGE } from './page';
 import type { BridgeState, OpenNote, StandardNotesBridge } from './sn-bridge';
 import type { CommonplaceYear, Draft } from '../types/commonplace';
 import { baseOf, joinSigns, knows, newEditor, printOf, readSigns, sameSign, sign, withVersion, writeSigns, type Sign, type Version } from './versions';
-import { completePage, followBook, mergeWhole, restingPage, samePage, withAllLessons, withoutRewritten, wordsOn } from './whole-page';
+import { completePage, followBook, mergeWhole, restingPage, samePage, withAllLessons, withOldOnes, wordsOn } from './whole-page';
 import { foldPage, unfoldPage, yearPage } from './year-page';
 
 /** 'other' is a note whose text is not a commonplace year (yet). */
@@ -573,9 +573,8 @@ export class YearStore {
     const page = followBook(this.state.draft, now, data);
     const next = { data, draft: page };
     if (draft) {
-      const left = followBook(draft[0], from, data);
-      const { goal, after } = withoutRewritten({ goal: followBook(draft[1], to, data), left, page: this.state.draft, after: page }, now, data, made);
-      next.draft = mergeDrafts(left, goal, after, data);
+      const goal = followBook(draft[1], to, data);
+      next.draft = withOldOnes(mergeDrafts(followBook(draft[0], from, data), goal, page, data), { goal, page: this.state.draft }, now, data, made);
     }
     this.show({ ...next, ...(draft ? standing(asItStood(stood, next, to), next) : {}), turns: this.state.turns + 1, caret: at });
     this.dirty = true;
