@@ -83,7 +83,7 @@ All three are made as you type them, wherever a name can go. Two spellings of on
 **Write** (`a`) shows the whole year as one page of text. Change any lesson where it stands, and go on below the last one: the next number waits there, and after a lesson `Enter` twice gives the one after it. Or paste a list as you have it: numbers or bullets, one paragraph for each quote, cells from a spreadsheet. Below your lessons, or on the empty line between two of them, it gets the same form as they have, with the next numbers. A list that has your own lessons in it, corrected in a chat or a spreadsheet, changes those lessons. Beside the page stands what was understood, before anything is in the book:
 
 - a lesson that is there already is found by its number and words, and only the difference is shown, word by word; in doubt it is a new one, with the lesson it is much like offered beside it;
-- what is added or changed starts ticked; taking something away never does: a missing line, a quote or a theme less, a shorter text;
+- what is added or changed starts ticked; taking something away never does: a missing line, a quote or a theme less, a shorter text. Nor does another text under the number of a lesson, unless you wrote it there yourself;
 - only the words that changed are written: a lesson keeps its quotation marks, its line breaks and its names, also when a chat has given it back without them;
 - a number with only a theme, a name or a date changes just that in its lesson, for as many lessons as you like;
 - a name that looks like one you have, or like another one in the list, is asked about, not guessed;

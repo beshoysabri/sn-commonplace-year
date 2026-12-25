@@ -121,15 +121,14 @@ function Page({ store, onAgain }: { store: YearStore; onAgain: () => void }) {
           </ol>
           <p>Your own old lists work too: paste one on the Write page. It stays in this window.</p>
 
-          <h2>New in version 0.2.2</h2>
+          <h2>New in version 0.2.3</h2>
           <p>Mistakes put right on the Write page:</p>
           <ul>
-            <li><b>A thought without a number</b> no longer goes into a lesson far above it, and no lesson shows up twice.</li>
-            <li><b>“Bring in all lessons”</b> never takes back what you changed in the Table since.</li>
-            <li><b>A list or a quote pasted between two lessons</b> becomes new lessons there, with the next numbers.</li>
-            <li><b>Ctrl+Z after adding</b> takes back what went into the book, and never mixes up the page.</li>
-            <li><b>Turning the phone</b> or making the window narrow leaves you where you were writing.</li>
-            <li><b>Small things:</b> a star in front of the number, a day behind it (“26#14 24 Dec”), and a word when a list stands below one number.</li>
+            <li><b>A pasted list</b> can no longer write over a lesson that is not in it. If one of its numbers is taken, the new lesson gets the next free one.</li>
+            <li><b>Another text under a lesson’s number</b> waits for your tick, unless you typed it there yourself.</li>
+            <li><b>Undo and redo</b> keep every line, also after a pasted list or lessons you moved.</li>
+            <li><b>Phone and computer at the same time:</b> what you write on both is kept, each lesson once.</li>
+            <li><b>Small things:</b> a title such as “24/7” stays a title, and a day written above a new lesson no longer goes into the one before it.</li>
           </ul>
 
           <h2>Four choices that are yours</h2>
@@ -152,7 +151,7 @@ function Page({ store, onAgain }: { store: YearStore; onAgain: () => void }) {
               <b>a)</b> “Who” and “From” everywhere. <b>b)</b> “Sources” and “References”, as before.
             </dd>
           </dl>
-          <p>Your plugin has the same version, 0.2.2. What you do here stays in this window.</p>
+          <p>Your plugin still has version 0.2.2. What you do here stays in this window.</p>
           <button type="button" className="pv-again" onClick={onAgain}>
             Start over with the sample year
           </button>

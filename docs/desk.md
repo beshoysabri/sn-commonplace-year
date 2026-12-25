@@ -117,6 +117,8 @@ Only these themes and this date change. Everything else about the two lessons st
 3. The list appears in the same form as your lessons, with the next numbers.
 4. Look at the right side, then press **Add 3 lessons**.
 
+If a lesson in the list comes with a number that another lesson has, such as `26#6`, it gets the next free one. The message at the bottom says so.
+
 Words around the list, such as "Here are three quotes:", get `//` in front. They stay out of the book.
 
 You can also paste between two lessons: click on the empty line there, or in front of the number of the second one. After adding, the new lessons stand at the end, in the order of their numbers.
@@ -156,6 +158,7 @@ Every new or changed lesson has a card. In a changed one, words that go away are
 | **new** | it goes in as a new lesson | **Leave out** |
 | **changed**, with ticks | these things change in a lesson you have | take a tick away, **Add as new**, or **Leave out** |
 | a change without a tick | something would get lost, such as a longer text or a theme | tick it if you mean it |
+| Another text. Tick it to replace the old one | the number belongs to a lesson with quite other words | **Add as new** keeps both. Tick it only if the old text should go |
 | Is Nietzsche the same as Friedrich Nietzsche? | the name looks like one you have | **Yes, the same** or **No, someone else** |
 | Much like 26#8 | it is close to a lesson you have, but it could be another one | **Change that one instead**, or do nothing: then it is a new lesson |
 | 26#4 is another lesson in the book | the number is taken by another text | nothing: it gets the next free number |
