@@ -666,8 +666,13 @@ export function putList(page: string, [start, end]: [number, number], list: stri
       const goesOn = place?.close && (place.open || (isPlain(source) && !source.number));
       if (!place || goesOn || !(source.body || source.title || source.original)) return null;
     }
+    const lines = list.split('\n');
+    const own = ownNumbers(data);
+    const isFull = (i: PlanItem) => !!readNumberLine(lines[i.source.lines[0]], own)?.full;
     const written = (i: PlanItem) => i.source.number && writtenNumber(i.source.number, data, false);
-    const numberOf = (i: PlanItem) => (i.lesson ? written(i) || i.lesson.number : i.number || i.source.number || '#');
+    // One of another year stays as he wrote it: the card says which one the lesson gets, and he can keep his.
+    const ofOtherYear = (i: PlanItem) => i.source.number && !written(i) && isFull(i) && writtenNumber(i.source.number, data, true);
+    const numberOf = (i: PlanItem) => (i.lesson ? written(i) || i.lesson.number : ofOtherYear(i) || i.number || i.source.number || '#');
     const text = writePage(plan, (i) => writeItem(i, i.source, numberOf(i), data.year));
     const again = makePlan(text, withHis(withoutWaiting(before + after, data), data));
     const isSame = again.items.length === plan.items.length && again.reading.leftOut.length === plan.reading.leftOut.length && plan.items.every((i, k) => readAlike(i.source, again.items[k].source, data.year));
@@ -675,14 +680,12 @@ export function putList(page: string, [start, end]: [number, number], list: stri
     const put = insertApart(page, from, to, text);
     const [body, tail] = inTwo(put.text, data);
     const news = plan.items.filter((i) => !i.lesson && i.kind === 'new' && i.number);
-    const lines = list.split('\n');
-    const own = ownNumbers(data);
-    const isTaken = (i: PlanItem) => !!written(i) && numberKey(written(i)!) !== numberKey(i.number) && !!readNumberLine(lines[i.source.lines[0]], own)?.full;
+    const isTaken = (i: PlanItem) => !!written(i) && numberKey(written(i)!) !== numberKey(i.number) && isFull(i);
     return {
       text: body + endOf(body, tail, data),
       caret: put.caret,
       count: plan.items.length,
-      news: news.map((i) => i.number),
+      news: news.map(numberOf),
       taken: news.filter(isTaken).map((i) => [written(i)!, i.number]),
     };
   } catch (error) {

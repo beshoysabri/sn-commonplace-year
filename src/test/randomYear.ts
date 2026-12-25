@@ -16,16 +16,24 @@ const LINES = [
   '\\— escaped already', 'على قدر أهل العزم تأتي العزائم', '千里之行，始於足下', 'A line with / a slash', 'http://example.com/a/b', '★ starred', '> quoted', '',
   'word -Name', '[kind:person]', 'Title: x', 'ends with a slash /', '/', 'tab\there', '?', '*', 'See also: 24#2', 'Original (latin): x', 'Also: Rumi',
 ];
+/** Whoever reads somebody's list sees a name in these, or bold print. */
+const MISLEADING = [
+  '"WHAT WE KEEP IN MIND - APPEARS IN LIFE', '* Read * Walk * Rest', '"Жди утра" Wait, for Morning', 'One (top) - “Two” - - Three (left) - “Four',
+  '*Festina* lente.', 'Work slowly every day - rest well', '“One.”/“Two.”',
+];
 
 export interface RandomYearOptions {
   /** Every lesson gets its own number (duplicates are allowed in the file, but links then point at one of them). */
   uniqueNumbers?: boolean;
+  /** Its texts also have lines that mislead the reader of a list. */
+  misleading?: boolean;
 }
 
-export function randomYear(r: Random, { uniqueNumbers = true }: RandomYearOptions = {}): CommonplaceYear {
+export function randomYear(r: Random, { uniqueNumbers = true, misleading = false }: RandomYearOptions = {}): CommonplaceYear {
   const y = createEmptyYear(2024);
+  const from = misleading ? [...LINES, ...MISLEADING] : LINES;
   const text = (max: number) => {
-    const lines = Array.from({ length: 1 + r.int(max) }, () => r.pick(LINES));
+    const lines = Array.from({ length: 1 + r.int(max) }, () => r.pick(from));
     return lines.join(r.chance(0.3) ? ' /\n' : '\n').replace(/^\n+/, '').replace(/\s+$/, '') || 'Something.';
   };
   if (r.chance(0.5)) y.summary = text(4);

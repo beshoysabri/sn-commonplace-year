@@ -17,10 +17,11 @@
 import { splitSynthesis } from './fragments';
 import { MONTHS_SHORT } from './dates';
 import { lessonOf, readLessons } from './reading';
+import { YEAR_TAG } from './reading/around';
 import { readBlock, readsAsTitle } from './reading/lesson';
 import { ownNumbers, readNumberLine, type OwnNumber } from './reading/numbers';
-import { inOnePiece, isPlainItem, isPlainName, markLines } from './reading/own';
-import { cleanLines } from './reading/text';
+import { asItStands, inOnePiece, isPlainItem, isPlainName, markLines } from './reading/own';
+import { cleanLines, unmark } from './reading/text';
 import type { Reading, ReadLesson } from './reading/types';
 import type { CommonplaceYear, ISODate, Lesson, UUID } from '../types/commonplace';
 
@@ -85,17 +86,19 @@ function writeText(text: string, own?: OwnNumber): string[] {
   return markLines(cleanLines(text).map((l) => l.s), own);
 }
 
-/** Text behind a label. On the label's own line it needs no mark; an indented verse starts below. */
-function writeLong(label: string, text: string, own?: OwnNumber): string[] {
+/** Text behind a label. On the label's own line it needs no mark; an indented verse starts below, and so does a line that would lose its asterisks or a year's tag. */
+function writeLong(label: string, text: string, own?: OwnNumber, older = false): string[] {
   const lines = writeText(text.replace(/^(?:[ \t]*\n)+/, ''), own);
-  if (/^\s/.test(lines[0])) return [`${label}:`, ...lines];
-  return [`${label}: ${cleanLines(text.trimStart())[0].s}`, ...lines.slice(1)];
+  const [{ s: first }] = cleanLines(text.trimStart());
+  if (/^\s/.test(lines[0]) || (!older && (unmark(first) !== first || YEAR_TAG.test(first)))) return [`${label}:`, ...lines];
+  return [`${label}: ${first}`, ...lines.slice(1)];
 }
 
 /** Digits alone would be a text, except in a year that numbers its lessons so. */
 export const writeNumber = (number: string, own?: OwnNumber) => (/^\d+$/.test(number) && !own?.(number) ? `#${number}` : number);
 
-export function writeLesson(l: ReadLesson, year: number, own?: OwnNumber): string {
+/** `older`: as it was written once, when the reader was not asked what he makes of it (see `olderText`). */
+export function writeLesson(l: ReadLesson, year: number, own?: OwnNumber, older = false): string {
   const out: string[] = [];
   const body = l.body.trim() ? writeText(l.body, own) : [];
   const number = `${l.number ? writeNumber(l.number, own) : '#'}${l.important ? ' ★' : ''}`;
@@ -104,6 +107,7 @@ export function writeLesson(l: ReadLesson, year: number, own?: OwnNumber): strin
     !!l.title && body.length > 0 && !/^(?:[★⭐☆🌟*#]|[.:)·])/u.test(l.title) && readsAsTitle(l.title, true, () => true) && readNumberLine(`${number} ${l.title}`, own)?.head === (l.important ? `★ ${l.title}` : l.title);
   out.push(`${number}${inHead ? ` ${l.title}` : ''}`);
   if (l.title && !inHead) out.push(`Title: ${l.title}`);
+  const words: [number, number] = [out.length, out.length + body.length];
   out.push(...body);
   const who = writeWho(l.whoByQuote ? { whoByQuote: slotsOf(l) } : l);
   // Without a text above it, a line behind a dash would be the text.
@@ -112,11 +116,12 @@ export function writeLesson(l: ReadLesson, year: number, own?: OwnNumber): strin
   if (l.themes?.length) out.push(`Themes: ${joinItems(l.themes, ',')}`);
   if (l.from?.length) out.push(`From: ${joinItems(l.from.map((w) => w.title), ';')}`);
   if (l.date) out.push(`Date: ${writeDate(l.date, year)}`);
-  if (l.original) out.push(...writeLong(`Original${l.language ? ` (${l.language.replace(/[()]/g, '')})` : ''}`, l.original, own));
-  if (l.reflection) out.push(...writeLong('Reflection', l.reflection, own));
+  if (l.original) out.push(...writeLong(`Original${l.language ? ` (${l.language.replace(/[()]/g, '')})` : ''}`, l.original, own, older));
+  if (l.reflection) out.push(...writeLong('Reflection', l.reflection, own, older));
   if (l.links?.length) out.push(`See also: ${joinItems(l.links, ',')}`);
   if (l.shareable) out.push('Shareable: yes');
-  return inOnePiece(out.join('\n'), year, own);
+  const text = out.join('\n');
+  return inOnePiece(older ? text : asItStands(text, words, year, own), year, own);
 }
 
 export function lessonToText(data: CommonplaceYear, lesson: Lesson): string {
@@ -149,6 +154,12 @@ export function readOwn(text: string, year: number, own?: OwnNumber): ReadLesson
     },
     { year },
   );
+}
+
+/** A text of ours in the form it had once, with fewer lines marked. Pages and copies from then still have it, and those where he took a mark away. */
+export function olderText(text: string, year: number, own?: OwnNumber): string {
+  const l = /^\\|:$/m.test(text) ? readOwn(text, year, own) : null;
+  return l ? writeLesson(l, year, own, true) : text;
 }
 
 export { readLessons };

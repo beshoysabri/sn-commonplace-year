@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openApp, yearOf } from '../../test/openApp';
+import { createEmptyYear } from '../../lib/data';
 import { NARROW } from '../../lib/hooks';
 import { parseMarkdown, serializeMarkdown } from '../../lib/markdown';
 import { NO_CHOICES, planReading } from '../../lib/plan';
@@ -432,6 +433,41 @@ describe('while he writes and decides quickly', () => {
     fireEvent.change(field(), { target: { value: `${long}\n\n26#50\nOne more.\n\n26#51\nAnd another.` } });
     await user.click(screen.getByRole('button', { name: /^Add 2/ }));
     expect(saved()!.lessons).toHaveLength(3 + 26);
+  });
+});
+
+describe('numbers of another year, in an empty note', () => {
+  const MIXED = '10#1\nBe kind first.\n\n11#1\nSay less.\n\n11#2\nWalk more.';
+  const heads = () => [...document.querySelectorAll('.cp-item-head')].map((h) => h.textContent!.replace('Leave out', ''));
+  const tick = (name: string) => screen.getByRole('checkbox', { name });
+
+  it('are said before they change, and stay with a tick', async () => {
+    const { user, saved } = await writing(MIXED, createEmptyYear(2026));
+    const told = screen.getByText(/^3 lessons have numbers of other years, and this book is 2026\. They get the next free numbers\./);
+    expect(heads()).toEqual(['26#1was 10#1new', '26#2was 11#1new', '26#3was 11#2new']);
+    // What there is to check is this line.
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+    await user.click(screen.getAllByRole('button', { name: '1 to check' })[0]);
+    expect(scrolled.mock.contexts.at(-1)).toBe(told);
+    scrolled.mockRestore();
+    await user.click(tick('Keep their numbers as they are'));
+    expect(heads()).toEqual(['10#1new', '11#1new', '11#2new']);
+    expect(screen.queryByText(/They get the next free numbers/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /to check/ })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Add 3 lessons' }));
+    expect(lessons(saved())).toEqual(['10#1 Be kind first.', '11#1 Say less.', '11#2 Walk more.']);
+  });
+
+  it('under the heading of a list, and when he does not take its year', async () => {
+    const { user } = await writing(`2011|CODE\n\n${MIXED}`, createEmptyYear(2026));
+    expect(screen.getByText(/^10#1 is a number of another year, and this book is 2011\. The lesson gets the next free number\./)).toBeInTheDocument();
+    expect(tick('Keep its number as it is')).not.toBeChecked();
+    expect(heads()).toEqual(['11#3was 10#1new', '11#1new', '11#2new']);
+    await user.click(tick('These are from 2011. Make this the book of 2011 · CODE.'));
+    expect(heads()).toEqual(['26#1was 10#1new', '26#2was 11#1new', '26#3was 11#2new']);
+    expect(screen.queryByText(/is a number of another year/)).toBeNull();
+    await user.click(tick('Keep their numbers as they are'));
+    expect(heads()).toEqual(['10#1new', '11#1new', '11#2new']);
   });
 });
 

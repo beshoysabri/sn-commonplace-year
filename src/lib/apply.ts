@@ -149,7 +149,7 @@ export function applyPlan(data: CommonplaceYear, plan: Plan, choices: Choices = 
 export function drawItem(data: CommonplaceYear, item: PlanItem, choices: Choices): { lesson: Lesson; data: CommonplaceYear } | null {
   const linked = new Set(item.read.links?.map(numberKey));
   const year = { ...data, lessons: linked.size > 0 ? data.lessons.filter((l) => linked.has(numberKey(l.number))) : [] };
-  const plan: Plan = { year: data.year, yearFrom: null, whole: null, items: [item], gone: [], names: [], ownCount: false, reading: { lessons: [], leftOut: [], split: 'one' } as unknown as Plan['reading'] };
+  const plan: Plan = { year: data.year, yearFrom: null, whole: null, items: [item], gone: [], names: [], ownCount: false, otherYears: [], reading: { lessons: [], leftOut: [], split: 'one' } as unknown as Plan['reading'] };
   const { data: drawn, made } = applyPlan(year, plan, { ...choices, remove: [] });
   const lesson = drawn.lessons.find((l) => l.id === made.get(item.key));
   return lesson ? { lesson, data: drawn } : null;
