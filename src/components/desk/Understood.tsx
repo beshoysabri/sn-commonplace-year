@@ -1,9 +1,9 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { diffItems, diffWords } from '../../lib/diff';
 import { useDismiss } from '../../lib/hooks';
 import { InfoIcon } from '../../lib/icons';
 import { writeLesson } from '../../lib/lesson-text';
-import { cardsOf, drawItem, isLeftOut, isTicked, outcome, plural, sayChecks, tickOf, type Change, type Check, type Choices, type NewName, type Plan, type PlanItem } from '../../lib/plan';
+import { cardsOf, drawItem, isLeftOut, isTicked, NUMBERS, outcome, plural, sayChecks, tickOf, type Change, type Check, type Choices, type NewName, type Plan, type PlanItem } from '../../lib/plan';
 import type { Split } from '../../lib/reading';
 import type { CommonplaceYear, Lesson } from '../../types/commonplace';
 import { LessonBookEntry } from '../LessonBookEntry';
@@ -94,6 +94,7 @@ export const Understood = memo(function Understood({ data, plan, choices, checks
       </div>
 
       {plan.yearFrom && <YearLine plan={plan} data={data} choices={choices} onChoose={onChoose} />}
+      {plan.otherYears.length > 0 && (!plan.yearFrom || plan.yearFrom.taken) && <OtherYears plan={plan} choices={choices} onChoose={onChoose} />}
       {plan.whole && <WholeLine whole={plan.whole} />}
       {plan.ownCount && <p className="cp-read-year">The numbers of this list are other lessons in the book. New lessons get the next free numbers.</p>}
 
@@ -176,26 +177,45 @@ function YearLine({ plan, data, choices, onChoose }: { plan: Plan; data: Commonp
   const { year, theme, taken } = plan.yearFrom!;
   if (data.lessons.length === 0) {
     return (
-      <label className="cp-tick-line cp-read-year">
-        <input type="checkbox" checked={taken} onChange={({ target }) => onChoose(() => ({ takeYear: target.checked }))} />
-        <span>
-          These are from {year}. Make this the book of {year}
-          {theme ? ` · ${theme}` : ''}.
-        </span>
-      </label>
+      <div className="cp-read-year">
+        <label className="cp-tick-line">
+          <input type="checkbox" checked={taken} onChange={({ target }) => onChoose(() => ({ takeYear: target.checked }))} />
+          <span>
+            These are from {year}. Make this the book of {year}
+            {theme ? ` · ${theme}` : ''}.
+          </span>
+        </label>
+        {!taken && plan.otherYears.length > 0 && <KeepNumbers choices={choices} onChoose={onChoose}>Keep their numbers as they are</KeepNumbers>}
+      </div>
     );
   }
   const foreign = plan.items.some((i) => i.read.number && /^\d{2,4}\s*[#.]/.test(i.read.number));
   return (
     <div className="cp-read-year">
       This list is from {year}, and this book is {data.year}.
-      {foreign && (
-        <label className="cp-tick-line">
-          <input type="checkbox" checked={!!choices.keepNumbers} onChange={({ target }) => onChoose(() => ({ keepNumbers: target.checked }))} />
-          <span>Keep its numbers as they are</span>
-        </label>
-      )}
+      {foreign && <KeepNumbers choices={choices} onChoose={onChoose}>Keep its numbers as they are</KeepNumbers>}
     </div>
+  );
+}
+
+/** Numbers of other years among those of this book: he is told before they are changed, and can keep them. */
+function OtherYears({ plan: { otherYears: numbers, year }, choices, onChoose }: { plan: Plan; choices: Choices; onChoose: Choose }) {
+  const one = numbers.length === 1;
+  return (
+    <div className="cp-read-year" data-item={NUMBERS}>
+      {one ? `${numbers[0]} is a number of another year` : `${numbers.length} lessons have numbers of other years`}, and this book is {year}.
+      {!choices.keepNumbers && (one ? ' The lesson gets the next free number.' : ' They get the next free numbers.')}
+      <KeepNumbers choices={choices} onChoose={onChoose}>{one ? 'Keep its number as it is' : 'Keep their numbers as they are'}</KeepNumbers>
+    </div>
+  );
+}
+
+function KeepNumbers({ choices, onChoose, children }: { choices: Choices; onChoose: Choose; children: ReactNode }) {
+  return (
+    <label className="cp-tick-line">
+      <input type="checkbox" checked={!!choices.keepNumbers} onChange={({ target }) => onChoose(() => ({ keepNumbers: target.checked }))} />
+      <span>{children}</span>
+    </label>
   );
 }
 
@@ -267,6 +287,7 @@ function Card({ data, item, names, choices, current, onChoose, onGoTo }: ItemCar
         <button type="button" className="cp-td-number cp-item-go" onClick={() => onGoTo(item.key)} title="Go to it on the page">
           {number}
         </button>
+        {item.was && <span>was {item.was}</span>}
         <span className="cp-item-kind">{kind}</span>
         <span className="cp-spacer" />
         {!left && item.kind === 'changed' && hasText && (
