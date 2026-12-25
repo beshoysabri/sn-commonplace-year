@@ -256,6 +256,43 @@ describe('Ctrl+Z and Ctrl+Shift+Z', () => {
     expect(lessons(saved())).toEqual([...YEAR.split('\n\n').map((l) => expect.stringContaining(l.split('\n')[1])), '26#4 "Second words."', '26#5 Salt remembers the sea.', '26#6 Festina lente.']);
   });
 
+  it('the caret goes back to where he had it, and forward to where it was then', async () => {
+    const { user } = await open();
+    const put = (words: string) => {
+      const at = field().value.indexOf(words) + words.length;
+      field().focus();
+      field().setSelectionRange(at, at);
+      return at;
+    };
+    // The letter that goes in is the same as the one behind it: by the text alone nobody could tell where it was.
+    for (const [behind, keys] of [['Marcus Aurelius', '{Enter}'], ['The obstacle', ' '], ['simplicity, simplicity', '{Delete}'], ['Answer', '{Backspace}']]) {
+      const at = put(behind);
+      await user.keyboard(keys);
+      const then = field().selectionEnd;
+      await user.keyboard(undo);
+      expect([behind, field().selectionStart, field().selectionEnd]).toEqual([behind, at, at]);
+      await user.keyboard(redo);
+      expect([behind, field().selectionEnd]).toEqual([behind, then]);
+      await user.keyboard(undo);
+      expect(field().value).toBe(`${YEAR}\n\n26#4\n`);
+    }
+    const at = put('Themes: path\n');
+    paste({ 'text/plain': '1. Salt remembers the sea.\n2. Festina lente.' });
+    await user.keyboard(undo);
+    expect(field().selectionEnd).toBe(at);
+  });
+
+  it('what he typed before he went to another view, and after it, goes back one after the other', async () => {
+    const { user, desk } = await open();
+    await user.type(field(), 'Bread is a slow teacher.', { skipClick: true });
+    const page = field().value;
+    await desk('Table');
+    await desk('Write');
+    await typeAt(user, 'Answer', ' now');
+    await user.keyboard(undo);
+    expect(field().value).toBe(page);
+  });
+
   it('words that he types over others go, and those come back, with one press', async () => {
     const { user } = await open();
     const at = field().value.indexOf('the message');
@@ -463,6 +500,13 @@ describe('a list that a keyboard puts in without a word', () => {
     fireEvent.input(el, { target: { value: `${b}\n\n${a}\n\n${c}\n\n26#4\n` }, inputType: 'insertFromDrop' });
     expect(screen.queryByText(/put on the page/)).toBeNull();
     expect(button('No changes')).toBeDisabled();
+    // Also when he has marked only its words, and drops it right in front of a number: it does not run into that one.
+    fireEvent.input(el, { target: { value: `${b}\n\n\n\n${c}\n\n26#4\n` }, inputType: 'deleteByDrag' });
+    el.setRangeText(a, 0, 0, 'end');
+    fireEvent.input(el, { inputType: 'insertFromDrop' });
+    expect(el.value.startsWith(`${a}\n\n${b}`)).toBe(true);
+    expect(button('No changes')).toBeDisabled();
+    expect(el.selectionStart).toBe(a.length);
   });
 
   it('one lesson, and what was pasted, go in as they are', async () => {

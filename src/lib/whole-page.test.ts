@@ -546,6 +546,16 @@ describe('another text under the number of a lesson', () => {
     expect(button(listOn(ticked, list.text, YEAR, list.news)!, YEAR)).toBe('Add 2 and change 1');
   });
 
+  it('and a list that he puts above it leaves it as it was', () => {
+    const d = write(YEAR, (t) => `${t.replace(OLD, 'Moss grows where nobody walks.')}\n\n26#4\n`);
+    expect(button(d, YEAR)).toBe('Nothing to add');
+    const at = d.text.indexOf('26#2');
+    const list = putList(d.text, [at, at], '1. Salt remembers the sea.\n2. Festina lente.', YEAR)!;
+    const next = listOn(d, list.text, YEAR, list.news)!;
+    expect(button(next, YEAR)).toBe('Add 2 lessons');
+    expect(planOf(next, YEAR).items.at(-1)).toMatchObject({ kind: 'changed', number: '26#3', other: true });
+  });
+
   it('waits for his tick when it got there in any other way', () => {
     const d = write(YEAR, (t) => t.replace(OLD, 'Bread is a slow teacher.'));
     expect(button(d, YEAR)).toBe('Nothing to add');
@@ -562,6 +572,45 @@ describe('a lesson he has changed, adds as new, and changes after all', () => {
     const later = edit(YEAR, '26#3', { body: 'Answer the message you have been avoiding. Today, before noon.' });
     const back = { ...followBook(asNew, YEAR, later)!, choices: NO_CHOICES };
     expect(planOf(back, later).items.find((i) => i.lesson?.number === '26#3')!.changes).toMatchObject([{ field: 'body', on: false, why: 'The book has changed since' }]);
+  });
+});
+
+describe('what he has decided goes with the lesson', () => {
+  const y = add(add(YEAR, '26#4', 'Be kind.'), '26#5', 'Be brave.');
+  const swapped = { ...y, lessons: [...y.lessons.slice(0, 3), { ...lesson(y, '26#5'), number: '26#4' }, { ...lesson(y, '26#4'), number: '26#5' }] };
+  const d = write(y, (t) => t.replace('Be kind.', 'Be kind and patient.').replace('Be brave.', 'Be brave and loud.'));
+  const loud = planOf(d, y).items.at(-1)!;
+  const kept = (next: Draft, book: CommonplaceYear) => {
+    const choices = { ...NO_CHOICES, ...next.choices } as Choices;
+    return applyPlan(book, planOf(next, book), choices).data.lessons.map((l) => l.body);
+  };
+
+  it('also when two of them change places in the Table', () => {
+    for (const choices of [{ ...NO_CHOICES, ticks: { [`${loud.key}|body`]: false } }, { ...NO_CHOICES, as: { [loud.key]: 'skip' as const } }]) {
+      expect(kept({ ...d, choices }, y)).toEqual([...YEAR.lessons.map((l) => l.body), 'Be kind and patient.', 'Be brave.']);
+      const next = followBook({ ...d, choices }, y, swapped)!;
+      expect(next.text).toContain('26#4\nBe brave and loud.\n\n26#5\nBe kind and patient.');
+      expect(kept(next, swapped)).toEqual([...YEAR.lessons.map((l) => l.body), 'Be brave.', 'Be kind and patient.']);
+    }
+  });
+
+  it('a new one stays new when the numbers of the others move under it', () => {
+    const off = write(y, (t) => `${t.replace('\n\n26#5\nBe brave.', '')}\n\n26#6\nBe calm.`);
+    expect(button(off, y)).toBe('Add 1 lesson');
+    const later = { ...y, lessons: [createNewLesson('26#1', { body: 'Rain comes first.' }), ...y.lessons.map((l, i) => ({ ...l, number: `26#${i + 2}` }))] };
+    const next = followBook(off, y, later)!;
+    expect(button(next, later)).toBe('Add 1 lesson');
+    expect(kept(next, later)).toEqual(['Rain comes first.', ...y.lessons.map((l) => l.body), 'Be calm.']);
+  });
+});
+
+describe('a page from which he has taken everything but the number that waits', () => {
+  it('has a blank line above it when something comes onto the page', () => {
+    const only = write(YEAR, () => '26#4\n');
+    expect(followBook(only, YEAR, add(YEAR, '26#4', 'Be bold.'))!.text).toBe('26#4\nBe bold.\n\n26#5\n');
+    expect(bringBack(only, YEAR, [lesson(YEAR, '26#3')]).draft.text).toBe('26#3\nAnswer the message you have been avoiding.\n\n26#4\n');
+    const theirs = write(YEAR, () => '26#4\nBe bold.');
+    expect(mergeWhole(null, only, theirs, { ...theirs, ...only }, YEAR)!.text).toBe('26#4\nBe bold.\n\n26#5\n');
   });
 });
 
@@ -763,6 +812,15 @@ describe('two devices write on the same page', () => {
         expect(both.text).toContain(`26#4\n${long}`);
         expect(button(both, YEAR)).toBe('Add 2 lessons');
       }
+    }
+  });
+
+  it('a name that stands below two lessons stays below both, also without numbers', () => {
+    const mine = write(YEAR, (t) => `${t}\n\nBread is slow.\n\n— Seneca\n\nSalt is quick.\n\n— Seneca`);
+    const theirs = write(YEAR, (t) => `${t}\n\nMoss is green.`);
+    for (const both of [merged(null, mine, theirs)!, merged(null, theirs, mine)!]) {
+      expect(both.text).toContain('Bread is slow.\n\n— Seneca\n\nSalt is quick.\n\n— Seneca');
+      expect(both.text).toContain('Moss is green.');
     }
   });
 

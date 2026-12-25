@@ -558,7 +558,9 @@ export class YearStore {
     if (step.field) return this.retype(step, 'after', 'before');
     const now = this.state.data;
     this.revert(step.after, step.before, step.draft && [step.draft.after, step.draft.before], { ...step, at: step.caret?.before });
-    this.toast(sayUndone(step, now, this.state.data), { label: 'Redo', run: () => this.redo() }, { forward: true });
+    // Beside what he has written since, a cleared page can't be cleared once more.
+    const again = this.next(this.future, 'before') === step ? { label: 'Redo', run: () => this.redo() } : undefined;
+    this.toast(sayUndone(step, now, this.state.data), again, { forward: true });
   }
 
   /**

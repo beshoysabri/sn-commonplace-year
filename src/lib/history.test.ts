@@ -177,6 +177,45 @@ describe('one history for the page', () => {
     expect(once.page).toContain('Read slowly, and twice.');
   });
 
+  it('however he had typed it, and also when it was only a word more in a lesson of the book', () => {
+    for (const [typed, now] of [['Bread is slow. -Seneca', 'Bread is slow.\n— Seneca'], ['Bread is slow.\n#patience #time', 'Bread is slow.\nThemes: patience, time']]) {
+      const w = new Writer();
+      w.type((t, y) => withNext(t, y) + typed);
+      w.add();
+      const { action } = w.now.toast!;
+      expect(w.page).toContain(now);
+      w.type((t) => t.replace('Bread is slow.', 'Bread is very slow.'));
+      action!.run();
+      expect(w.page.match(/Bread is/g)).toHaveLength(1);
+      expect(w.page).toContain('Bread is very slow.');
+    }
+    const w = new Writer();
+    w.type((t) => t.replace(last, `${last}\nReflection: Harder than it sounds.`));
+    w.add();
+    const { action } = w.now.toast!;
+    w.type((t) => t.replace('Harder than it sounds.', 'Harder than it sounds, still.'));
+    action!.run();
+    expect(w.page.match(/Reflection:/g)).toHaveLength(1);
+    w.add();
+    expect(w.now.data.lessons[2].reflection).toBe('Harder than it sounds, still.');
+  });
+
+  it('a message offers no Redo that could not do anything', () => {
+    const w = new Writer();
+    w.type((t, y) => `${withNext(t, y)}Bread is slow.`);
+    w.discard();
+    w.type((t, y) => `${withNext(t, y)}Salt is quick.`);
+    w.now.toast!.action!.run();
+    expect(w.page).toContain('Bread is slow.');
+    expect(w.page).toContain('Salt is quick.');
+    expect(w.now.toast!.action).toBeUndefined();
+    w.add();
+    w.store.undo(true);
+    expect(w.now.toast!.action!.label).toBe('Redo');
+    w.type((t) => `${t} And more.`);
+    expect(w.now.toast).toBeNull();
+  });
+
   it('what another device writes in between stays, whatever he takes back', () => {
     const w = new Writer();
     const other = new Writer(w.server);
