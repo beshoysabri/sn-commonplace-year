@@ -270,18 +270,20 @@ describe('Ctrl+Z and Ctrl+Shift+Z', () => {
     expect(await screen.findByRole('button', { name: 'Take it' })).toBeInTheDocument();
   });
 
-  it('a key that is held down stops before the book', async () => {
+  it('pressed again and again, or held down, stops before the book', async () => {
     const { user, saved } = await open();
     await user.type(field(), 'Bread is a slow teacher.', { skipClick: true });
     await user.click(await screen.findByRole('button', { name: 'Add 1 lesson' }));
     await user.type(field(), 'Salt', { skipClick: true });
-    const hold = (repeat: boolean) => fireEvent.keyDown(field(), { key: 'z', code: 'KeyZ', ctrlKey: true, repeat });
-    hold(false);
-    for (let i = 0; i < 5; i++) hold(true);
+    await user.keyboard(undo.repeat(5));
     expect(field().value.endsWith('26#5\n')).toBe(true);
     expect(saved()!.lessons).toHaveLength(4);
-    hold(false);
+    const later = Date.now() + 1500;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => later);
+    await user.keyboard(undo);
+    clock.mockRestore();
     expect(saved()!.lessons).toHaveLength(3);
+    expect(field().value.endsWith('26#4\nBread is a slow teacher.')).toBe(true);
   });
 
   it('the Undo of the browser’s menu does the same, whether it can be kept from its own or not', async () => {

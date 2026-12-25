@@ -47,7 +47,7 @@ export interface StoreState {
   onPage: { undo: string | null; redo: string | null };
   /** How often a step was taken back or done again. */
   turns: number;
-  /** What the page said, letter for letter, where the last of these turns was about his typing. */
+  /** What stands on the page, letter for letter, where he has typed or gone back to it. It may be more than is unfinished: lessons in another order, or a blank line. */
   field: string | null;
   /** He has emptied the page himself: it does not show the year again before he asks for it. */
   bare: boolean;
@@ -81,6 +81,8 @@ interface Step {
   draft?: { before: Draft | null; after: Draft | null };
   /** He has typed on the Desk's page, or decided something: what stood there, letter for letter. The book is the same before and after. */
   field?: { before: string; after: string };
+  /** What stood on the page before any other step, where that is known. */
+  stood?: string | null;
 }
 
 const TYPING_DELAY = 300;
@@ -89,6 +91,8 @@ const LONGEST_DELAY = 2000;
 const MAX_STEPS = 100;
 /** Those of his typing are counted by themselves: they never push out a lesson that was deleted. */
 const MAX_TYPED = 300;
+/** Undo that is pressed again within this time, or held down, is one going back. */
+const IN_A_ROW = 1000;
 /** For so long the note as it was before a save may still arrive. */
 const ON_ITS_WAY = 3000;
 /**
@@ -131,6 +135,8 @@ export class YearStore {
   private since: number | null = null;
   private past: Step[] = [];
   private future: Step[] = [];
+  /** When something was last taken back on the page. */
+  private turnedAt = 0;
   private toasts = 0;
   private readonly stop: Array<() => void> = [];
   /** Windows that keep what is typed for a moment before they write it. */
@@ -436,7 +442,7 @@ export class YearStore {
       step = { ...last, label, after };
       this.past[this.past.length - 1] = step;
     } else {
-      step = { label, before, after, ...(key ? { key } : {}), ...(drafts ? { draft: drafts } : {}) };
+      step = { label, before, after, ...(key ? { key } : {}), ...(drafts ? { draft: drafts, stood: this.state.field } : {}) };
       this.record(step);
     }
     this.future = [];
@@ -482,13 +488,14 @@ export class YearStore {
     const step = this.next(steps, left, now, true);
     if (!step || step.field || asLeft(step, left, now)) return step;
     const last = (steps === this.past ? this.future : this.past).at(-1);
-    return now.draft || isPageStep(step.label) || (last && (last.field || isPageStep(last.label))) ? undefined : step;
+    return now.draft || isPageStep(step.label) || isOnPage(last) ? undefined : step;
   }
 
   /** The book and the page as they are now, and which steps come next. */
   private show(now: PageAndBook & Partial<StoreState>) {
     const label = (step: Step | undefined) => step?.label ?? null;
     this.set({
+      field: this.state.draft === now.draft ? asItStood(this.state.field, now, this.state.data) : null,
       ...now,
       undo: label(this.next(this.past, 'after', now)),
       redo: label(this.next(this.future, 'before', now)),
@@ -497,7 +504,13 @@ export class YearStore {
   }
 
   undo(onPage = false) {
-    this.undoStep(onPage ? this.nextOnPage(this.past, 'after') : this.next(this.past, 'after'));
+    if (!onPage) return this.undoStep(this.next(this.past, 'after'));
+    const step = this.nextOnPage(this.past, 'after');
+    const isInARow = Date.now() - this.turnedAt < IN_A_ROW;
+    this.turnedAt = Date.now();
+    // Who takes his typing back in one go stops where it began. What had gone into the book before that takes a press of its own.
+    if (isInARow && step && !isOnPage(step) && isOnPage(this.future.at(-1))) return;
+    this.undoStep(step);
   }
 
   redo(onPage = false) {
@@ -518,7 +531,7 @@ export class YearStore {
     this.future.push(step);
     if (step.field) return this.retype(step, 'after', 'before');
     const now = this.state.data;
-    this.revert(step.after, step.before, step.draft && [step.draft.after, step.draft.before]);
+    this.revert(step.after, step.before, step.draft && [step.draft.after, step.draft.before], step.stood);
     this.toast(sayUndone(step, now, this.state.data), { label: 'Redo', run: () => this.redo() });
   }
 
@@ -526,12 +539,13 @@ export class YearStore {
    * Goes from one state of a step to the other. When the year has moved on
    * since (another device, other changes), only what the step did is taken back.
    */
-  private revert(from: CommonplaceYear, to: CommonplaceYear, draft?: [Draft | null, Draft | null]) {
+  private revert(from: CommonplaceYear, to: CommonplaceYear, draft?: [Draft | null, Draft | null], stood: string | null = null) {
     const now = this.state.data;
     const data = now === from ? to : settleNumbers(mergeYears(from, to, now, 'now'), now);
     const page = followBook(this.state.draft, now, data);
     const goal = draft && withoutRewritten(followBook(draft[1], to, data), this.state.draft, now, data);
-    this.show({ data, draft: draft ? mergeDrafts(followBook(draft[0], from, data), goal!, page, data) : page, field: null, turns: this.state.turns + 1 });
+    const next = { data, draft: draft ? mergeDrafts(followBook(draft[0], from, data), goal!, page, data) : page };
+    this.show({ ...next, field: asItStood(stood, next, to), turns: this.state.turns + 1 });
     this.dirty = true;
     this.answers = 0;
     this.answering = false;
@@ -543,8 +557,8 @@ export class YearStore {
     const { data, draft: now, turns } = this.state;
     const [was, goal] = [from, to].map((side) => followBook(draft![side], book[side], data));
     const page = mergeDrafts(was, goal, now, data);
-    const isAsThen = page ? page.text === field![to] : yearPage(book[to]).text === yearPage(data).text;
-    this.keepPage(page, { field: isAsThen ? field![to] : null, bare: !page && isAsThen && isBare(field![to], data), turns: turns + 1 });
+    const stands = asItStood(field![to], { data, draft: page }, book[to]);
+    this.keepPage(page, { field: stands, bare: !page && stands !== null && isBare(stands, data), turns: turns + 1 });
   }
 
   /**
@@ -564,7 +578,7 @@ export class YearStore {
     if (goesOn) this.past.pop();
     this.record(step);
     this.future = [];
-    this.keepPage(after, { bare: !after && isBare(field.after, data) });
+    this.keepPage(after, { field: field.after, bare: !after && isBare(field.after, data) });
   }
 
   /** Keeps the Desk's unfinished text in the note. */
@@ -636,6 +650,13 @@ function asTyped({ draft, ...book }: Step, side: Side, now: PageAndBook): boolea
   if (then === now.draft) return !!then || yearPage(book[side]).text === yearPage(now.data).text;
   return !!then && !!now.draft && !then.whole === !now.draft.whole && wordsOn(then, now.data) === wordsOn(now.draft, now.data);
 }
+
+/** What stood on the page, as long as that is what the unfinished page says, or the book (`then`) where nothing is unfinished. */
+const asItStood = (field: string | null, { draft, data }: PageAndBook, then: CommonplaceYear): string | null =>
+  field !== null && (draft ? draft.text === field : yearPage(then).text === yearPage(data).text) ? field : null;
+
+/** What he did on the page, and not in the book. */
+const isOnPage = (step: Step | undefined): boolean => !!step && (!!step.field || isPageStep(step.label));
 
 /** An empty page in a year that has lessons: he has emptied it. */
 const isBare = (page: string, data: CommonplaceYear) => !page.trim() && data.lessons.length > 0;

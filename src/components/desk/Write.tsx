@@ -230,15 +230,8 @@ export function Write({ store, data, draft, locked, startAt, bare, onAll, onShow
     return put.count;
   };
 
-  /**
-   * One step back on the page, or one forward again: his typing, a list, what has just gone into the book. A key
-   * that he holds down takes back what he did on the page, and stops before the book.
-   */
-  const turn = (forward: boolean, isHeld = false) => {
-    if (isHeld && isBook(store.getSnapshot().onPage[forward ? 'redo' : 'undo'])) return;
-    if (forward) store.redo(true);
-    else store.undo(true);
-  };
+  /** One step back on the page, or one forward again: his typing, a list, what has just gone into the book. */
+  const turn = (forward: boolean) => (forward ? store.redo(true) : store.undo(true));
   /** He has just taken words away by dragging them: they are about to come down in another place. */
   const dragged = useRef('');
   const onType = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -488,7 +481,7 @@ export function Write({ store, data, draft, locked, startAt, bare, onAll, onShow
     }
     if (key !== 'z' && key !== 'y') return;
     e.preventDefault();
-    turn(key === 'y' || e.shiftKey, e.repeat);
+    turn(key === 'y' || e.shiftKey);
   };
 
   // Wherever he pressed last, on a card or beside it: Ctrl+Z speaks of the page, never of the lessons that went into
@@ -501,7 +494,7 @@ export function Write({ store, data, draft, locked, startAt, bare, onAll, onShow
     if (key !== 'z' && key !== 'y') return;
     e.preventDefault();
     e.stopPropagation();
-    turn(key === 'y' || e.shiftKey, e.repeat);
+    turn(key === 'y' || e.shiftKey);
   });
   useEffect(() => {
     window.addEventListener('keydown', onKeyBeside, true);
