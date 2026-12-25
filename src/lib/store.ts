@@ -16,7 +16,7 @@ import { isClearing, isPageStep, ON_THE_PAGE } from './page';
 import type { BridgeState, OpenNote, StandardNotesBridge } from './sn-bridge';
 import type { CommonplaceYear, Draft } from '../types/commonplace';
 import { baseOf, joinSigns, knows, newEditor, printOf, readSigns, sameSign, sign, withVersion, writeSigns, type Sign, type Version } from './versions';
-import { completePage, followBook, mergeWhole, samePage, withAllLessons, withoutRewritten, wordsOn } from './whole-page';
+import { completePage, followBook, mergeWhole, restingPage, samePage, withAllLessons, withoutRewritten, wordsOn } from './whole-page';
 import { foldPage, unfoldPage, yearPage } from './year-page';
 
 /** 'other' is a note whose text is not a commonplace year (yet). */
@@ -470,7 +470,7 @@ export class YearStore {
    * it has left: what he has written since is in the middle of it. (What was
    * cleared comes back beside that.) His typing is only taken back on the page.
    */
-  private next(steps: Step[], left: Side, now: PageAndBook = this.state, onPage = false): Step | undefined {
+  private next(steps: Step[], left: Side, now: StoreState = this.state, onPage = false): Step | undefined {
     for (let i = steps.length - 1; i >= 0; i--) {
       const step = steps[i];
       if (step.field ? onPage && asTyped(step, left, now) : !isPageStep(step.label) || (left === 'after' && isClearing(step.label)) || asLeft(step, left, now)) return step;
@@ -484,7 +484,7 @@ export class YearStore {
    * On the page as the book has it a change from elsewhere is taken back too,
    * but never by one Ctrl+Z too many after what he did on the page.
    */
-  private nextOnPage(steps: Step[], left: Side, now: PageAndBook = this.state): Step | undefined {
+  private nextOnPage(steps: Step[], left: Side, now: StoreState = this.state): Step | undefined {
     const step = this.next(steps, left, now, true);
     if (!step || step.field || asLeft(step, left, now)) return step;
     const last = (steps === this.past ? this.future : this.past).at(-1);
@@ -492,10 +492,11 @@ export class YearStore {
   }
 
   /** The book and the page as they are now, and which steps come next. */
-  private show(now: PageAndBook & Partial<StoreState>) {
+  private show(more: PageAndBook & Partial<StoreState>) {
+    const { state } = this;
+    const now = { ...state, field: state.draft === more.draft ? asItStood(state.field, more, state.data) : null, ...more };
     const label = (step: Step | undefined) => step?.label ?? null;
     this.set({
-      field: this.state.draft === now.draft ? asItStood(this.state.field, now, this.state.data) : null,
       ...now,
       undo: label(this.next(this.past, 'after', now)),
       redo: label(this.next(this.future, 'before', now)),
@@ -595,9 +596,14 @@ export class YearStore {
     this.saveSoon(Math.min(TYPING_DELAY, this.since + LONGEST_DELAY - Date.now()));
   }
 
-  /** The Write page shows the year again, or it stays empty as he has left it. */
+  /** The page stays empty as he has left it, or it shows the year again. */
   setBare(bare: boolean) {
-    if (bare !== this.state.bare) this.set({ bare });
+    if (bare !== this.state.bare) this.show({ data: this.state.data, draft: this.state.draft, bare, field: null });
+  }
+
+  /** He goes to another view. When he comes back, the page shows what is unfinished, or the year as the book has it. */
+  leavePage() {
+    if (this.state.bare || this.state.field !== null) this.show({ data: this.state.data, draft: this.state.draft, bare: false, field: null });
   }
 
   /** Makes a year out of a note that isn't one. Nothing is saved before the first change. */
@@ -644,11 +650,11 @@ type PageAndBook = Pick<StoreState, 'draft' | 'data'>;
 const asLeft = (step: Step, side: Side, { draft, data }: PageAndBook): boolean =>
   !!step.draft && wordsOn(step.draft[side], data) === wordsOn(draft, data);
 
-/** Whether the page is as he had typed it then. Where nothing on it is unfinished it shows the book: that must be the same as well. */
-function asTyped({ draft, ...book }: Step, side: Side, now: PageAndBook): boolean {
+/** Whether the page is as he had typed it then: where nothing on it is unfinished, letter for letter. */
+function asTyped({ draft, field }: Step, side: Side, { draft: page, data, bare, locked, field: stands }: StoreState): boolean {
   const then = draft![side];
-  if (then === now.draft) return !!then || yearPage(book[side]).text === yearPage(now.data).text;
-  return !!then && !!now.draft && !then.whole === !now.draft.whole && wordsOn(then, now.data) === wordsOn(now.draft, now.data);
+  if (!then || !page) return then === page && field![side] === (stands ?? (bare ? '' : restingPage(data, locked)));
+  return then === page || (!then.whole === !page.whole && wordsOn(then, data) === wordsOn(page, data));
 }
 
 /** What stood on the page, as long as that is what the unfinished page says, or the book (`then`) where nothing is unfinished. */

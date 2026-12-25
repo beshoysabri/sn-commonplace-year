@@ -78,7 +78,7 @@ export function Write({ store, data, draft, locked, startAt, bare, onAll, onShow
   }
 
   // When he comes back to it, the page shows the year.
-  useEffect(() => () => store.setBare(false), [store]);
+  useEffect(() => () => store.leavePage(), [store]);
 
   /**
    * What is to be done as soon as the page says something else, such as putting the caret
