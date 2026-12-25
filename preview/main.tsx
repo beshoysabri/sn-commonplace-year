@@ -121,7 +121,7 @@ function Page({ store, onAgain }: { store: YearStore; onAgain: () => void }) {
           </ol>
           <p>Your own old lists work too: paste one on the Write page. It stays in this window.</p>
 
-          <h2>New in version 0.2.3</h2>
+          <h2>New in version 0.2.5</h2>
           <p>Mistakes put right on the Write page:</p>
           <ul>
             <li><b>A pasted list</b> can no longer write over a lesson that is not in it. If one of its numbers is taken, the new lesson gets the next free one.</li>
@@ -151,7 +151,7 @@ function Page({ store, onAgain }: { store: YearStore; onAgain: () => void }) {
               <b>a)</b> “Who” and “From” everywhere. <b>b)</b> “Sources” and “References”, as before.
             </dd>
           </dl>
-          <p>Your plugin still has version 0.2.2. What you do here stays in this window.</p>
+          <p>Your plugin still has version 0.2.4. What you do here stays in this window.</p>
           <button type="button" className="pv-again" onClick={onAgain}>
             Start over with the sample year
           </button>
