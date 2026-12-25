@@ -121,6 +121,8 @@ Words around the list, such as "Here are three quotes:", get `//` in front. They
 
 You can also paste between two lessons: click on the empty line there, or in front of the number of the second one. After adding, the new lessons stand at the end, in the order of their numbers.
 
+**Numbers of another year.** A lesson with the number `10#1` gets the next free number in a book of 2011. The right side says so before you add it, and its card shows both: **11#3 was 10#1**. If it should stay 10#1, tick **Keep its number as it is**.
+
 It understands:
 
 | From | For example |
@@ -159,6 +161,7 @@ Every new or changed lesson has a card. In a changed one, words that go away are
 | Is Nietzsche the same as Friedrich Nietzsche? | the name looks like one you have | **Yes, the same** or **No, someone else** |
 | Much like 26#8 | it is close to a lesson you have, but it could be another one | **Change that one instead**, or do nothing: then it is a new lesson |
 | 26#4 is another lesson in the book | the number is taken by another text | nothing: it gets the next free number |
+| was 10#1 | the lesson came with a number of another year, and gets the next free one | tick **Keep its number as it is** above the cards |
 | It stands below 26#5 without a number | it may be a lesson, or a part of the one above | give it a number, or join it to the lesson above |
 | It is a list of 4 below one number | each line may be a lesson of its own | cut the list and paste it below the last lesson: then each line gets a number. Or leave it, if it is one lesson |
 | Its number is gone from the page | the words are still there, so it is the same lesson | put the number back. To join the text to the lesson above, delete the empty line between them too |
@@ -238,6 +241,7 @@ See also: 26#4, 25#7
 | `Reflection: …` | what it means to you |
 | `See also: 26#4, 25#7` | lessons that belong together, also from another year |
 | `// ask Mina about this` | a note to yourself. It stays out of the book, and is gone after adding |
+| `\Work slowly - rest well` | a `\` in front of a line: all of it is text, whatever it looks like. Here "rest well" is no name. The `\` itself does not go into the book |
 
 Arabic lessons are written in the same way. The labels are understood in Arabic too, for example `المواضيع:` for themes and `التاريخ:` for the date.
 
@@ -416,6 +420,10 @@ If a search or a filter is on, only the lessons shown are changed.
 **A pasted list was divided in the wrong places.** Undo it. Then empty the page (`Ctrl+A`, `Delete`), paste it there and choose how it is divided. See [Work on only a few lessons](#work-on-only-a-few-lessons).
 
 **A name was added twice, in two spellings.** Use [Replace](#replace-a-word-or-a-name-everywhere) to make one of them.
+
+**A part of my text was taken for a name, or lost its asterisks.** Put a `\` in front of that line.
+
+**There is a `\` in front of a line, and I didn't write it.** The line looks like something else, such as a name, a day or a number. The `\` says that it is text, so leave it there, also when you copy the lesson into another note. It is not part of the lesson in the book.
 
 ---
 

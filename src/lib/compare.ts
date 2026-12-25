@@ -14,7 +14,7 @@
  * What is shown is what will be written, to the letter.
  */
 import { splitSynthesis } from './fragments';
-import { joinItems, lessonToText, readOwn, slotsOf, writeDate, writeWho } from './lesson-text';
+import { joinItems, lessonToText, olderText, readOwn, slotsOf, writeDate, writeWho } from './lesson-text';
 import { takesAway } from './match';
 import { mend } from './mend';
 import { numberKey } from './numbering';
@@ -197,8 +197,18 @@ function readBoth(text: string, written: ReadLesson, options: ReadOptions): Own 
   return { text, written, seen, faithful: FIELDS.every((f) => valueOf(seen, f, options.year, true).key === valueOf(written, f, options.year, true).key) };
 }
 
-const ownOf = (lesson: Lesson, data: CommonplaceYear, options: ReadOptions): Own =>
-  remembered(owns, data, lesson.id, () => readBoth(lessonToText(data, lesson), lessonOf(data, lesson.id), options));
+const ownOf = (lesson: Lesson, data: CommonplaceYear, options: ReadOptions, older = false): Own =>
+  remembered(owns, data, `${older ? '<' : ''}${lesson.id}`, () => {
+    const text = lessonToText(data, lesson);
+    return readBoth(older ? olderText(text, options.year, options.ownNumber) : text, lessonOf(data, lesson.id), options);
+  });
+
+/** Whether a copy has the older form of our text: a line that is marked now stands there without its mark, and none has a mark that it didn't have then. */
+function isOlder(block: string, text: string, older: string): boolean {
+  const [lines, now, then] = [block, text, older].map((t) => t.split('\n').map((l) => l.trim()));
+  if (lines.some((l) => then.includes(l) && !now.includes(l))) return true;
+  return !lines.some((l) => !then.includes(l) && (now.includes(l) || l.startsWith('\\')));
+}
 
 /** The same for a text it had once: as it was brought onto the page. */
 const thenOf = (text: string, now: Own, data: CommonplaceYear, options: ReadOptions): Own =>
@@ -215,7 +225,7 @@ const plains = new WeakMap<CommonplaceYear, Map<string, Plain>>();
 const INSIDE = ['title', 'who', 'from', 'themes', 'date', 'reflection', 'original', 'links'] as const;
 
 const plainOf = (lesson: Lesson, own: Own, data: CommonplaceYear, options: ReadOptions): Plain =>
-  remembered(plains, data, lesson.id, () => {
+  remembered(plains, data, own.text, () => {
     const base = asSeen(own);
     const { lessons } = readLessons(`#1\n${lesson.body}`, options);
     if (lessons.length !== 1 || !lessons[0].body) return { read: base, inside: [] };
@@ -273,24 +283,40 @@ export function compareLesson(
   answer: (r: ReadLesson) => ReadLesson = (x) => x,
 ): Comparison {
   const now = ownOf(lesson, data, options);
-  if (block.trim() === (brought?.text ?? now.text).trim()) return { read: r, changes: [] };
-  if (brought) return compareBrought(r, block, brought, now, data, options, answer);
+  const text = brought?.text ?? now.text;
+  const older = olderText(text, options.year, options.ownNumber);
+  if ([text, older].some((t) => block.trim() === t.trim())) return { read: r, changes: [] };
+  // Where the words of a lesson mislead the reader, what he does to it on its page is taken as written. The older form shows that.
+  if (brought) return compareBrought(r, block, { ...brought, text: older }, now, data, options, answer);
+  const own = older !== text && isOlder(block, text, older) ? ownOf(lesson, data, options, true) : now;
   // While he writes, the other lessons of the page say what they said a moment ago.
   const said = JSON.stringify({ ...r, lines: null });
   const last = lastPasted.get(lesson);
-  if (last?.data !== data || last.said !== said) lastPasted.set(lesson, { data, said, found: comparePasted(r, lesson, now, data, options) });
+  if (last?.own !== own || last.said !== said) lastPasted.set(lesson, { own, said, found: comparePasted(r, lesson, own, data, options) });
   const { read, changes } = lastPasted.get(lesson)!.found;
   return { read: { ...read, lines: r.lines }, changes: changes.map((c) => ({ ...c })) };
 }
 
-const lastPasted = new WeakMap<Lesson, { data: CommonplaceYear; said: string; found: Comparison }>();
+const lastPasted = new WeakMap<Lesson, { own: Own; said: string; found: Comparison }>();
+
+/**
+ * The text of a lesson as its page has it, where a line that its mark keeps in the text has been read as something else:
+ * a word corrected above it can mislead the reader. Null where every such line is in the text.
+ */
+export function textAsWritten(block: string, r: ReadLesson, { year, ownNumber }: ReadOptions): string | null {
+  const marked = block.split('\n').flatMap((l) => /^\s*\\(.*\S)/.exec(l)?.[1].trim() ?? []);
+  const text = marked.length > 0 ? readOwn(block, year, ownNumber)?.body : undefined;
+  if (!text) return null;
+  const [written, read] = [text, r.body].map((t) => t.split('\n').map((l) => l.replace(/\s+\/\s*$/, '').trim()));
+  return marked.some((l) => written.includes(l) && !read.includes(l)) ? text : null;
+}
 
 /** He edited it as text: whatever he did there, he meant. */
 function compareBrought(r: ReadLesson, block: string, brought: Loaded, today: Own, data: CommonplaceYear, options: ReadOptions, answer: (r: ReadLesson) => ReadLesson): Comparison {
   const { year } = options;
   const then = thenOf(brought.text, today, data, options);
   // Where the reader sees something in the text that isn't there, page and lesson are both read as written.
-  const literal = !then.faithful && !!r.number && block.trimStart().startsWith(r.number);
+  const literal = !!r.number && block.trimStart().startsWith(r.number) && (!then.faithful || textAsWritten(block, r, options) !== null);
   const was = literal ? then.written : then.seen;
   const book = literal ? today.written : today.seen;
   const is = sayingItsLanguage(literal ? answer(readOwn(block, year, options.ownNumber) ?? r) : r, was);

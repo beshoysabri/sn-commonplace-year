@@ -566,8 +566,9 @@ export function putList(page: string, [start, end]: [number, number], list: stri
     const numberOf = (i: PlanItem) => {
       const written = i.source.number && writtenNumber(i.source.number, data, false);
       if (i.lesson) return written || i.lesson.number;
-      // A number of this year that another lesson has: he sees it on the card, and which one it gets.
-      return (written && readNumberLine(lines[i.source.lines[0]], own)?.full ? written : i.number) || i.source.number || '#';
+      // A number of this year that another lesson has, and one of another year, stay as he wrote them: the card says which one the lesson gets.
+      const his = i.source.number && readNumberLine(lines[i.source.lines[0]], own)?.full ? writtenNumber(i.source.number, data, true) : null;
+      return his || i.number || i.source.number || '#';
     };
     const text = writePage(plan, (i) => writeItem(i, i.source, numberOf(i), data.year));
     const again = makePlan(text, book);

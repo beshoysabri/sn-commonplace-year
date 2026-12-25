@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createEmptyYear, createNewLesson, createSampleYear } from './data';
 import { diffItems, diffWords } from './diff';
 import { lessonsToText, lessonToText } from './lesson-text';
-import { applyPlan, makePlan, NO_CHOICES, sayApplied, sayTally, tally, tickKey, type Change, type Choices, type Loaded, type Plan } from './plan';
+import { applyPlan, makePlan, NO_CHOICES, NUMBERS, sayApplied, sayTally, tally, tickKey, toCheck, type Change, type Choices, type Loaded, type Plan } from './plan';
 import { lessonOf } from './reading';
 import { randomYear } from '../test/randomYear';
 import { seeded } from '../test/random';
@@ -247,6 +247,98 @@ describe('the year of a list', () => {
   });
 });
 
+describe('a number that is written is never changed without a word', () => {
+  const MIXED = '10#1\nBe kind first.\n\n11#1\nSay less.\n\n11#2\nWalk more.';
+  const KEEP = choose({ keepNumbers: true });
+  /** The number each lesson gets, and the one it had where that is another. */
+  const numbers = (p: Plan) => p.items.map((i) => (i.was ? `${i.number}, was ${i.was}` : i.number));
+
+  it('a list with numbers of several years, in an empty note: said once for all, and on each card', () => {
+    const empty = createEmptyYear(2026);
+    const p = makePlan(MIXED, empty);
+    expect(p.yearFrom).toBeNull();
+    expect(numbers(p)).toEqual(['26#1, was 10#1', '26#2, was 11#1', '26#3, was 11#2']);
+    expect(p.otherYears).toEqual(['10#1', '11#1', '11#2']);
+    expect(toCheck(p, NO_CHOICES)).toEqual([{ item: NUMBERS }]);
+  });
+
+  it('with the tick they all stay, and nothing is left to look at', () => {
+    const empty = createEmptyYear(2026);
+    const p = makePlan(MIXED, empty, [], KEEP);
+    expect(numbers(p)).toEqual(['10#1', '11#1', '11#2']);
+    // The tick stays there, so that he can take it away again.
+    expect(p.otherYears).toHaveLength(3);
+    expect(toCheck(p, KEEP)).toEqual([]);
+    const { data } = applyPlan(empty, p, KEEP);
+    expect([data.year, ...data.lessons.map((l) => l.number)]).toEqual([2026, '10#1', '11#1', '11#2']);
+  });
+
+  it('nor one that is odd under the heading of its list', () => {
+    const empty = createEmptyYear(2026);
+    const p = makePlan(`2011|CODE\n\n${MIXED}`, empty);
+    expect(p.yearFrom).toMatchObject({ year: 2011, taken: true });
+    expect(numbers(p)).toEqual(['11#3, was 10#1', '11#1', '11#2']);
+    expect([p.otherYears, toCheck(p, NO_CHOICES)]).toEqual([['10#1'], [{ item: NUMBERS }]]);
+    const q = makePlan(`2011|CODE\n\n${MIXED}`, empty, [], KEEP);
+    expect([numbers(q), q.otherYears, toCheck(q, KEEP)]).toEqual([['10#1', '11#1', '11#2'], ['10#1'], []]);
+    expect(applyPlan(empty, q, KEEP).data).toMatchObject({ year: 2011, theme: 'CODE', lessons: [{ number: '10#1' }, { number: '11#1' }, { number: '11#2' }] });
+  });
+
+  it('nor one among the numbers of this year', () => {
+    const list = '26#1\nBe kind first.\n\n25#7\nSay less.\n\n26#3\nWalk more.';
+    const lived = createEmptyYear(2026);
+    lived.lessons.push(createNewLesson('26#1', { body: 'Already here.' }), createNewLesson('26#8', { body: 'Here as well.' }));
+    expect(numbers(makePlan(list, createEmptyYear(2026)))).toEqual(['26#1', '26#2, was 25#7', '26#3']);
+    const p = makePlan(list, lived);
+    // Whatever the reason is, the card says which number it was.
+    expect(numbers(p)).toEqual(['26#9, was 26#1', '26#10, was 25#7', '26#3']);
+    expect(p.items.map((i) => i.notes)).toEqual([['26#1 is another lesson in the book'], [], []]);
+    expect([p.otherYears, toCheck(p, NO_CHOICES)]).toEqual([['25#7'], [{ item: NUMBERS }, { item: p.items[0].key }]]);
+    expect(numbers(makePlan(list, lived, [], KEEP))).toEqual(['26#9, was 26#1', '25#7', '26#3']);
+  });
+
+  it('a list of one other year is said above it, as long as its year is not taken', () => {
+    const list = '11#1\nSay less.\n\n11#2\nWalk more.\n\n11#3\nBe kind first.';
+    const own = choose({ takeYear: false });
+    for (const [y, c] of [[createEmptyYear(2026), own], [createSampleYear(2023), NO_CHOICES]] as const) {
+      const p = makePlan(list, y, [], c);
+      expect(p.yearFrom).toMatchObject({ year: 2011, taken: false });
+      expect(p.items.map((i) => i.was)).toEqual(['11#1', '11#2', '11#3']);
+      expect(p.otherYears).toEqual(['11#1', '11#2', '11#3']);
+      expect(toCheck(p, c)).toEqual([]);
+      expect(numbers(makePlan(list, y, [], { ...c, keepNumbers: true }))).toEqual(['11#1', '11#2', '11#3']);
+    }
+    // Where it is, they are the numbers of the book.
+    expect(makePlan(list, createEmptyYear(2026))).toMatchObject({ otherYears: [], items: [{ number: '11#1' }, { number: '11#2' }, { number: '11#3' }] });
+  });
+
+  it('and a lesson that keeps such a number has the days of its book', () => {
+    const empty = createEmptyYear(2026);
+    const { data: y } = applyPlan(empty, makePlan('2011|CODE\n\n10#1\nBe kind first, and then be kind again.\nDate: 12 Mar\n\n11#1\nSay less.', empty, [], KEEP), KEEP);
+    expect(y.lessons[0]).toMatchObject({ number: '10#1', date: '2011-03-12' });
+    const text = lessonToText(y, y.lessons[0]);
+    for (const loaded of [[{ id: y.lessons[0].id, text }], []]) {
+      const p = makePlan(text.replace('kind first', 'gentle first'), y, loaded);
+      expect([p.yearFrom, p.items.flatMap((i) => i.changes.map((c) => c.field))]).toEqual([null, ['body']]);
+    }
+    // One of an old list that was kept as it is has a day of its own year, on that list as well.
+    const list = '24#1\nBread is a slow teacher.\n12 Mar\n\n24#2\nThe long way home is short in company.';
+    const { data: z } = applyPlan(y, makePlan(list, y, [], KEEP), KEEP);
+    expect(z.lessons.find((l) => l.number === '24#1')).toMatchObject({ date: '2024-03-12' });
+    expect(makePlan(list, z).items.map((i) => i.kind)).toEqual(['same', 'same']);
+  });
+
+  it('what he leaves out, and what the book has already, asks for nothing', () => {
+    const empty = createEmptyYear(2026);
+    const { data } = applyPlan(empty, makePlan(MIXED, empty, [], KEEP), KEEP);
+    const again = makePlan(lessonsToText(data), data);
+    expect([again.otherYears, again.items.map((i) => i.kind), toCheck(again, NO_CHOICES)]).toEqual([[], ['same', 'same', 'same'], []]);
+    const p = makePlan(MIXED, empty);
+    const none = choose({ as: Object.fromEntries(p.items.map((i) => [i.key, 'skip' as const])) });
+    expect(makePlan(MIXED, empty, [], none).otherYears).toEqual([]);
+  });
+});
+
 describe('books', () => {
   it('two with the same title stay two', () => {
     const empty = createEmptyYear(2024);
@@ -279,13 +371,20 @@ describe('a name one letter off', () => {
 });
 
 describe('a whole year through text', () => {
-  it('pasted into an empty note, every lesson arrives as it was', () => {
+  it('pasted into an empty note, every lesson arrives as it was, and in its own nothing changes', () => {
+    // Only how far a line stands from the edge is lost on the way, and who wrote a book: a page doesn't say that.
+    const flush = (s?: string) => s?.split('\n').map((l) => l.trim()).join('\n');
+    const all = (y: CommonplaceYear) =>
+      Object.fromEntries(y.lessons.map((l) => {
+        const r = says(y, l.number);
+        return [l.number, { ...r, body: flush(r.body), reflection: flush(r.reflection), original: flush(r.original), from: r.from?.map((w) => w.title) }];
+      }));
     for (let seed = 1; seed <= 120; seed++) {
-      const y = randomYear(seeded(seed));
-      // Only lessons the reader sees as they are written: names inside a text would be taken out of it.
-      const p = makePlan(lessonsToText(y), createEmptyYear(2024));
-      const { data } = applyPlan(createEmptyYear(2024), p);
-      expect(data.lessons.map((l) => l.number).sort(), `seed ${seed}`).toEqual(y.lessons.map((l) => l.number).sort());
+      const y = randomYear(seeded(seed), { misleading: true });
+      const text = lessonsToText(y);
+      const empty = createEmptyYear(2024);
+      expect(all(applyPlan(empty, makePlan(text, empty)).data), `seed ${seed}`).toEqual(all(y));
+      expect(applyPlan(y, makePlan(text, y, bring(y))).data, `seed ${seed}`).toBe(y);
     }
   });
 });

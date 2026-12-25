@@ -8,9 +8,9 @@ import { YEAR_TAG } from './around';
 import { beginsTable } from './cells';
 import { readDate } from './dates';
 import { readLessons } from './index';
-import { listedItems, readWorks } from './lesson';
+import { listedItems, readBlock, readWorks, type Habits } from './lesson';
 import { isDivider, readMark } from './marks';
-import { isNumberLine, readDashed, type OwnNumber } from './numbers';
+import { isNumberLine, readDashed, readNumberLine, type OwnNumber } from './numbers';
 import { inlineName, isSomebody, nameInFront, nameLine, readWho } from './names';
 import { isTagLine, opensQuote, readLabel, splitThemes, tagsBehind, unmark } from './text';
 
@@ -70,6 +70,42 @@ export function inOnePiece(text: string, year: number, own?: OwnNumber): string 
   const { lessons, leftOut } = readLessons(text, { year, ...(own ? { ownNumber: own } : {}) });
   if (lessons.length === 1 && leftOut.length === 0 && !/^#\d/.test(text)) return text;
   return lines.map((l, i) => (starts.has(i) ? `\\${l}` : l)).join('\n');
+}
+
+/** On a page with many of them the reader takes more for a name. What stands around a lesson is not known here, so all of it. */
+const EVERY_HABIT: Habits = { dashed: true, bracketed: true, below: true, above: true };
+
+/**
+ * In somebody's list the reader guesses: "KEEP IN MIND - IN LIFE" may end in a
+ * name, and asterisks are only print. So the words of a lesson, the lines from
+ * `from` to `to`, are read as an empty note would read them. Where that is not
+ * the same as with a mark on every line, those that need theirs get it.
+ */
+export function asItStands(text: string, [from, to]: [number, number], year: number, own?: OwnNumber): string {
+  const lines = text.split('\n');
+  const all = lines.flatMap((l, i) => (i >= from && i < to && l.trim() && !l.startsWith('\\') ? [i] : []));
+  if (all.length === 0) return text;
+  const at = readNumberLine(lines[0], own);
+  const isOurs = !at || at.full;
+  const read = (marked: Set<number>) => {
+    const below = lines.slice(1).map((l, i) => ({ s: marked.has(i + 1) ? `\\${l.trim()}` : l, n: i + 1 }));
+    return JSON.stringify(readBlock({ ...(at ? { number: at.number, head: { s: at.head, n: 0 } } : {}), lines: below, own: isOurs, keepBreaks: isOurs, habits: EVERY_HABIT }, { year }));
+  };
+  const marked = new Set(all);
+  const right = read(marked);
+  // Many lines at once: a long text needs a mark on one or two of them, if at all. One as long as a chapter is not tried to the end: a mark too many does no harm.
+  let tries = 100;
+  const withoutMarks = (some: number[]) => {
+    if (--tries < 0) return;
+    for (const i of some) marked.delete(i);
+    if (read(marked) === right) return;
+    for (const i of some) marked.add(i);
+    if (some.length === 1) return;
+    withoutMarks(some.slice(0, some.length >> 1));
+    withoutMarks(some.slice(some.length >> 1));
+  };
+  withoutMarks(all);
+  return lines.map((l, i) => (marked.has(i) ? `\\${l}` : l)).join('\n');
 }
 
 /** Whether a name comes back from behind the dash as it went there; else it needs quotation marks. */

@@ -11,9 +11,9 @@
  * compare.ts.
  */
 import { titleHere } from './apply';
-import { compareLesson, ELSEWHERE, everyone, MOVED_ON, readAlike, type Change, type Loaded } from './compare';
+import { compareLesson, ELSEWHERE, everyone, MOVED_ON, readAlike, textAsWritten, type Change, type Loaded } from './compare';
 import { splitSynthesis } from './fragments';
-import { isAside, lostWords, readAside, readOwn } from './lesson-text';
+import { isAside, lostWords, readAside, readOwn, writeNumber } from './lesson-text';
 import { parseMarkdown } from './markdown';
 import { pairUp, type BookLesson } from './match';
 import { lastIndex, numberDispenser, numberKey, numberWriter, readNumber } from './numbering';
@@ -48,6 +48,8 @@ export interface PlanItem {
   deleted: boolean;
   /** The number it has, or will get; empty while it is left out and has none. */
   number: string;
+  /** The number a new lesson was written with, where it gets another one. */
+  was?: string;
   changes: Change[];
   /** What he should know before pressing the button. */
   notes: string[];
@@ -87,6 +89,8 @@ export interface Plan {
   names: NewName[];
   /** The list has numbers of its own: they stand for other lessons in the book. */
   ownCount: boolean;
+  /** Numbers of another year in front of new lessons, as they are written. Only when he says so are they kept. */
+  otherYears: string[];
   reading: Reading;
 }
 
@@ -178,7 +182,7 @@ function readApart(text: string, data: CommonplaceYear, year: number, choices: C
     let page = known.get(id);
     if (!page) {
       page = readPage(own, options);
-      const listYear = yearOf(page.reading, data.year);
+      const listYear = yearOf(page.reading, data, true);
       if (listYear && listYear !== year) {
         page = readPage(own, optionsFor(data, listYear, choices));
         page = { ...page, reading: { ...page.reading, year: listYear } };
@@ -350,7 +354,7 @@ export function makePlan(text: string, data: CommonplaceYear, loaded: Loaded[] =
   let page = asBrought(pageOf(text, data, data.year, choices), loaded, data);
 
   // The first list in an empty note brings its year along.
-  const listYear = yearOf(page.reading, data.year);
+  const listYear = yearOf(page.reading, data, loaded.length > 0 || !!page.apart);
   let yearFrom: Plan['yearFrom'] = null;
   let year = data.year;
   if (listYear && listYear !== data.year) {
@@ -376,20 +380,25 @@ export function planReading(reading: Reading, text: string, data: CommonplaceYea
 }
 
 /** The year of a list, as it says itself or as its numbers do. */
-const yearOf = (reading: Reading, noteYear: number): number | null => reading.year ?? yearOfNumbers(reading, noteYear);
+const yearOf = (reading: Reading, data: CommonplaceYear, onItsPage: boolean): number | null => reading.year ?? yearOfNumbers(reading, data, onItsPage);
 
-function yearOfNumbers(reading: Reading, noteYear: number): number | null {
+/**
+ * A lesson that keeps a number of another year in this book is no sign of that
+ * year: not on the book's own page, and not where it has a day of this one.
+ */
+function yearOfNumbers(reading: Reading, data: CommonplaceYear, onItsPage: boolean): number | null {
+  const ours = new Set(data.lessons.flatMap((l) => (onItsPage || l.date?.startsWith(`${data.year}-`) ? [numberKey(l.number)] : [])));
   const years = reading.lessons.flatMap((l) => {
     const n = l.number ? readNumber(l.number) : null;
-    return n && n.yy !== null ? [2000 + n.yy] : [];
+    return n && n.yy !== null ? [ours.has(numberKey(l.number!)) ? data.year : 2000 + n.yy] : [];
   });
   const common = years[0];
-  return common && common !== noteYear && years.length >= reading.lessons.length / 2 && years.every((y) => y === common)
+  return common && common !== data.year && years.length >= reading.lessons.length / 2 && years.every((y) => y === common)
     ? common
     : null;
 }
 
-function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: Choices, options: ReadOptions): Pick<Plan, 'items' | 'gone' | 'names' | 'ownCount' | 'reading'> {
+function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: Choices, options: ReadOptions): Pick<Plan, 'items' | 'gone' | 'names' | 'ownCount' | 'otherYears' | 'reading'> {
   const { reading } = page;
   const answer = answers(data, choices);
   const brought = new Map(loaded.map((l) => [l.id, l]));
@@ -401,19 +410,22 @@ function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: 
   const there = new Set(data.lessons.map((l) => numberKey(l.number)));
   const numbers = reads.map((r) => (r.number ? writtenNumber(r.number, data, true) : null));
 
+  const book = bookFor(data, loaded);
+  const wasBrought = new Set(book.flatMap((l) => (l.brought ? [l.number] : [])));
   const pairs = pairUp(
     reads.map((r, i) => {
       const number = numbers[i] ? numberKey(numbers[i]) : null;
       const known = !!number && there.has(number);
+      const written = number && wasBrought.has(number) ? textAsWritten(page.block(r), r, options) : null;
       return {
         // A number of another year is no number here, unless the book has it. Nor is one it was brought with, and that the book has taken from it since.
         number: known || (r.number && writtenNumber(r.number, data, !!choices.keepNumbers) && had.get(number ?? '')?.id !== '') ? number : null,
-        // A number without a text speaks of the lesson it belongs to.
-        text: r.body || (known ? '' : keyText(r)),
+        // A number without a text speaks of the lesson it belongs to. One that was brought here has its marked lines in its text, whatever the reader took them for.
+        text: written ?? (r.body || (known ? '' : keyText(r))),
         raw: withoutNumber(page.block(r), r.number),
       };
     }),
-    bookFor(data, loaded),
+    book,
   );
 
   // Labels on top of the page speak of the lessons that are new on it, not of those brought in.
@@ -475,6 +487,7 @@ function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: 
   // One that he wanted deleted and that is back on the page keeps its number.
   const removed = new Set(gone.flatMap((l) => (choices.remove.includes(l.id) ? [l.id] : [])));
   giveNumbers(items, data, reading, choices, { brought, had, removed }, pairs.believed, ownCount);
+  const otherYears = sayNumbers(items, data, choices);
   for (const item of items) {
     if (item.changes.some((c) => c.why === MOVED_ON && !(choices.ticks[tickOf(item, c)] ?? false))) item.notes.push('Both the page and the book were changed');
   }
@@ -482,7 +495,7 @@ function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: 
   for (const item of items) if (losesDivision(item, choices)) item.notes.push('With fewer quotes, its names stand for the lesson as a whole');
   for (const item of items) if (item.lesson && item.kind !== 'same' && item.changes.length === 0) item.kind = 'same';
 
-  return { items, gone, names, ownCount, reading: reading2 };
+  return { items, gone, names, ownCount, otherYears, reading: reading2 };
 }
 
 /** Lines that stand in no lesson and were used all the same. */
@@ -687,6 +700,21 @@ function giveNumbers(items: PlanItem[], data: CommonplaceYear, reading: Reading,
   }
 }
 
+/**
+ * A number that he wrote is never changed without a word: the card of a new
+ * lesson says which one it had. Returns those of another year.
+ */
+function sayNumbers(items: PlanItem[], data: CommonplaceYear, choices: Choices): string[] {
+  const own = ownNumbers(data);
+  return items.flatMap((item) => {
+    const { number } = item.read;
+    if (item.kind !== 'new' || !number || isLeftOut(item, choices)) return [];
+    const written = writtenNumber(number, data, true);
+    if (numberKey(written ?? number) !== numberKey(item.number)) item.was = writeNumber(number, own);
+    return written && !writtenNumber(number, data, false) ? [number] : [];
+  });
+}
+
 /** A known lesson that stands on the page under another number. */
 function renumbered(lesson: Lesson, number: string, data: CommonplaceYear, choices: Choices, { brought: all, had }: Then, believed: boolean): Change | null {
   const brought = all.get(lesson.id);
@@ -879,16 +907,21 @@ export function cardsOf(plan: Plan): PlanItem[] {
 }
 
 export interface Check {
-  /** The card it stands on. */
+  /** The card it stands on, or `NUMBERS`. */
   item: string;
   /** The question about a name; else the card has something to say. */
   name?: string;
 }
 
+/** The line above the cards that speaks of numbers of another year. No card has this key: theirs have a "~" in them. */
+export const NUMBERS = 'numbers';
+
 /** Open questions, each once, and cards with a word of warning, in the order they are shown. */
 export function toCheck(plan: Plan, choices: Choices): Check[] {
   const open = new Set(plan.names.filter((n) => !n.answer).map((n) => n.key));
-  const out: Check[] = [];
+  // Of a list that is all from another year he is told as it comes.
+  const elsewhere = plan.yearFrom && !plan.yearFrom.taken;
+  const out: Check[] = plan.otherYears.length > 0 && !choices.keepNumbers && !elsewhere ? [{ item: NUMBERS }] : [];
   for (const item of cardsOf(plan)) {
     if (choices.as[item.key] === 'skip') continue;
     const asked = item.asks.length > 0;

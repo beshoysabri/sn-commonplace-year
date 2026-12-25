@@ -591,7 +591,20 @@ describe('a list that is pasted onto the whole year', () => {
 
   it('keeps the numbers of lessons it knows, and the day of another year', () => {
     const list = put('2024|CODE\n\n24#01\nBread is a slow teacher.\nDate: 28 Dec\n\n24#02\nAnswer the message you have been avoiding.\nThemes: work')!;
-    expect(list.text).toBe(`${LIST}\n\n26#4\nBread is a slow teacher.\nDate: 2024-12-28\n\n26#3\nAnswer the message you have been avoiding.\nThemes: work`);
+    expect(list.text).toBe(`${LIST}\n\n24#01\nBread is a slow teacher.\nDate: 2024-12-28\n\n26#3\nAnswer the message you have been avoiding.\nThemes: work`);
+    // The number of another year stands there as he wrote it. The card says which one the lesson gets, and he can keep his.
+    const draft = writtenOn(null, list.text, YEAR)!;
+    const bread = (d: Draft) => planOf(d, YEAR).items.filter((i) => i.kind === 'new').map((i) => [i.number, i.was]);
+    expect(planOf(draft, YEAR).otherYears).toEqual(['24#01']);
+    expect(bread(draft)).toEqual([['26#4', '24#01']]);
+    expect(bread({ ...draft, choices: { keepNumbers: true } })).toEqual([['24#01', undefined]]);
+  });
+
+  it('a lesson that has kept a number of another year is corrected like any other', () => {
+    const y = add(YEAR, '24#7', 'Bread is a slow teacher.');
+    const dated = edit(y, '24#7', { date: `${y.year}-03-12` });
+    const plan = planOf(writtenOn(null, restingPage(dated).replace('slow', 'patient'), dated)!, dated);
+    expect([plan.yearFrom, plan.items.flatMap((i) => i.changes.map((c) => c.field))]).toEqual([null, ['body']]);
   });
 
   describe('between two lessons', () => {

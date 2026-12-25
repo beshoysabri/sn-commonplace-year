@@ -767,7 +767,7 @@ function readQuotes(out: ReadLesson, pieces: Piece[], block: Block, options: Rea
     // Where the lesson has none in the book yet, nothing is lost by it.
     guess('The words below the name are taken as the reflection', ...(block.there && !block.there.reflection ? [] : ['reflection' as const]));
   }
-  writeQuotes(out, quotes, options);
+  writeQuotes(out, quotes, new Set(pieces.flatMap((p) => (p.escaped ? [p.s.trim()] : []))), options);
   return thought;
 }
 
@@ -843,12 +843,11 @@ function standsApart(pieces: Piece[], thought: string[]): boolean {
   return first > 0 && pieces.some((p, i) => i >= first && p.s && !p.indented && !pieces[i - 1].s);
 }
 
-function writeQuotes(out: ReadLesson, quotes: Quote[], options: ReadOptions) {
+/** Between two quotations on one line belongs " / ". Only a line with a backslash, one of `asWritten`, stays as it is. */
+function writeQuotes(out: ReadLesson, quotes: Quote[], asWritten: Set<string>, options: ReadOptions) {
   const parts = quotes.map((q) => ({ body: tidy(q.text), credit: q.credit ?? q.above ?? null })).filter((q) => q.body);
-  out.body = parts
-    .map((p) => p.body)
-    .join(' /\n')
-    .replace(/(["”])[ \t]*\/[ \t]*(["“])/g, '$1 / $2');
+  const spaced = (line: string) => (asWritten.has(line.trim()) ? line : line.replace(/(["”])[ \t]*\/[ \t]*(["“])/g, '$1 / $2'));
+  out.body = parts.map((p) => p.body.split('\n').map(spaced).join('\n')).join(' /\n');
   if (parts.length < 2) {
     if (parts[0]?.credit) setNames(out, parts[0].credit, options);
     return;
