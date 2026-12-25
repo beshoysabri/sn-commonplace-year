@@ -11,7 +11,7 @@ import { numberKey } from './numbering';
 import { lessonOf } from './reading';
 import { GAP } from './reading/marks';
 import { nameLine } from './reading/names';
-import { ownNumbers } from './reading/numbers';
+import { ownNumbers, readNumberLine } from './reading/numbers';
 import { isTagLine, readDate, readLabel } from './reading/text';
 import type { CommonplaceYear, Draft, Lesson, UUID } from '../types/commonplace';
 
@@ -57,7 +57,10 @@ export interface Standing {
   lines: [number, number];
 }
 
-/** The lessons that stand on a page word for word as the book has them, in the order of the page. */
+/**
+ * The lessons that stand on a page word for word as the book has them, in the
+ * order of the page. Two of them need no blank line between them.
+ */
 export function untouched(lines: string[], texts: Map<UUID, string>): Standing[] {
   const byFirst = new Map<string, Array<{ id: UUID; own: string[] }>>();
   for (const [id, text] of texts) {
@@ -66,9 +69,15 @@ export function untouched(lines: string[], texts: Map<UUID, string>): Standing[]
   }
   const out: Standing[] = [];
   const seen = new Set<UUID>();
+  const stands = (n: number) =>
+    byFirst.get(lines[n])?.find(({ id, own }) => {
+      if (seen.has(id) || !own.every((s, i) => s === lines[n + i])) return false;
+      const below = lines[n + own.length];
+      return !below?.trim() || !!byFirst.get(below)?.some((next) => next.id !== id && !seen.has(next.id) && next.own.every((s, i) => s === lines[n + own.length + i]));
+    });
   for (let n = 0; n < lines.length; n++) {
-    if (n > 0 && lines[n - 1].trim()) continue;
-    const here = byFirst.get(lines[n])?.find(({ id, own }) => !seen.has(id) && own.every((s, i) => s === lines[n + i]) && !lines[n + own.length]?.trim());
+    if (n > 0 && lines[n - 1].trim() && out.at(-1)?.lines[1] !== n - 1) continue;
+    const here = stands(n);
     if (!here) continue;
     const last = n + here.own.length - 1;
     out.push({ id: here.id, lines: [n, last] });
@@ -94,12 +103,24 @@ export function hisPart(text: string, data: CommonplaceYear): HisPart {
   const known = last.find((x) => x.text === text);
   if (known) return known.part;
   const lines = text.split('\n');
-  // A label, a name or a day below it, after a blank line, is meant for that lesson: then it is not left alone.
-  const goesOn = (line: string | undefined) => {
-    const s = line?.trim();
-    return !!s && (!!readLabel(s) || !!nameLine(s) || isTagLine(s) || !!readDate(s, data.year));
+  const all = untouched(lines, page.texts);
+  const starts = new Set(all.map((s) => s.lines[0]));
+  const own = ownNumbers(data);
+  const next = (n: number) => {
+    let at = n + 1;
+    while (at < lines.length && !lines[at].trim()) at += 1;
+    return at;
   };
-  const alone = untouched(lines, page.texts).filter(({ lines: [, to] }) => !goesOn(lines.slice(to + 1).find((s) => s.trim())));
+  // A label or a name below it, after a blank line, is meant for that lesson: then it is not left alone. So is a day
+  // or a hashtag, unless a lesson of his begins right below that: there it may as well be a heading.
+  const goesOn = (n: number) => {
+    const s = lines[n]?.trim();
+    if (!s) return false;
+    if (readLabel(s) || nameLine(s)) return true;
+    const below = next(n);
+    return (isTagLine(s) || !!readDate(s, data.year)) && (starts.has(below) || !lines[below] || !readNumberLine(lines[below], own));
+  };
+  const alone = all.filter(({ lines: [, to] }) => !goesOn(next(to)));
   for (const { lines: [from, to] } of alone) {
     lines.fill('', from, to + 1);
     lines[from] = GAP;

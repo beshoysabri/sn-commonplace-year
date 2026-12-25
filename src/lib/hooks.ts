@@ -341,10 +341,11 @@ export function copyText(text: string, html?: string): boolean {
   return done;
 }
 
-/** Puts text where the caret is as if it were typed, so that Ctrl+Z in the field takes it back too. */
-export function insertText(el: HTMLTextAreaElement, text: string) {
+/** Puts text where the caret is as if it were typed, so that Ctrl+Z in the field takes it back too. False where the browser can't do that. */
+export function insertText(el: HTMLTextAreaElement, text: string): boolean {
   el.focus({ preventScroll: true });
-  if (document.execCommand?.('insertText', false, text)) return;
+  if (document.execCommand?.('insertText', false, text)) return true;
   el.setRangeText(text, el.selectionStart, el.selectionEnd, 'end');
   el.dispatchEvent(new Event('input', { bubbles: true }));
+  return false;
 }

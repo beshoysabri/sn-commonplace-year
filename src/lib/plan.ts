@@ -19,6 +19,7 @@ import { pairUp, type BookLesson, type PageLesson, type Pairing } from './match'
 import { lastIndex, numberDispenser, numberKey, numberWriter, readNumber } from './numbering';
 import { entityName, type Entity, type LinkKind } from './ops';
 import { knownIn, readLessons, type Line, type ReadLesson, type Reading, type ReadOptions } from './reading';
+import { dashedYears } from './reading/divide';
 import { GAP } from './reading/marks';
 import { ownNumbers } from './reading/numbers';
 import { cleanLines, normalizeBreaks } from './reading/text';
@@ -176,15 +177,17 @@ function readApart(text: string, data: CommonplaceYear, year: number, choices: C
   const known = lastTexts.get(data) ?? new Map<string, Page>();
   if (known.size > 500) known.clear();
   lastTexts.set(data, known);
-  const options = optionsFor(data, year, choices);
+  // "26.13" here and "26.14" there: only together do they show that 26 is the year.
+  const dashed = dashedYears(cleanLines(text), year);
+  const options = { ...optionsFor(data, year, choices), dashed };
   const read = (own: string): Page => {
-    const id = `${year} ${choices.split ?? ''} ${own}`;
+    const id = `${year} ${choices.split ?? ''} ${[...dashed].join()} ${own}`;
     let page = known.get(id);
     if (!page) {
       page = readPage(own, options);
       const listYear = yearOf(page.reading, data.year);
       if (listYear && listYear !== year) {
-        page = readPage(own, optionsFor(data, listYear, choices));
+        page = readPage(own, { ...optionsFor(data, listYear, choices), dashed });
         page = { ...page, reading: { ...page.reading, year: listYear } };
       }
       known.set(id, page);

@@ -45,6 +45,8 @@ export interface StoreState {
   redo: string | null;
   /** Whether that step took the Desk's page along, and the page is still as the step left it: "3 lessons added". */
   withPage: { undo: boolean; redo: boolean };
+  /** How often a step was taken back or done again. */
+  turns: number;
   toast: Toast | null;
   /** Small synced settings of the Desk (columns, row height…). */
   prefs: Record<string, unknown>;
@@ -150,6 +152,7 @@ export class YearStore {
       undo: null,
       redo: null,
       withPage: { undo: false, redo: false },
+      turns: 0,
       toast: null,
       prefs: {},
     };
@@ -453,6 +456,12 @@ export class YearStore {
     return undefined;
   }
 
+  /** The page that Undo, or Redo, leads to when its next step is one of the page; else undefined. */
+  pageBehind(way: 'undo' | 'redo'): Draft | null | undefined {
+    const step = way === 'undo' ? this.next(this.past, 'after') : this.next(this.future, 'before');
+    return step && isPageStep(step.label) && this.state.withPage[way] ? step.draft![way === 'undo' ? 'before' : 'after'] : undefined;
+  }
+
   /** The book and the page as they are now, and which steps come next. */
   private show(now: Pick<StoreState, 'data' | 'draft'> & Partial<StoreState>) {
     const [undo, redo] = [this.next(this.past, 'after', now), this.next(this.future, 'before', now)];
@@ -491,7 +500,7 @@ export class YearStore {
     const now = this.state.data;
     const data = now === from ? to : settleNumbers(mergeYears(from, to, now, 'now'), now);
     const page = followBook(this.state.draft, now, data);
-    this.show({ data, draft: draft ? mergeDrafts(followBook(draft[0], from, data), followBook(draft[1], to, data), page, data) : page });
+    this.show({ data, draft: draft ? mergeDrafts(followBook(draft[0], from, data), followBook(draft[1], to, data), page, data) : page, turns: this.state.turns + 1 });
     this.dirty = true;
     this.answers = 0;
     this.answering = false;

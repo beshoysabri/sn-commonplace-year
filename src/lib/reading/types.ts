@@ -116,6 +116,8 @@ export interface ReadOptions {
   isWork?: (title: string) => boolean;
   /** Finds a number that is written the way this year writes its own: "26-1", "Lesson 1". */
   ownNumber?: OwnNumber;
+  /** Beginnings of numbers such as "26." and "2024-" that the rest of the page has shown to be some. */
+  dashed?: ReadonlySet<string>;
   /**
    * What the lesson of this number says in the book. Paragraphs that stand
    * there stay in it, whatever they look like, and behind the last one the

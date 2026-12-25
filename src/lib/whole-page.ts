@@ -121,7 +121,9 @@ const calm = (s: string) => s.replace(/[^\S\n]+$/gm, '').replace(/\n{3,}/g, '\n\
 export function saysTheYear(text: string, data: CommonplaceYear): boolean {
   const [page, year] = [inTwo(text, data)[0], yearPage(data).text].map(calm);
   if (page === year) return true;
-  if (page.length !== year.length) return false;
+  // The same lines in another order are as long together.
+  const [one, other] = [page, year].map((s) => s.replace(/\n+/g, '\n').length);
+  if (one !== other) return false;
   const his = hisPart(page, data);
   return his.alone.length === data.lessons.length && his.text.split('\n').every((s) => s === GAP || !s.trim());
 }

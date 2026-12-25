@@ -203,7 +203,7 @@ describe('Ctrl+Z and Ctrl+Shift+Z', () => {
     expect(saved()!.lessons).toHaveLength(3);
     await user.keyboard(redo + redo + redo);
     expect(saved()!.lessons).toHaveLength(6);
-    expect(field().value).toBe(`${page}\n\n26#7\n`);
+    expect(field().value).toBe(`${page.trimEnd()}\n\n26#7\n`);
   });
 
   describe('on a machine that is slow to draw', () => {
@@ -220,12 +220,12 @@ describe('Ctrl+Z and Ctrl+Shift+Z', () => {
       await user.keyboard('{Enter}{Enter}Salt');
       await pause();
       await user.keyboard(' remembers.');
-      expect(field().value.endsWith('26#5\nFestina lente.\n\n26#6\nSalt remembers.')).toBe(true);
+      expect(field().value.trimEnd().endsWith('26#5\nFestina lente.\n\n26#6\nSalt remembers.')).toBe(true);
       paste({ 'text/plain': 'Quote\tAuthor\nFestina lente.\tAugustus\nKnow thyself.\tPausanias' });
       await user.keyboard(' the');
       await pause();
       await user.keyboard(' Greek');
-      expect(field().value.endsWith('— Pausanias the Greek')).toBe(true);
+      expect(field().value.trimEnd().endsWith('— Pausanias the Greek')).toBe(true);
     });
 
     it('and what he types right after Ctrl+Enter, in the middle of the page, stays where it is', async () => {
@@ -236,6 +236,50 @@ describe('Ctrl+Z and Ctrl+Shift+Z', () => {
       await user.keyboard(' again.');
       expect(field().value).toContain('Simplicity, simplicity, simplicity! I say. And again.\n— Henry David Thoreau');
     });
+  });
+
+  it('pressed with the mouse, in the message or above the page, leads him back to the page: his next letter is no command', async () => {
+    const { user, saved } = await open();
+    await user.type(field(), 'Bread is a slow teacher.', { skipClick: true });
+    await user.click(await screen.findByRole('button', { name: 'Add 1 lesson' }));
+    await user.click(within(message()).getByRole('button', { name: 'Undo' }));
+    expect(field()).toHaveFocus();
+    await user.keyboard(' No more.');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(saved()!.lessons).toHaveLength(3);
+    expect(field().value.endsWith('26#4\nBread is a slow teacher. No more.')).toBe(true);
+    paste({ 'text/plain': '1. Salt remembers the sea.\n2. Festina lente.' });
+    const above = () => within(document.querySelector<HTMLElement>('.cp-desk-head')!);
+    await user.click(above().getByRole('button', { name: 'Undo' }));
+    expect(field()).toHaveFocus();
+    await user.click(above().getByRole('button', { name: 'Redo' }));
+    expect(field()).toHaveFocus();
+  });
+
+  it('what he has discarded does not come into the middle of what he wrote after that', async () => {
+    const { user } = await open();
+    await user.type(field(), 'First words.', { skipClick: true });
+    await user.click(button('Discard changes'));
+    await user.click(field());
+    field().setSelectionRange(field().value.length, field().value.length);
+    await user.keyboard('Second words.');
+    const page = field().value;
+    field().setSelectionRange(page.indexOf('26#3'), page.indexOf('26#3'));
+    paste({ 'text/plain': '1. Salt remembers the sea.\n2. Festina lente.' });
+    await user.keyboard(undo);
+    expect(field().value).toBe(page);
+    await user.keyboard(undo + undo);
+    expect(field().value).toBe(page);
+  });
+
+  it('works with the Arabic keyboard as well', async () => {
+    await open();
+    paste({ 'text/plain': '1. Salt remembers the sea.\n2. Festina lente.' });
+    const list = field().value;
+    fireEvent.keyDown(field(), { key: 'ئ', code: 'KeyZ', ctrlKey: true });
+    expect(field().value).toBe(`${YEAR}\n\n26#4\n`);
+    fireEvent.keyDown(field(), { key: '~', code: 'KeyZ', ctrlKey: true, shiftKey: true });
+    expect(field().value).toBe(list);
   });
 
   it('one too many after his own letters does not touch the book', async () => {
@@ -280,10 +324,20 @@ describe('a list that a keyboard puts in without a word', () => {
   it('is a list all the same, as if he had pasted it', async () => {
     const { user } = await open();
     comesIn('1. Bread is a slow teacher.\n2. Festina lente.', 'insertText');
-    expect(field().value).toBe(`${YEAR}\n\n26#4\nBread is a slow teacher.\n\n26#5\nFestina lente.`);
+    expect(field().value).toBe(`${YEAR}\n\n26#4\nBread is a slow teacher.\n\n26#5\nFestina lente.\n`);
     expect(within(message()).getByText('2 lessons put on the page.')).toBeInTheDocument();
     await user.click(within(message()).getByRole('button', { name: 'Undo' }));
     expect(field().value).toBe(`${YEAR}\n\n26#4\n`);
+  });
+
+  it('lessons that he drags to another place are only moved', async () => {
+    await open();
+    const [a, b, c] = YEAR.split('\n\n');
+    const el = field();
+    fireEvent.input(el, { target: { value: `${b}\n\n${c}\n\n26#4\n` }, inputType: 'deleteByDrag' });
+    fireEvent.input(el, { target: { value: `${b}\n\n${a}\n\n${c}\n\n26#4\n` }, inputType: 'insertFromDrop' });
+    expect(screen.queryByText(/put on the page/)).toBeNull();
+    expect(button('No changes')).toBeDisabled();
   });
 
   it('one lesson, and what was pasted, go in as they are', async () => {
@@ -314,7 +368,7 @@ describe('what is pasted at the end', () => {
   it('is numbered on, when it is a list, and Undo takes all of it off again', async () => {
     const { user, saved } = await open();
     paste({ 'text/plain': 'Here are two:\n\n1. Bread is a slow teacher.\n2. **Seneca**: "While we are postponing, life speeds by."' });
-    expect(field().value).toBe(`${YEAR}\n\n// Here are two:\n\n26#4\nBread is a slow teacher.\n\n26#5\n"While we are postponing, life speeds by."\n— Seneca`);
+    expect(field().value).toBe(`${YEAR}\n\n// Here are two:\n\n26#4\nBread is a slow teacher.\n\n26#5\n"While we are postponing, life speeds by."\n— Seneca\n`);
     expect(within(message()).getByText('2 lessons put on the page.')).toBeInTheDocument();
     await user.keyboard('{Control>}z{/Control}');
     expect(field().value).toBe(`${YEAR}\n\n26#4\n`);
@@ -363,7 +417,7 @@ describe('what is pasted at the end', () => {
   it('cells as well', async () => {
     await open();
     paste({ 'text/plain': 'Quote\tAuthor\nFestina lente.\tAugustus\nKnow thyself.\tPausanias' });
-    expect(field().value).toBe(`${YEAR}\n\n#\nFestina lente.\n— Augustus\n\n#\nKnow thyself.\n— Pausanias`);
+    expect(field().value).toBe(`${YEAR}\n\n#\nFestina lente.\n— Augustus\n\n#\nKnow thyself.\n— Pausanias\n`);
     expect(await screen.findByRole('button', { name: 'Add 2 lessons' })).toBeEnabled();
   });
 

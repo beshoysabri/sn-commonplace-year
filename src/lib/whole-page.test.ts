@@ -175,6 +175,19 @@ Every river begins small.`);
     expect(below('12 March')).toEqual(['26#5', 'changed', 'date: 12 Mar']);
   });
 
+  it('but not one that stands above a new lesson: that may be a heading', () => {
+    for (const line of ['24 Dec', '#courage']) {
+      const page = write(SIX, (t) => t.replace('— Aristotle', `— Aristotle\n\n${line}\n\n26#7\nThe sea refuses no river.`));
+      expect(changes(page, SIX)).toEqual([['26#7', 'new']]);
+      expect(planOf(page, SIX).reading.leftOut.map((l) => l.s)).toEqual([line]);
+    }
+  });
+
+  it('numbers with a dot are some, also when each stands in another place', () => {
+    const page = write(SIX, (t) => t.replace('26#3', '26.13\nLend the ladder before you are asked.\n\n26#3').replace('26#6', '26.14\nPaint the gate.\n\n26#6'));
+    expect(planOf(page, SIX).items.filter((i) => i.kind === 'new').map((i) => [i.number, i.read.body])).toEqual([['26#13', 'Lend the ladder before you are asked.'], ['26#14', 'Paint the gate.']]);
+  });
+
   it('a label above the first lesson says nothing about the others, and he is told', () => {
     for (const label of ['Themes: courage', 'Date: 12 Mar', 'From: Walden']) {
       for (const change of [(t: string) => t.replace('message', 'letter'), (t: string) => t.replace('little', 'less'), (t: string) => `${t}\n\n26#7\nThe sea refuses no river.`]) {
@@ -219,6 +232,8 @@ describe('what the page says where nothing is to be added', () => {
     expect(saysTheYear(moved, YEAR)).toBe(true);
     expect([moved, restingPage(YEAR)].map((t) => isOutOfOrder(t, YEAR))).toEqual([true, false]);
     expect(writtenOn(null, moved, YEAR)).toBeNull();
+    // Nor does it matter how many lines are left between two of them.
+    expect(saysTheYear(restingPage(YEAR).replace('\n\n26#2', '\n26#2').replace('\n\n26#3', '\n\n\n\n26#3'), YEAR)).toBe(true);
     // One of them twice, or one word in it, is something he has done.
     expect(saysTheYear(`${a}\n\n${c}\n\n${c}`, YEAR)).toBe(false);
     expect(saysTheYear(moved.replace('message', 'massage'), YEAR)).toBe(false);

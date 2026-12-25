@@ -12,4 +12,11 @@ describe('commandOf', () => {
     expect([key('ئ', 'KeyZ'), key('ى', 'KeyN'), key('١', 'Digit1'), key('ظ', 'Slash'), key('؟', 'Slash', true)]).toEqual(['z', 'n', '1', '/', '?']);
     expect(key('é', 'Unknown')).toBe('é');
   });
+
+  it('Shift writes other signs there, and Ctrl still means the letter', () => {
+    expect(commandOf({ key: '~', code: 'KeyZ', shiftKey: true, ctrlKey: true })).toBe('Z');
+    expect(commandOf({ key: 'z', code: 'KeyY', shiftKey: false, ctrlKey: true })).toBe('z');
+    expect(commandOf({ key: '~', code: 'Backquote', shiftKey: true, ctrlKey: true })).toBe('~');
+    expect(key('~', 'KeyZ', true)).toBe('~');
+  });
 });
