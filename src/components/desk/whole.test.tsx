@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEmptyYear } from '../../lib/data';
 import { NARROW } from '../../lib/hooks';
@@ -513,6 +513,42 @@ describe('what is pasted at the end', () => {
     putAt('26#3', `${a}\n\n`);
     expect(field().value).toBe(`${b}\n\n${a}\n\n${c}\n\n26#4\n`);
     expect(button('No changes')).toBeDisabled();
+  });
+
+  it('what he has cut out here is what it was, wherever he puts it: with its number and all he has decided', async () => {
+    const { user, saved } = await open();
+    const cut = (words: string) => {
+      const at = field().value.indexOf(words);
+      field().focus();
+      field().setSelectionRange(at, at + words.length);
+      fireEvent.cut(field());
+      fireEvent.input(field(), { target: { value: field().value.replace(words, '') }, inputType: 'deleteByCut' });
+    };
+    const putAt = (words: string, text: string) => {
+      const at = words ? field().value.indexOf(words) : field().value.length;
+      field().focus();
+      field().setSelectionRange(at, at);
+      paste({ 'text/plain': text });
+    };
+    // One that he has written anew under its number, and a new one that he does not want yet.
+    fireEvent.input(field(), { target: { value: field().value.replace('The obstacle on the road helps us on this road.', 'Bread is a slow teacher.') }, inputType: 'insertFromPaste' });
+    await user.type(field(), 'Not yet.', { skipClick: true, initialSelectionStart: field().value.length });
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Leave out' })).toHaveLength(2));
+    await user.click(screen.getAllByRole('button', { name: 'Leave out' })[1]);
+    expect(await screen.findByRole('button', { name: 'Change 1 lesson' })).toBeEnabled();
+    const first = '26#1\nBread is a slow teacher.\n— Marcus Aurelius\nThemes: path\n\n';
+    cut(first);
+    putAt('26#3', first);
+    expect(field().value).toContain('Thoreau\n\n26#1\nBread is a slow teacher.');
+    expect(screen.queryByText(/put on the page/)).toBeNull();
+    const last = '26#4\nNot yet.';
+    cut(last);
+    putAt('26#1', last);
+    expect(field().value).toContain('Thoreau\n\n26#4\nNot yet.\n\n26#1\nBread is a slow teacher.');
+    expect(button('Take it')).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Change 1 lesson' }));
+    expect(lessons(saved())).toEqual(['26#1 Bread is a slow teacher.', '26#2 Simplicity, simplicity, simplicity!', '26#3 Answer the message you have been avoiding.']);
+    expect(field().value).toContain('Not yet.');
   });
 
   it('into the middle of a lesson is a part of it', async () => {
