@@ -125,10 +125,10 @@ function Page({ store, onAgain }: { store: YearStore; onAgain: () => void }) {
           <p>Mistakes put right on the Write page:</p>
           <ul>
             <li><b>A pasted list</b> can no longer write over a lesson that is not in it. If one of its numbers is taken, the new lesson gets the next free one.</li>
+            <li><b>Undo</b> goes back through everything you did on the page, one thing after the other: typing, a pasted list, a choice on a card, what went into the book. On the phone there are two arrows for it at the top.</li>
             <li><b>Another text under a lesson’s number</b> waits for your tick, unless you typed it there yourself.</li>
-            <li><b>Undo and redo</b> keep every line, also after a pasted list or lessons you moved.</li>
-            <li><b>Phone and computer at the same time:</b> what you write on both is kept, each lesson once.</li>
-            <li><b>Small things:</b> a title such as “24/7” stays a title, and a day written above a new lesson no longer goes into the one before it.</li>
+            <li><b>A lesson you cut out</b> and paste somewhere else stays the same lesson.</li>
+            <li><b>Phone and computer at the same time:</b> what you write on both is kept.</li>
           </ul>
 
           <h2>Four choices that are yours</h2>

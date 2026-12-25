@@ -93,7 +93,7 @@ All three are made as you type them, wherever a name can go. Two spellings of on
 
 "Edit as text", from a selection in the Table, puts only those lessons on a page of their own; so does emptying the page, for a list you want to look at by itself. "Bring in all lessons" makes it the whole year again.
 
-On a phone "Check" leads from the page to all this; nothing goes in before it was seen. "Discard changes", "Tidy the page", pasted lists and "Edit as text" can be undone like every other change; as long as the page is unfinished, `Ctrl+Z` speaks of the page, and of what has just gone from it into the book. A line that begins with `//` is a note to yourself and never goes into the book.
+On a phone "Check" leads from the page to all this; nothing goes in before it was seen. "Discard changes", "Tidy the page", pasted lists and "Edit as text" can be undone like every other change; on the page, Undo goes through all that was done there, one thing after the other: typing, lists, choices on the cards, and what went from it into the book. A line that begins with `//` is a note to yourself and never goes into the book.
 
 An unfinished page is kept in the note until you add it or discard it, and so is what you left out, unticked or answered (one line, `@choices:`). After adding you are still on it: it shows the year with what came in, and what did not go in stays unfinished there, the lessons you left out, until you take them, and changes that still wait for a tick or an answer. The text the Desk writes itself, and reads best:
 

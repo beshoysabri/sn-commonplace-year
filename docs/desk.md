@@ -121,6 +121,8 @@ If a lesson in the list comes with a number that another lesson has, such as `26
 
 Words around the list, such as "Here are three quotes:", get `//` in front. They stay out of the book.
 
+To move a lesson, cut it out with its number (`Ctrl+X`) and paste it somewhere else on the page. It stays the same lesson.
+
 You can also paste between two lessons: click on the empty line there, or in front of the number of the second one. After adding, the new lessons stand at the end, in the order of their numbers.
 
 **Numbers of another year.** A lesson with the number `10#1` gets the next free number in a book of 2011. The right side says so before you add it, and its card shows both: **11#3 was 10#1**. If it should stay 10#1, tick **Keep its number as it is**.
@@ -211,6 +213,7 @@ The page is kept in the note while you type. You can close Standard Notes or ope
 - **Check 2 lessons** shows what is new or changed. There you press **Add 2 lessons**. Nothing goes in before you have seen it.
 - After adding you are back on the page. **Show in the Table** leads to the new lessons.
 - **Discard**, at the top right, puts the page back to what the book says.
+- The arrows beside it take back what you did last, also your typing, and do it again.
 - The **✕** closes the page. What is unfinished is kept.
 
 ---
@@ -374,8 +377,9 @@ If a search or a filter is on, only the lessons shown are changed.
 ## Undo and saving
 
 - After every step a message at the bottom says what was done. **Undo** in it takes back exactly that step.
-- The two arrows at the top right of the Desk go further back and forward. `Ctrl+Z` does the same.
-- On the Write page `Ctrl+Z` takes back what you did last: your typing, or what you have just put into the book.
+- The two arrows at the top right of the Desk go further back and forward. `Ctrl+Z` and `Ctrl+Shift+Z` do the same.
+- On the Write page they go through everything you did there, one thing after the other: what you typed, a list you pasted, what you chose on a card, and what you put into the book.
+- If you press `Ctrl+Z` again and again, or hold it down, it stops before it takes lessons out of the book. To go on, wait a second and press it once more.
 - The Table saves each change at once. On the Write page your text is kept while you type, and the book changes when you press the button.
 - **Two devices:** what you write on the phone and on the computer is put together. If both changed the same words, the later ones stand, and a message offers the others.
 - **A locked note** can be read and copied, not changed.
