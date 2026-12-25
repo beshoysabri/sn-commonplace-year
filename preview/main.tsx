@@ -151,7 +151,7 @@ function Page({ store, onAgain }: { store: YearStore; onAgain: () => void }) {
               <b>a)</b> “Who” and “From” everywhere. <b>b)</b> “Sources” and “References”, as before.
             </dd>
           </dl>
-          <p>Your plugin still has version 0.2.4. What you do here stays in this window.</p>
+          <p>Your plugin has version 0.2.5 as well, after Standard Notes is closed completely and opened again. What you do here stays in this window.</p>
           <button type="button" className="pv-again" onClick={onAgain}>
             Start over with the sample year
           </button>
