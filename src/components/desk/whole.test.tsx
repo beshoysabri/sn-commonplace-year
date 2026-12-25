@@ -4,6 +4,7 @@ import { createEmptyYear } from '../../lib/data';
 import { NARROW } from '../../lib/hooks';
 import { parseMarkdown, serializeMarkdown } from '../../lib/markdown';
 import { setImportant } from '../../lib/ops';
+import { hisClock } from '../../test/clock';
 import { openApp, yearOf } from '../../test/openApp';
 import type { CommonplaceYear } from '../../types/commonplace';
 
@@ -21,6 +22,7 @@ Simplicity, simplicity, simplicity!
 26#3
 Answer the message you have been avoiding.`;
 
+const clock = hisClock();
 const field = () => screen.getByLabelText('Your page') as HTMLTextAreaElement;
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const message = () => screen.getByRole('status');
@@ -254,6 +256,20 @@ describe('Ctrl+Z and Ctrl+Shift+Z', () => {
     expect(lessons(saved())).toEqual([...YEAR.split('\n\n').map((l) => expect.stringContaining(l.split('\n')[1])), '26#4 "Second words."', '26#5 Salt remembers the sea.', '26#6 Festina lente.']);
   });
 
+  it('words that he types over others go, and those come back, with one press', async () => {
+    const { user } = await open();
+    const at = field().value.indexOf('the message');
+    await user.type(field(), 'every letter', { initialSelectionStart: at, initialSelectionEnd: at + 'the message'.length });
+    expect(field().value).toContain('Answer every letter you have');
+    await user.keyboard(undo);
+    expect(field().value).toBe(`${YEAR}\n\n26#4\n`);
+    await user.keyboard('{Enter}');
+    // Letters taken away one after the other come back together as well.
+    await user.type(field(), '{Backspace}{Backspace}{Backspace}{Backspace}', { initialSelectionStart: YEAR.length, initialSelectionEnd: YEAR.length });
+    await user.keyboard(undo);
+    expect(field().value).toContain('avoiding.');
+  });
+
   it('what he has decided on a card is taken back in its turn', async () => {
     const { user } = await open();
     await user.type(field(), 'Bread is a slow teacher.', { skipClick: true });
@@ -278,10 +294,9 @@ describe('Ctrl+Z and Ctrl+Shift+Z', () => {
     await user.keyboard(undo.repeat(5));
     expect(field().value.endsWith('26#5\n')).toBe(true);
     expect(saved()!.lessons).toHaveLength(4);
-    const later = Date.now() + 1500;
-    const clock = vi.spyOn(Date, 'now').mockImplementation(() => later);
+    expect(within(message()).getByText('Wait a moment, then press Undo again to take this back: 1 lesson added')).toBeInTheDocument();
+    clock.pause();
     await user.keyboard(undo);
-    clock.mockRestore();
     expect(saved()!.lessons).toHaveLength(3);
     expect(field().value.endsWith('26#4\nBread is a slow teacher.')).toBe(true);
   });

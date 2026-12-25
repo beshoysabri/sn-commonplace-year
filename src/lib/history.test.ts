@@ -60,14 +60,14 @@ class Writer {
     const item = pick((this.plan()?.items ?? []).filter((i) => i.kind !== 'same'));
     if (!draft || !item) return;
     const choices: Choices = { ...choicesOf(draft), as: { ...choicesOf(draft).as, [item.key]: 'skip' } };
-    this.store.type({ ...draft, choices }, { before: this.page, after: this.page }, `run ${(this.runs += 1)}`, 'Your choice');
+    this.store.type({ ...draft, choices }, { before: this.page, after: this.page }, `run ${(this.runs += 1)}`, { label: 'Your choice' });
   }
   add() {
     const { draft, data } = this.now;
     const plan = this.plan();
     if (!draft || !plan) return;
     const applied = applyPlan(data, plan, choicesOf(draft));
-    if (applied.data !== data) this.store.change(sayApplied(applied), applied.data, { toast: sayAdded(applied, plan, choicesOf(draft)), draft: wholeAfterAdding(draft, plan, choicesOf(draft), data, applied.data) });
+    if (applied.data !== data) this.store.change(sayApplied(applied), applied.data, { toast: sayAdded(applied, plan, choicesOf(draft)), draft: wholeAfterAdding(draft, plan, choicesOf(draft), data, applied.data), made: applied.made });
   }
   tidy() {
     const { draft, data } = this.now;

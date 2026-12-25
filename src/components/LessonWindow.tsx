@@ -110,7 +110,7 @@ export function LessonWindow({ store, data, locked, id, seed, among, paged, onGo
 
   const toPage = (list: { text: string; count: number }, toast?: string) => {
     const now = store.getSnapshot();
-    changePage(store, 'list', addBelow(now.draft, list.text, now.data), toast, note);
+    changePage(store, 'list', addBelow(now.draft, list.text, now.data), toast, { note });
   };
   const settle = () => {
     flush();

@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { hisClock } from '../../test/clock';
 import { openApp, yearOf } from '../../test/openApp';
 import { createEmptyYear } from '../../lib/data';
 import { NARROW } from '../../lib/hooks';
@@ -22,6 +23,7 @@ Themes: simplicity
 26#3
 Answer the message you have been avoiding.`;
 
+hisClock();
 const field = () => screen.getByLabelText('Your page') as HTMLTextAreaElement;
 const message = () => screen.getByRole('status');
 const card = (words: string | RegExp) => screen.getAllByText(words).map((x) => x.closest('.cp-item')).find(Boolean)! as HTMLElement;

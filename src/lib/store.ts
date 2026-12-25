@@ -28,6 +28,8 @@ export interface Toast {
   action?: { label: string; run: () => void };
   /** Stays while something else is changed: it offers what would be gone otherwise. */
   stays?: boolean;
+  /** It offers to do something again. That ends with whatever he does next. */
+  forward?: boolean;
 }
 
 export interface StoreState {
@@ -47,6 +49,8 @@ export interface StoreState {
   onPage: { undo: string | null; redo: string | null };
   /** How often a step was taken back or done again. */
   turns: number;
+  /** Where he was on the page then, as far as that is known. */
+  caret: number | null;
   /** What stands on the page, letter for letter, where he has typed or gone back to it. It may be more than is unfinished: lessons in another order, or a blank line. */
   field: string | null;
   /** He has emptied the page himself: it does not show the year again before he asks for it. */
@@ -69,8 +73,23 @@ export interface ChangeOptions {
   key?: string;
   /** The Desk's unfinished text after the change; Undo brings it back. */
   draft?: Draft | null;
+  /** Which lesson of that text became which of the book. */
+  made?: ReadonlyMap<string, string>;
+  /** Where he was on the page before, and where he is after it. */
+  caret?: Carets;
   /** The note the change is meant for. When another one is open by now, nothing is changed. */
   note?: string | null;
+}
+
+interface Carets {
+  before?: number;
+  after?: number;
+}
+
+/** What stands on the page, before and after he has typed. */
+interface Typed {
+  before: string;
+  after: string;
 }
 
 interface Step {
@@ -80,11 +99,14 @@ interface Step {
   key?: string;
   draft?: { before: Draft | null; after: Draft | null };
   /** He has typed on the Desk's page, or decided something: what stood there, letter for letter. The book is the same before and after. */
-  field?: { before: string; after: string };
+  field?: Typed;
+  caret?: Carets;
   /** What stood on the page before any other step, where that is known. */
   stood?: string | null;
   /** Taken back while he looked at the page. */
   here?: boolean;
+  /** Which lessons of the page went into the book with it. */
+  made?: ReadonlyMap<string, string>;
 }
 
 const TYPING_DELAY = 300;
@@ -169,6 +191,7 @@ export class YearStore {
       redo: null,
       onPage: { undo: null, redo: null },
       turns: 0,
+      caret: null,
       field: null,
       bare: false,
       toast: null,
@@ -368,7 +391,7 @@ export class YearStore {
     this.keep(text, { year: after, draft, signs });
     this.dirty = false;
     this.show({ data: after, draft, unsaved: false });
-    this.toast('An older version of this note was brought back.', { label: 'Undo', run: () => this.undoStep(step) }, true);
+    this.toast('An older version of this note was brought back.', { label: 'Undo', run: () => this.undoStep(step) }, { stays: true });
   }
 
   /** Where both devices changed the same words the later ones stand. The others are still here for a moment. */
@@ -381,7 +404,7 @@ export class YearStore {
         label: 'Take the others',
         run: () => this.change('Take the other words', (y) => takeOthers(y, clashes), { toast: 'The other words are here now.' }),
       },
-      true,
+      { stays: true },
     );
   }
 
@@ -429,7 +452,7 @@ export class YearStore {
   change(
     label: string,
     update: CommonplaceYear | ((data: CommonplaceYear) => CommonplaceYear),
-    { toast, key, draft, note }: ChangeOptions = {},
+    { toast, key, draft, made, caret, note }: ChangeOptions = {},
   ): boolean {
     if (note !== undefined && note !== this.state.noteId) return false;
     if (this.state.kind !== 'year' || this.refuse()) return false;
@@ -444,7 +467,7 @@ export class YearStore {
       step = { ...last, label, after };
       this.past[this.past.length - 1] = step;
     } else {
-      step = { label, before, after, ...(key ? { key } : {}), ...(drafts ? { draft: drafts, stood: this.state.bare ? '' : this.state.field } : {}) };
+      step = { label, before, after, ...(key ? { key } : {}), ...(drafts ? { draft: drafts, stood: this.state.bare ? '' : this.state.field, made, caret } : {}) };
       this.record(step);
     }
     this.future = [];
@@ -507,7 +530,11 @@ export class YearStore {
     const isInARow = Date.now() - this.turnedAt < IN_A_ROW;
     this.turnedAt = Date.now();
     // Who takes his typing back in one go stops where it began. What had gone into the book before that takes a press of its own.
-    if (isInARow && step && !isOnPage(step) && isOnPage(this.future.at(-1))) return;
+    if (isInARow && step && !isOnPage(step) && isOnPage(this.future.at(-1))) {
+      const said = `Wait a moment, then press Undo again to take this back: ${lowerFirst(step.label)}`;
+      if (this.state.toast?.text !== said) this.toast(said);
+      return;
+    }
     this.undoStep(step, true);
   }
 
@@ -517,7 +544,7 @@ export class YearStore {
     this.future.splice(this.future.indexOf(step), 1);
     this.past.push(step);
     if (step.field) return this.retype(step, 'before', 'after');
-    this.revert(step.before, step.after, step.draft && [step.draft.before, step.draft.after]);
+    this.revert(step.before, step.after, step.draft && [step.draft.before, step.draft.after], { at: step.caret?.after });
     this.toast(`Done again: ${lowerFirst(step.label)}`, { label: 'Undo', run: () => this.undoStep(step) });
   }
 
@@ -530,21 +557,24 @@ export class YearStore {
     step.here = onPage;
     if (step.field) return this.retype(step, 'after', 'before');
     const now = this.state.data;
-    this.revert(step.after, step.before, step.draft && [step.draft.after, step.draft.before], step.stood);
-    this.toast(sayUndone(step, now, this.state.data), { label: 'Redo', run: () => this.redo() });
+    this.revert(step.after, step.before, step.draft && [step.draft.after, step.draft.before], { ...step, at: step.caret?.before });
+    this.toast(sayUndone(step, now, this.state.data), { label: 'Redo', run: () => this.redo() }, { forward: true });
   }
 
   /**
    * Goes from one state of a step to the other. When the year has moved on
    * since (another device, other changes), only what the step did is taken back.
    */
-  private revert(from: CommonplaceYear, to: CommonplaceYear, draft?: [Draft | null, Draft | null], stood: string | null = null) {
+  private revert(from: CommonplaceYear, to: CommonplaceYear, draft?: [Draft | null, Draft | null], { stood = null, made, at = null }: Pick<Step, 'stood' | 'made'> & { at?: number | null } = {}) {
     const now = this.state.data;
     const data = now === from ? to : settleNumbers(mergeYears(from, to, now, 'now'), now);
     const page = followBook(this.state.draft, now, data);
-    const goal = draft && withoutRewritten(followBook(draft[1], to, data), this.state.draft, now, data);
-    const next = { data, draft: draft ? mergeDrafts(followBook(draft[0], from, data), goal!, page, data) : page };
-    this.show({ ...next, ...(draft ? standing(asItStood(stood, next, to), next) : {}), turns: this.state.turns + 1 });
+    const next = { data, draft: page };
+    if (draft) {
+      const { goal, after } = withoutRewritten({ goal: followBook(draft[1], to, data), page: this.state.draft, after: page }, now, data, made);
+      next.draft = mergeDrafts(followBook(draft[0], from, data), goal, after, data);
+    }
+    this.show({ ...next, ...(draft ? standing(asItStood(stood, next, to), next) : {}), turns: this.state.turns + 1, caret: at });
     this.dirty = true;
     this.answers = 0;
     this.answering = false;
@@ -552,12 +582,12 @@ export class YearStore {
   }
 
   /** The page as it was before he typed this, or after it. What he has decided on the cards since then stays. */
-  private retype({ draft, field, ...book }: Step, from: Side, to: Side) {
+  private retype({ draft, field, caret, ...book }: Step, from: Side, to: Side) {
     const { data, draft: now, turns } = this.state;
     const [was, goal] = [from, to].map((side) => followBook(draft![side], book[side], data));
     const page = mergeDrafts(was, goal, now, data);
     const next = { data, draft: page };
-    this.keepPage(page, { ...standing(asItStood(field![to], next, book[to]), next), turns: turns + 1 });
+    this.keepPage(page, { ...standing(asItStood(field![to], next, book[to]), next), turns: turns + 1, caret: caret?.[to] ?? null });
   }
 
   /**
@@ -565,19 +595,21 @@ export class YearStore {
    * unfinished page it makes. Letters that belong together (`group`) are taken
    * back together.
    */
-  type(draft: Draft | null, field: { before: string; after: string }, group: string, label: string = ON_THE_PAGE.typing) {
+  type(draft: Draft | null, field: Typed, group: string, { label = ON_THE_PAGE.typing, caret }: { label?: string; caret?: Carets } = {}) {
     if (this.state.kind !== 'year' || this.refuse()) return;
     const { data, draft: before } = this.state;
     const after = draft?.text.trim() ? draft : null;
     const last = this.past.at(-1);
     const goesOn = last?.field && last.key === group && last.field.after === field.before && last.after === data;
     const step: Step = goesOn
-      ? { ...last, draft: { before: last.draft!.before, after }, field: { before: last.field!.before, after: field.after } }
-      : { label, before: data, after: data, key: group, draft: { before, after }, field };
+      ? { ...last, draft: { before: last.draft!.before, after }, field: { before: last.field!.before, after: field.after }, caret: { before: last.caret?.before, after: caret?.after } }
+      : { label, before: data, after: data, key: group, draft: { before, after }, field, caret };
     if (goesOn) this.past.pop();
     this.record(step);
     this.future = [];
-    this.keepPage(after, standing(field.after, { data, draft: after }));
+    // "Undone: 3 lessons added. Redo": what he does now takes the place of that.
+    const { toast } = this.state;
+    this.keepPage(after, { ...standing(field.after, { data, draft: after }), ...(toast?.forward ? { toast: null } : {}) });
   }
 
   /** Keeps the Desk's unfinished text in the note. */
@@ -623,9 +655,9 @@ export class YearStore {
   // Messages and settings
   // ---------------------------------------------------------------
 
-  toast(text: string, action?: Toast['action'], stays = false) {
+  toast(text: string, action?: Toast['action'], how: Pick<Toast, 'stays' | 'forward'> = {}) {
     this.toasts += 1;
-    this.set({ toast: { id: this.toasts, text, ...(action ? { action } : {}), ...(stays ? { stays } : {}) } });
+    this.set({ toast: { id: this.toasts, text, ...(action ? { action } : {}), ...how } });
   }
 
   dismissToast(id: number) {
@@ -654,11 +686,12 @@ const asLeft = (step: Step, side: Side, { draft, data }: PageAndBook): boolean =
   !!step.draft && wordsOn(step.draft[side], data) === wordsOn(draft, data);
 
 /** Whether the page is the one that the step has made, or began with. Where nothing on it is unfinished, his typing asks for every letter. */
-function isThere({ draft, field }: Step, side: Side, { draft: page, data, bare, locked, field: stands }: StoreState): boolean {
+function isThere({ draft, field, ...book }: Step, side: Side, { draft: page, data, bare, locked, field: stands }: StoreState): boolean {
   if (!draft) return false;
   const then = draft[side];
   if (!then || !page) return then === page && (!field || field[side] === (stands ?? (bare ? '' : restingPage(data, locked))));
-  return then === page || (!then.whole === !page.whole && then.text === page.text);
+  // In another book the same words mean something else: what he typed then can't be taken out of them letter by letter.
+  return then === page || (!then.whole === !page.whole && then.text === page.text && (!field || yearPage(book[side]).text === yearPage(data).text));
 }
 
 /**

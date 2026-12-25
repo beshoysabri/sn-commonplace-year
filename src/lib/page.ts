@@ -11,7 +11,7 @@ import { readLessons, type ReadLesson } from './reading';
 import { ownNumbers, readNumberLine } from './reading/numbers';
 import { fingerprint, likeness, textKey } from './similar';
 import { hisPart } from './year-page';
-import type { YearStore } from './store';
+import type { ChangeOptions, YearStore } from './store';
 import type { CommonplaceYear, Draft, Lesson, PageChoices, UUID } from '../types/commonplace';
 
 // ---------------------------------------------------------------
@@ -34,8 +34,8 @@ export const isPageStep = (label: string | null): boolean => !!label && STEPS.ha
 /** All that was on it is gone from the page, and comes back beside whatever he has written since. */
 export const isClearing = (label: string | null): boolean => label === PAGE_STEPS.clear || label === PAGE_STEPS.discard;
 
-export const changePage = (store: YearStore, step: keyof typeof PAGE_STEPS, draft: Draft | null, said?: string, note?: string | null): boolean =>
-  store.change(PAGE_STEPS[step], (y) => y, { draft, ...(said ? { toast: said } : {}), ...(note === undefined ? {} : { note }) });
+export const changePage = (store: YearStore, step: keyof typeof PAGE_STEPS, draft: Draft | null, said?: string, more: Pick<ChangeOptions, 'note' | 'caret'> = {}): boolean =>
+  store.change(PAGE_STEPS[step], (y) => y, { draft, ...(said ? { toast: said } : {}), ...more });
 
 const whole = new WeakMap<PageChoices, Choices>();
 
