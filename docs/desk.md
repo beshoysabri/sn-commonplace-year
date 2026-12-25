@@ -424,6 +424,8 @@ If a search or a filter is on, only the lessons shown are changed.
 
 **I moved a lesson on the page, and the button says "No changes".** In the book the lessons stand in the order of their numbers. Change the number, or use **Number in this order** in the Table.
 
+**After Undo a lesson stands on the page twice.** You had changed it since it went into the book, and Undo throws nothing away. The older version is left out. Delete it if you don't need it.
+
 **A pasted list was divided in the wrong places.** Undo it. Then empty the page (`Ctrl+A`, `Delete`), paste it there and choose how it is divided. See [Work on only a few lessons](#work-on-only-a-few-lessons).
 
 **A name was added twice, in two spellings.** Use [Replace](#replace-a-word-or-a-name-everywhere) to make one of them.
