@@ -470,7 +470,7 @@ function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: 
   // One or two numbers that are taken are said on their cards; a whole list of them is said once.
   const ownCount = !pairs.believed && pairs.astray > 2;
 
-  const onPage = new Set(items.flatMap((i) => [i.lesson?.id, choices.as[i.key] === 'new' ? i.like?.id : undefined]));
+  const onPage = new Set(items.map((i) => i.lesson?.id));
   const standing = new Set(numbers.map((n) => n && numberKey(n)));
   /** Another lesson has that number now: the one that was brought with it is still here. */
   const isOther = (l: Loaded) => !!l.movedOn && !!l.number && standing.has(numberKey(l.number));

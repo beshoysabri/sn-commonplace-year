@@ -9,7 +9,7 @@ import { withHeadings } from '../../lib/reading/headings';
 import { normalizeBreaks } from '../../lib/reading/text';
 import type { YearStore } from '../../lib/store';
 import { cellsToText } from '../../lib/table';
-import { isOutOfOrder, listOn, loadedOnWhole, nextOnPage, numberBelow, planWhole, putList, restingPage, tidyWhole, typedOn, waitsAt, wholeAfterAdding, withNext, withoutWaiting } from '../../lib/whole-page';
+import { isOutOfOrder, listOn, loadedOnWhole, nextOnPage, numberBelow, planWhole, putList, restingPage, sayPut, tidyWhole, typedOn, waitsAt, wholeAfterAdding, withNext, withoutWaiting, type PutOn } from '../../lib/whole-page';
 import type { CommonplaceYear, Draft } from '../../types/commonplace';
 import { ErrorBoundary } from '../ErrorBoundary';
 import { Understood, type Choose } from './Understood';
@@ -228,9 +228,9 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
     return isNative;
   };
   /** The page is a step further. The field gets only the lines that are new, as if he had typed them: so Ctrl+Z goes on from there to what he did before. */
-  const putOn = (el: HTMLTextAreaElement, was: string, put: { text: string; caret: number }, step: 'list' | 'cells', said: string): boolean => {
+  const putOn = (el: HTMLTextAreaElement, was: string, put: Pick<PutOn, 'text' | 'caret'> & Partial<PutOn>, step: 'list' | 'cells', said: string): boolean => {
     const { from, to, lines, page: goal } = linesBetween(was, put.text);
-    const next = listOn(pageBefore(goal), goal, data);
+    const next = listOn(pageBefore(goal), goal, data, put.news);
     if (!next) return false;
     el.setSelectionRange(from, to);
     if (insert(el, lines, 'unheard') && el.value === goal) {
@@ -261,7 +261,7 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
         setSet(was);
       }
     }
-    if (put.count > 1 && putOn(el, was, put, 'list', `${plural(put.count, 'lesson')} put on the page.`)) return put.count;
+    if (put.count > 1 && putOn(el, was, put, 'list', sayPut(put))) return put.count;
     const { from, to, lines } = linesBetween(was, put.text);
     el.setSelectionRange(from, to);
     insert(el, lines);

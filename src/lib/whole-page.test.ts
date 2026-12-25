@@ -6,7 +6,7 @@ import { removeLessons, updateLessons } from './ops';
 import { bringOnto, withText } from './page';
 import { applyPlan, makePlan, NO_CHOICES, sayTally, tally, toCheck, type Choices } from './plan';
 import corpus from './reading/reading.corpus.json';
-import { addBelow, bringBack, completePage, followBook, isOutOfOrder, listOn, loadedOnWhole, mergeWhole, nextOnPage, numberBelow, planWhole, putList, restingPage, samePage, saysTheYear, startPage, typedOn, waitsAt, wholeAfterAdding, withAllLessons, withNext, withoutWaiting, writtenOn } from './whole-page';
+import { addBelow, bringBack, completePage, followBook, isOutOfOrder, listOn, loadedOnWhole, mergeWhole, nextOnPage, numberBelow, planWhole, putList, restingPage, samePage, sayPut, saysTheYear, startPage, typedOn, waitsAt, wholeAfterAdding, withAllLessons, withNext, withoutWaiting, writtenOn } from './whole-page';
 import { lessonOf } from './reading';
 import { foldPage, unfoldPage, yearPage } from './year-page';
 import { demoYear } from '../sample/demo';
@@ -724,15 +724,33 @@ describe('a list that is pasted onto the whole year', () => {
     });
   });
 
-  it('a number that another lesson has stays as it is written: the card says so', () => {
+  it('one that comes with the number of another lesson gets a free one, and he is told', () => {
     const list = put('26#2\nالبساطة.\n\n26#3\nأجب على الرسالة.')!;
-    expect(list.text).toBe(`${LIST}\n\n26#2\nالبساطة.\n\n26#3\nأجب على الرسالة.`);
-    const plan = planOf(writtenOn(null, list.text, YEAR)!, YEAR);
-    expect(plan.items.slice(3)).toMatchObject([{ kind: 'new', number: '26#4', notes: ['26#2 is another lesson in the book'] }, { kind: 'new', number: '26#5', notes: ['26#3 is another lesson in the book'] }]);
-    // In the place of all that was there, the numbers are those of his lessons.
+    expect(list.text).toBe(`${LIST}\n\n26#4\nالبساطة.\n\n26#5\nأجب على الرسالة.`);
+    expect(sayPut(list)).toBe('2 lessons put on the page. 2 of their numbers belong to other lessons in the book, so they got the next ones.');
+    const one = put('26#3\nBread is a slow teacher.\n\n26#9\nSalt remembers the sea.')!;
+    expect(sayPut(one)).toBe('2 lessons put on the page. 26#3 is another lesson in the book, so this one is 26#4.');
+    // A place in a list is no number of the year, and nothing to speak of.
+    expect(sayPut(put('#2\nBread is a slow teacher.\n\n#3\nSalt remembers the sea.')!)).toBe('2 lessons put on the page.');
+    // All of it copied out and back, and one of them written anew over there.
     const all = restingPage(YEAR).replace('Answer the message you have been avoiding.', 'Reply today, however late it is.');
     const over = putList(restingPage(YEAR), [0, restingPage(YEAR).length], all, YEAR)!;
-    expect(planOf(writtenOn(null, over.text, YEAR)!, YEAR).items.map((i) => [i.number, i.kind])).toEqual([['26#1', 'same'], ['26#2', 'same'], ['26#3', 'changed']]);
+    const plan = planOf(listOn(null, over.text, YEAR, over.news)!, YEAR);
+    expect(plan.items.map((i) => [i.number, i.kind])).toEqual([['26#1', 'same'], ['26#2', 'same'], ['26#4', 'new']]);
+    expect(plan.gone.map((l) => l.number)).toEqual(['26#3']);
+  });
+
+  it('pasted twice it is there twice under the same numbers, and only one of them is taken', () => {
+    const first = put('1. Bread is a slow teacher.\n2. Salt remembers the sea.')!;
+    const again = put('26#4\nBread is a slow teacher.\n\n26#5\nSalt remembers the sea.', first.text)!;
+    expect(button(listOn(null, again.text, YEAR, again.news)!, YEAR)).toBe('Add 2 lessons');
+  });
+
+  it('a new one that is a little like a lesson he has taken off the page is new all the same', () => {
+    const y = yearOf('26#1\nEvery locked garden keeps the shape of the road, and nobody asks why.\n\n26#2\nBread is a slow teacher.');
+    const page = restingPage(y);
+    const over = putList(page, [0, page.indexOf('26#2')], '1. A borrowed umbrella outlasts the shape of the road, and nobody asks why.\n2. Salt remembers the sea.', y)!;
+    expect(button(listOn(null, over.text, y, over.news)!, y)).toBe('Add 2 lessons');
   });
 
   it('but not one lesson, nor a text in the middle of a lesson', () => {
