@@ -2,7 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { NARROW, useMedia, useMenu, useWriting } from '../../lib/hooks';
 import { RedoIcon, UndoIcon } from '../../lib/icons';
 import { sameContent } from '../../lib/identity';
-import { broughtTexts, bringOnto, changePage, stepsOnPage } from '../../lib/page';
+import { broughtTexts, bringOnto, changePage } from '../../lib/page';
 import { plural, type Applied } from '../../lib/plan';
 import { columnOf, countMissing, inOrder, isMissing, MISSING, ORDERS, sayLeft, type Missing, type Order } from '../../lib/missing';
 import { filterLessons } from '../../lib/search';
@@ -46,7 +46,7 @@ function takenBack({ added, changed, before }: NonNullable<Filter['only']>, data
 
 /** The Book is where he reads the year; the Desk is where he works on it. */
 export function Desk({ store, state, page, onPage, searchQuery, showImportantOnly, onOpenLesson, onNewLesson }: DeskProps) {
-  const { data, draft, locked } = state;
+  const { data, draft, locked, bare } = state;
   useWriting();
   const narrow = useMedia(NARROW);
   const [filter, setFilter] = useState<Filter>(ALL);
@@ -57,12 +57,7 @@ export function Desk({ store, state, page, onPage, searchQuery, showImportantOnl
   const [replacing, setReplacing] = useState(false);
   /** The line of the page he is brought to. */
   const [startAt, setStartAt] = useState<number | null>(null);
-  /** He has emptied the page. Until he leaves it, it stays empty, whatever is in the book. */
-  const [bare, setBare] = useState(false);
-  if (page !== 'write' && (startAt !== null || bare)) {
-    setStartAt(null);
-    setBare(false);
-  }
+  if (page !== 'write' && startAt !== null) setStartAt(null);
   const touch = useMedia('(pointer: coarse)');
   /** With a finger, lessons are chosen by tapping them: after "Select", or after holding one. A mouse has ticks for it. */
   const tapping = narrow || touch;
@@ -137,7 +132,7 @@ export function Desk({ store, state, page, onPage, searchQuery, showImportantOnl
   };
   /** The page is the whole year again, and what he has written stays on it. */
   const bringAll = () => {
-    setBare(false);
+    store.setBare(false);
     if (!draft) return;
     const { draft: next, put } = withAllLessons(draft, data);
     changePage(store, 'bring', next, put > 0 ? `${plural(put, 'lesson')} put on the page.` : undefined);
@@ -156,7 +151,7 @@ export function Desk({ store, state, page, onPage, searchQuery, showImportantOnl
     return (
       <div className={narrow ? 'cp-desk cp-desk-writing' : 'cp-desk'}>
         {!narrow && (
-          <Head page={page} onPage={onPage} state={{ ...state, ...stepsOnPage(state) }} store={store}>
+          <Head page={page} onPage={onPage} state={{ ...state, ...state.onPage }} store={store}>
             {missesSome && !locked && (
               <button type="button" className="cp-link" onClick={bringAll}>
                 Bring in all {data.lessons.length} lessons
@@ -171,7 +166,6 @@ export function Desk({ store, state, page, onPage, searchQuery, showImportantOnl
           locked={locked}
           startAt={startAt}
           bare={bare}
-          onBare={setBare}
           onAll={missesSome ? bringAll : undefined}
           onClose={() => onPage('table')}
           onShow={showInTable}
@@ -326,10 +320,10 @@ function Head({ page, onPage, state, store, children }: { page: DeskPage; onPage
       <span className="cp-spacer" />
       {children}
       <span className="cp-desk-steps">
-        <button type="button" className="cp-icon-btn" disabled={!state.undo} onClick={() => store.undo()} aria-label="Undo" title={state.undo ? `Undo: ${state.undo}` : 'Nothing to undo'}>
+        <button type="button" className="cp-icon-btn" disabled={!state.undo} onClick={() => store.undo(page === 'write')} aria-label="Undo" title={state.undo ? `Undo: ${state.undo}` : 'Nothing to undo'}>
           <UndoIcon size={15} />
         </button>
-        <button type="button" className="cp-icon-btn" disabled={!state.redo} onClick={() => store.redo()} aria-label="Redo" title={state.redo ? `Redo: ${state.redo}` : 'Nothing to redo'}>
+        <button type="button" className="cp-icon-btn" disabled={!state.redo} onClick={() => store.redo(page === 'write')} aria-label="Redo" title={state.redo ? `Redo: ${state.redo}` : 'Nothing to redo'}>
           <RedoIcon size={15} />
         </button>
       </span>

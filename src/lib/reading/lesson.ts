@@ -345,8 +345,8 @@ interface Piece {
   written: string;
 }
 
-/** "24 Dec", "24/12/2026"; not "24/7" and "9/11", which are days only where nothing else can stand. */
-const isDay = (s: string) => !!readDate(s, 2000) && !/^\D*\d{1,2}\D\d{1,2}\D*$/.test(western(s));
+/** "24 Dec", "24/12"; not "24/7" and "9/11", which nobody writes for the day. */
+const isDay = (s: string) => !!readDate(s, 2000) && !/^\s*(?:24\/7|9\/11)\s*$/.test(western(s));
 
 /** Whether a line behind a number is the lesson's title, and not already its text, or its day. */
 export function readsAsTitle(title: string, own = false, isKnown?: ReadOptions['isKnown']): boolean {

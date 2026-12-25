@@ -106,19 +106,23 @@ export function hisPart(text: string, data: CommonplaceYear): HisPart {
   const all = untouched(lines, page.texts);
   const starts = new Set(all.map((s) => s.lines[0]));
   const own = ownNumbers(data);
+  const inBook = new Set(data.lessons.map((l) => numberKey(l.number)));
   const next = (n: number) => {
     let at = n + 1;
     while (at < lines.length && !lines[at].trim()) at += 1;
     return at;
   };
+  /** A number there that no lesson of the book has: a new lesson begins. */
+  const isNew = (n: number) => {
+    const number = starts.has(n) || !lines[n] ? null : readNumberLine(lines[n], own);
+    return !!number && !inBook.has(numberKey(number.key));
+  };
   // A label or a name below it, after a blank line, is meant for that lesson: then it is not left alone. So is a day
-  // or a hashtag, unless a lesson of his begins right below that: there it may as well be a heading.
+  // or a hashtag, unless a new lesson begins right below that: there it may as well be a heading.
   const goesOn = (n: number) => {
     const s = lines[n]?.trim();
     if (!s) return false;
-    if (readLabel(s) || nameLine(s)) return true;
-    const below = next(n);
-    return (isTagLine(s) || !!readDate(s, data.year)) && (starts.has(below) || !lines[below] || !readNumberLine(lines[below], own));
+    return !!readLabel(s) || !!nameLine(s) || ((isTagLine(s) || !!readDate(s, data.year)) && !isNew(next(n)));
   };
   const alone = all.filter(({ lines: [, to] }) => !goesOn(next(to)));
   for (const { lines: [from, to] } of alone) {

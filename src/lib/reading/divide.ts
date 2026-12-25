@@ -29,7 +29,7 @@ import type { Line, ReadOptions, Split } from './types';
 
 /** `raw` has the same lines with the tabs at their ends, which are empty cells. */
 export function divide(lines: Line[], options: ReadOptions, raw: string[] = text(lines)): Page {
-  const page: Page = { options, found: [], left: [], habits: {}, tops: [], dashed: new Set([...dashedYears(lines, options.year), ...(options.dashed ?? [])]) };
+  const page: Page = { options, found: [], left: [], habits: {}, tops: [], dashed: dashedYears(lines, options.year) };
   const own = withoutWrapping(lines);
   if (options.split && options.split !== 'cells') {
     const below = listHead(page, own.map(withoutTabs));
@@ -49,7 +49,7 @@ export function divide(lines: Line[], options: ReadOptions, raw: string[] = text
 }
 
 /** "26-06" is a number in the year 2026, and "2024-1, 2024-2" are some in any year. "26.1" is a day, unless "26.2" is there too. */
-export function dashedYears(lines: Line[], year: number): Set<string> {
+function dashedYears(lines: Line[], year: number): Set<string> {
   const found = new Map<string, Set<string>>();
   for (const { s } of lines) {
     const n = readDashed(s);

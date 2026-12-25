@@ -141,12 +141,15 @@ describe('the page is the whole year', () => {
     expect(await screen.findByRole('button', { name: 'Add 1 lesson' })).toBeEnabled();
   });
 
-  it('Ctrl+Z on it takes back what was added last, but never while he has typed something', async () => {
+  it('Ctrl+Z on it takes back what was added last, but first what he has typed since', async () => {
     const { user, saved } = await open();
     await user.type(field(), 'Bread is a slow teacher.', { skipClick: true });
     await user.click(await screen.findByRole('button', { name: 'Add 1 lesson' }));
     await user.click(field());
     await user.keyboard('x{Backspace}{Control>}z{/Control}');
+    expect(field().value.endsWith('26#5\nx')).toBe(true);
+    await user.keyboard('{Control>}z{/Control}');
+    expect(field().value.endsWith('26#5\n')).toBe(true);
     expect(saved()!.lessons).toHaveLength(4);
     await user.click(within(message()).getByRole('button', { name: 'Undo' }));
     expect(saved()!.lessons).toHaveLength(3);
@@ -172,8 +175,10 @@ describe('Ctrl+Z and Ctrl+Shift+Z', () => {
     expect(lessons(saved())![1]).toBe('26#2 Simplicity, simplicity, simplicity!');
     expect(field().value).toContain('simplicity! I say.');
     expect(within(message()).getByText('Undone: 1 changed')).toBeInTheDocument();
-    // What he typed is the field's own to take back now. And the other way round it goes in again.
-    await user.keyboard(redo);
+    // Then what he typed. And the other way round it goes in again.
+    await user.keyboard(undo);
+    expect(field().value).toBe(`${YEAR}\n\n26#4\n`);
+    await user.keyboard(redo + redo);
     expect(lessons(saved())![1]).toBe('26#2 Simplicity, simplicity, simplicity! I say.');
   });
 
@@ -198,12 +203,113 @@ describe('Ctrl+Z and Ctrl+Shift+Z', () => {
     const page = field().value;
     await user.click(await screen.findByRole('button', { name: 'Add 3 lessons' }));
     await user.click(field());
-    await user.keyboard(undo + undo + undo);
+    await user.keyboard(undo);
     expect(field().value).toBe(page);
     expect(saved()!.lessons).toHaveLength(3);
-    await user.keyboard(redo + redo + redo);
+    await user.keyboard(undo.repeat(6));
+    expect(field().value).toBe(`${YEAR}\n\n26#4\n`);
+    expect(saved()!.lessons).toHaveLength(3);
+    await user.keyboard(redo.repeat(7));
     expect(saved()!.lessons).toHaveLength(6);
     expect(field().value).toBe(`${page.trimEnd()}\n\n26#7\n`);
+  });
+
+  it('goes back letter run by letter run, through all he has done on the page, and forward again', async () => {
+    const { user, saved } = await open();
+    const seen = [field().value];
+    const note = () => void (field().value !== seen.at(-1) && seen.push(field().value));
+    await user.type(field(), 'First words.', { skipClick: true });
+    note();
+    await user.click(button('Discard changes'));
+    note();
+    await user.click(field());
+    field().setSelectionRange(field().value.length, field().value.length);
+    await user.keyboard('"Second words." - Somebody');
+    note();
+    paste({ 'text/plain': '\n\n1. Salt remembers the sea.\n2. Festina lente.' });
+    note();
+    const [a, , c] = YEAR.split('\n\n');
+    fireEvent.input(field(), { target: { value: field().value.replace(`${a}\n\n`, '') }, inputType: 'deleteByCut' });
+    note();
+    fireEvent.input(field(), { target: { value: field().value.replace(c, `${a}\n\n${c}`) }, inputType: 'insertFromPaste' });
+    note();
+    await user.click(screen.getByRole('button', { name: 'Tidy the page' }));
+    note();
+    await user.click(await screen.findByRole('button', { name: 'Add 3 lessons' }));
+    note();
+    expect(seen).toHaveLength(9);
+    expect(saved()!.lessons).toHaveLength(6);
+    field().focus();
+    for (const page of [...seen].reverse().slice(1)) {
+      await user.keyboard(undo);
+      expect(field().value).toBe(page);
+    }
+    expect(saved()!.lessons).toHaveLength(3);
+    await user.keyboard(undo);
+    expect(field().value).toBe(seen[0]);
+    for (const page of seen.slice(1)) {
+      await user.keyboard(redo);
+      expect(field().value).toBe(page);
+    }
+    expect(lessons(saved())).toEqual([...YEAR.split('\n\n').map((l) => expect.stringContaining(l.split('\n')[1])), '26#4 "Second words."', '26#5 Salt remembers the sea.', '26#6 Festina lente.']);
+  });
+
+  it('what he has decided on a card is taken back in its turn', async () => {
+    const { user } = await open();
+    await user.type(field(), 'Bread is a slow teacher.', { skipClick: true });
+    await user.click(await screen.findByRole('button', { name: 'Leave out' }));
+    expect(button('Take it')).toBeInTheDocument();
+    const page = field().value;
+    await user.keyboard(undo);
+    expect(field().value).toBe(page);
+    expect(await screen.findByRole('button', { name: 'Add 1 lesson' })).toBeEnabled();
+    await user.keyboard(undo);
+    expect(field().value).toBe(`${YEAR}\n\n26#4\n`);
+    await user.keyboard(redo + redo);
+    expect(field().value).toBe(page);
+    expect(await screen.findByRole('button', { name: 'Take it' })).toBeInTheDocument();
+  });
+
+  it('a key that is held down stops before the book', async () => {
+    const { user, saved } = await open();
+    await user.type(field(), 'Bread is a slow teacher.', { skipClick: true });
+    await user.click(await screen.findByRole('button', { name: 'Add 1 lesson' }));
+    await user.type(field(), 'Salt', { skipClick: true });
+    const hold = (repeat: boolean) => fireEvent.keyDown(field(), { key: 'z', code: 'KeyZ', ctrlKey: true, repeat });
+    hold(false);
+    for (let i = 0; i < 5; i++) hold(true);
+    expect(field().value.endsWith('26#5\n')).toBe(true);
+    expect(saved()!.lessons).toHaveLength(4);
+    hold(false);
+    expect(saved()!.lessons).toHaveLength(3);
+  });
+
+  it('the Undo of the browser’s menu does the same, whether it can be kept from its own or not', async () => {
+    await open();
+    paste({ 'text/plain': '1. Salt remembers the sea.\n2. Festina lente.' });
+    const list = field().value;
+    const ask = new InputEvent('beforeinput', { inputType: 'historyUndo', cancelable: true, bubbles: true });
+    act(() => void field().dispatchEvent(ask));
+    expect(ask.defaultPrevented).toBe(true);
+    expect(field().value).toBe(`${YEAR}\n\n26#4\n`);
+    fireEvent.input(field(), { target: { value: 'whatever the browser remembers' }, inputType: 'historyRedo' });
+    expect(field().value).toBe(list);
+  });
+
+  it('on the page as the book has it a change from the Table is taken back too, but not by one too many', async () => {
+    const { user, desk, saved } = await open();
+    await desk('Table');
+    await user.click(screen.getAllByRole('button', { name: 'Star' })[1]);
+    await desk('Write');
+    field().focus();
+    await user.keyboard(undo);
+    expect(saved()!.lessons[1].important).toBe(false);
+    await user.keyboard(redo);
+    expect(saved()!.lessons[1].important).toBe(true);
+    await user.type(field(), 'x{Backspace}', { skipClick: true });
+    await user.keyboard(undo.repeat(5));
+    expect(field().value).toBe(`${YEAR.replace('26#2', '26#2 ★')}\n\n26#4\n`);
+    expect(saved()!.lessons[1].important).toBe(true);
   });
 
   describe('on a machine that is slow to draw', () => {
@@ -256,7 +362,7 @@ describe('Ctrl+Z and Ctrl+Shift+Z', () => {
     expect(field()).toHaveFocus();
   });
 
-  it('what he has discarded does not come into the middle of what he wrote after that', async () => {
+  it('what he has discarded does not stand beside what he wrote after that', async () => {
     const { user } = await open();
     await user.type(field(), 'First words.', { skipClick: true });
     await user.click(button('Discard changes'));
@@ -268,8 +374,10 @@ describe('Ctrl+Z and Ctrl+Shift+Z', () => {
     paste({ 'text/plain': '1. Salt remembers the sea.\n2. Festina lente.' });
     await user.keyboard(undo);
     expect(field().value).toBe(page);
-    await user.keyboard(undo + undo);
-    expect(field().value).toBe(page);
+    await user.keyboard(undo);
+    expect(field().value).toBe(`${YEAR}\n\n26#4\n`);
+    await user.keyboard(undo);
+    expect(field().value).toBe(`${YEAR}\n\n26#4\nFirst words.`);
   });
 
   it('works with the Arabic keyboard as well', async () => {
@@ -282,14 +390,14 @@ describe('Ctrl+Z and Ctrl+Shift+Z', () => {
     expect(field().value).toBe(list);
   });
 
-  it('one too many after his own letters does not touch the book', async () => {
-    const { user, desk, saved } = await open();
+  it('goes on where he was when he comes back to the page', async () => {
+    const { user, desk } = await open();
+    await user.type(field(), 'Bread is a slow teacher.', { skipClick: true });
     await desk('Table');
-    await user.click(screen.getAllByRole('button', { name: 'Star' })[1]);
     await desk('Write');
-    await user.type(field(), 'x{Backspace}', { skipClick: true });
+    field().focus();
     await user.keyboard(undo);
-    expect(saved()!.lessons[1].important).toBe(true);
+    expect(field().value).toBe(`${YEAR}\n\n26#4\n`);
   });
 });
 
@@ -324,7 +432,7 @@ describe('a list that a keyboard puts in without a word', () => {
   it('is a list all the same, as if he had pasted it', async () => {
     const { user } = await open();
     comesIn('1. Bread is a slow teacher.\n2. Festina lente.', 'insertText');
-    expect(field().value).toBe(`${YEAR}\n\n26#4\nBread is a slow teacher.\n\n26#5\nFestina lente.\n`);
+    expect(field().value).toBe(`${YEAR}\n\n26#4\nBread is a slow teacher.\n\n26#5\nFestina lente.`);
     expect(within(message()).getByText('2 lessons put on the page.')).toBeInTheDocument();
     await user.click(within(message()).getByRole('button', { name: 'Undo' }));
     expect(field().value).toBe(`${YEAR}\n\n26#4\n`);
@@ -368,7 +476,7 @@ describe('what is pasted at the end', () => {
   it('is numbered on, when it is a list, and Undo takes all of it off again', async () => {
     const { user, saved } = await open();
     paste({ 'text/plain': 'Here are two:\n\n1. Bread is a slow teacher.\n2. **Seneca**: "While we are postponing, life speeds by."' });
-    expect(field().value).toBe(`${YEAR}\n\n// Here are two:\n\n26#4\nBread is a slow teacher.\n\n26#5\n"While we are postponing, life speeds by."\n— Seneca\n`);
+    expect(field().value).toBe(`${YEAR}\n\n// Here are two:\n\n26#4\nBread is a slow teacher.\n\n26#5\n"While we are postponing, life speeds by."\n— Seneca`);
     expect(within(message()).getByText('2 lessons put on the page.')).toBeInTheDocument();
     await user.keyboard('{Control>}z{/Control}');
     expect(field().value).toBe(`${YEAR}\n\n26#4\n`);
@@ -417,7 +525,7 @@ describe('what is pasted at the end', () => {
   it('cells as well', async () => {
     await open();
     paste({ 'text/plain': 'Quote\tAuthor\nFestina lente.\tAugustus\nKnow thyself.\tPausanias' });
-    expect(field().value).toBe(`${YEAR}\n\n#\nFestina lente.\n— Augustus\n\n#\nKnow thyself.\n— Pausanias\n`);
+    expect(field().value).toBe(`${YEAR}\n\n#\nFestina lente.\n— Augustus\n\n#\nKnow thyself.\n— Pausanias`);
     expect(await screen.findByRole('button', { name: 'Add 2 lessons' })).toBeEnabled();
   });
 

@@ -137,12 +137,15 @@ describe('steps on the page', () => {
     // A page on which nothing is unfinished has nothing of its own to take back.
     expect(arrow()).toBeEnabled();
     await user.type(field(), 'New words');
-    expect(arrow()).toBeDisabled();
+    expect(arrow()).toHaveAttribute('title', 'Undo: Typing');
     expect(saved()!.lessons).toHaveLength(5);
     expect(saved()!.draft!.text).toBe('// = 26#1 … 26#5\n\n26#6\nNew words');
+    await user.click(arrow());
+    expect(field().value.endsWith('26#6\n')).toBe(true);
+    expect(saved()!.lessons).toHaveLength(5);
   });
 
-  it('Ctrl+Z beside the field, on a card or nowhere, never takes the last list out of the book', async () => {
+  it('Ctrl+Z beside the field, on a card or nowhere, goes back on the page', async () => {
     const { user, desk, saved } = await writing('Festina lente.\n\nKnow thyself.');
     await user.click(await screen.findByRole('button', { name: 'Add 2 lessons' }));
     await desk('Write');
@@ -150,19 +153,25 @@ describe('steps on the page', () => {
     await user.paste('One thing.\n\nAnother thing.');
     await user.click(within(card('Another thing.')).getByRole('button', { name: 'Leave out' }));
     await user.keyboard('{Control>}z{/Control}');
+    expect(within(card('Another thing.')).getByRole('button', { name: 'Leave out' })).toBeInTheDocument();
     act(() => (document.activeElement as HTMLElement).blur());
-    await user.keyboard('{Control>}z{/Control}{Control>}y{/Control}');
+    await user.keyboard('{Control>}z{/Control}');
+    expect(field().value).toBe('');
+    await user.keyboard('{Control>}y{/Control}');
     // With the Arabic layout on, the same key writes another letter.
+    act(() => (document.activeElement as HTMLElement).blur());
     fireEvent.keyDown(document.body, { key: 'ئ', code: 'KeyZ', ctrlKey: true });
+    expect(field().value).toBe('');
+    fireEvent.keyDown(document.body, { key: '~', code: 'KeyZ', ctrlKey: true, shiftKey: true });
     expect(saved()!.lessons).toHaveLength(5);
     expect(field().value).toBe('One thing.\n\nAnother thing.');
     // What was done to the page is taken back from there as well.
     await user.click(screen.getByRole('button', { name: 'Tidy the page' }));
-    expect(field().value).toBe('26#6\nOne thing.\n\n#\nAnother thing.');
+    expect(field().value).toBe('26#6\nOne thing.\n\n26#7\nAnother thing.');
     await user.keyboard('{Control>}z{/Control}');
     expect(field().value).toBe('One thing.\n\nAnother thing.');
     await user.keyboard('{Control>}{Shift>}z{/Shift}{/Control}');
-    expect(field().value).toBe('26#6\nOne thing.\n\n#\nAnother thing.');
+    expect(field().value).toBe('26#6\nOne thing.\n\n26#7\nAnother thing.');
   });
 
   it('a tidy page says that it is one', async () => {
@@ -305,9 +314,12 @@ describe('on a phone nothing goes in before it was seen', () => {
     expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
     await user.clear(field());
     await user.paste('Just one more.');
-    expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Clear' }));
     await user.click(screen.getByRole('button', { name: 'Undo: Clear the page' }));
+    expect(field().value).toBe('Just one more.');
+    await user.click(screen.getByRole('button', { name: 'Undo: Typing' }));
+    expect(field().value).toBe('');
+    await user.click(screen.getByRole('button', { name: 'Redo: Typing' }));
     expect(field().value).toBe('Just one more.');
   });
 });

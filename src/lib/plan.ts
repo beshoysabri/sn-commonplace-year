@@ -19,7 +19,6 @@ import { pairUp, type BookLesson, type PageLesson, type Pairing } from './match'
 import { lastIndex, numberDispenser, numberKey, numberWriter, readNumber } from './numbering';
 import { entityName, type Entity, type LinkKind } from './ops';
 import { knownIn, readLessons, type Line, type ReadLesson, type Reading, type ReadOptions } from './reading';
-import { dashedYears } from './reading/divide';
 import { GAP } from './reading/marks';
 import { ownNumbers } from './reading/numbers';
 import { cleanLines, normalizeBreaks } from './reading/text';
@@ -177,17 +176,15 @@ function readApart(text: string, data: CommonplaceYear, year: number, choices: C
   const known = lastTexts.get(data) ?? new Map<string, Page>();
   if (known.size > 500) known.clear();
   lastTexts.set(data, known);
-  // "26.13" here and "26.14" there: only together do they show that 26 is the year.
-  const dashed = dashedYears(cleanLines(text), year);
-  const options = { ...optionsFor(data, year, choices), dashed };
+  const options = optionsFor(data, year, choices);
   const read = (own: string): Page => {
-    const id = `${year} ${choices.split ?? ''} ${[...dashed].join()} ${own}`;
+    const id = `${year} ${choices.split ?? ''} ${own}`;
     let page = known.get(id);
     if (!page) {
       page = readPage(own, options);
       const listYear = yearOf(page.reading, data.year);
       if (listYear && listYear !== year) {
-        page = readPage(own, { ...optionsFor(data, listYear, choices), dashed });
+        page = readPage(own, optionsFor(data, listYear, choices));
         page = { ...page, reading: { ...page.reading, year: listYear } };
       }
       known.set(id, page);
@@ -491,16 +488,28 @@ function planPage(page: Page, data: CommonplaceYear, loaded: Loaded[], choices: 
   return { items, gone, names, ownCount, reading: reading2 };
 }
 
-/** One that he adds as new takes no lesson away from the others on the page. It is still said which one it would be. */
+/**
+ * One that he adds as new takes no lesson away from the one that stands under
+ * its number. But it leaves none to the others either: that he says of one card
+ * "this is new" never makes another card a change of the lesson.
+ */
 function pairOthersFirst(lessons: PageLesson[], asNew: boolean[], book: BookLesson[]): Pairing {
   const all = pairUp(lessons, book);
   if (!asNew.some(Boolean)) return all;
-  const rest = pairUp(lessons.map((x, i) => (asNew[i] ? { number: null, text: '' } : x)), book);
-  const free = (i: number | null) => (i !== null && rest.lesson.includes(i) ? null : i);
+  const rest = pairUp(lessons.map((x, p) => (asNew[p] ? { number: null, text: '' } : x)), book);
+  const given = new Set(all.lesson.filter((_, p) => asNew[p]));
+  const isIts = (p: number, i: number | null) => i !== null && (all.lesson[p] === i || (given.has(i) && lessons[p].number === book[i].number));
+  const lesson = rest.lesson.map((i, p) => (!asNew[p] && isIts(p, i) ? i : null));
+  const free = (i: number | null) => (i === null || lesson.includes(i) ? null : i);
+  lessons.forEach((_, p) => {
+    if (!asNew[p] && lesson[p] === null) lesson[p] = free(all.lesson[p]);
+  });
   return {
     ...rest,
-    lesson: rest.lesson.map((l, i) => (asNew[i] ? free(all.lesson[i]) : l)),
-    like: rest.like.map((l, i) => (asNew[i] ? free(all.like[i]) : l)),
+    // Which lesson it would be is still said on its card.
+    lesson: lesson.map((i, p) => (asNew[p] ? free(all.lesson[p]) : i)),
+    like: lesson.map((i, p) => (i !== null ? null : free(asNew[p] ? all.like[p] : (rest.lesson[p] ?? rest.like[p])))),
+    other: rest.other.map((is, p) => is && lesson[p] === rest.lesson[p]),
   };
 }
 

@@ -39,8 +39,9 @@ it('behind the number stands a title, or the day', () => {
   expect(read('On salt')).toMatchObject({ title: 'On salt', body: 'Salt remembers the sea.' });
   for (const day of ['24 Dec', '★ 24 Dec', '- 24/12/2026', '24.12.2026']) expect(read(day)).toMatchObject({ date: '2026-12-24', body: 'Salt remembers the sea.' });
   expect(read('24 Dec').title).toBeUndefined();
-  // Two numbers alone are as likely a title.
-  for (const title of ['24/7', '9/11', '3/4', '10.10']) expect(read(title)).toMatchObject({ title, body: 'Salt remembers the sea.' });
+  for (const day of ['24/12', '24.12']) expect(read(day)).toMatchObject({ date: '2026-12-24', body: 'Salt remembers the sea.' });
+  // Nobody means the day with these.
+  for (const title of ['24/7', '9/11']) expect(read(title)).toMatchObject({ title, body: 'Salt remembers the sea.' });
   expect(readLessons('★ 26#1\nSalt remembers the sea.', { year: 2026 }).lessons[0]).toMatchObject({ number: '26#1', important: true, body: 'Salt remembers the sea.' });
   for (const hash of ['# ★', '★ #', '⭐#']) {
     const [lesson] = readLessons(`${hash}\nSalt remembers the sea.\n— Somebody`, { year: 2026 }).lessons;

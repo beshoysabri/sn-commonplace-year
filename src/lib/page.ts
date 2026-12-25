@@ -4,13 +4,14 @@
  * goes on writing.
  */
 import { readAlike, type Loaded } from './compare';
-import { lessonToText, lostWords, writeAside, writeLesson, writeWho } from './lesson-text';
+import { lessonToText, lostWords, writeAside, writeLesson, writeNumber, writeWho } from './lesson-text';
 import { numberKey } from './numbering';
 import { isLeftOut, isOpen, lessonsOnPage, makePlan, NO_CHOICES, numberIn, plural, sayApplied, writtenNumber, type Applied, type Choices, type OnPage, type Plan, type PlanItem } from './plan';
 import { readLessons, type ReadLesson } from './reading';
+import { ownNumbers, readNumberLine } from './reading/numbers';
 import { fingerprint, likeness, textKey } from './similar';
 import { hisPart } from './year-page';
-import type { StoreState, YearStore } from './store';
+import type { YearStore } from './store';
 import type { CommonplaceYear, Draft, Lesson, PageChoices, UUID } from '../types/commonplace';
 
 // ---------------------------------------------------------------
@@ -26,6 +27,8 @@ export const PAGE_STEPS = {
   list: 'A list on the page',
   discard: 'Discard the changes',
 } as const;
+/** What he types there, and what he decides on the cards: small steps, taken back one by one, and only there. */
+export const ON_THE_PAGE = { typing: 'Typing', choosing: 'Your choice' } as const;
 const STEPS = new Set<string>(Object.values(PAGE_STEPS));
 export const isPageStep = (label: string | null): boolean => !!label && STEPS.has(label);
 /** All that was on it is gone from the page, and comes back beside whatever he has written since. */
@@ -33,16 +36,6 @@ export const isClearing = (label: string | null): boolean => label === PAGE_STEP
 
 export const changePage = (store: YearStore, step: keyof typeof PAGE_STEPS, draft: Draft | null, said?: string, note?: string | null): boolean =>
   store.change(PAGE_STEPS[step], (y) => y, { draft, ...(said ? { toast: said } : {}), ...(note === undefined ? {} : { note }) });
-
-/**
- * What the arrows may do while he looks at the page. With words on it they act
- * on nothing else: they take back what was done to the page, or what has just
- * gone from it into the book, as long as he has written nothing since.
- */
-export function stepsOnPage({ draft, undo, redo, withPage }: Pick<StoreState, 'draft' | 'undo' | 'redo' | 'withPage'>): Pick<StoreState, 'undo' | 'redo'> {
-  const onIt = (step: string | null, took: boolean) => (!draft || took || isPageStep(step) ? step : null);
-  return { undo: onIt(undo, withPage.undo), redo: onIt(redo, withPage.redo) };
-}
 
 const whole = new WeakMap<PageChoices, Choices>();
 
@@ -241,6 +234,41 @@ export function loadedOn(draft: Draft | null, data: CommonplaceYear, then: Map<U
  */
 export const lastChange = (data: CommonplaceYear): string | undefined => data.lessons.map((l) => l.updatedAt).sort().at(-1);
 
+/** The number is the book's to give: it changes on the page as well, unless he has written another one there himself. */
+export function withNumber(text: string, from: string, to: string, was: CommonplaceYear, now: CommonplaceYear): string {
+  const [old, next] = [writeNumber(from, ownNumbers(was)), writeNumber(to, ownNumbers(now))];
+  const first = text.split('\n', 1)[0];
+  const isIts = old !== next && first.startsWith(old) && numberKey(readNumberLine(first, ownNumbers(was))?.key ?? '') === numberKey(from);
+  return isIts ? next + text.slice(old.length) : text;
+}
+
+/**
+ * A page of some lessons after the Table has given them other numbers: with
+ * those they have now. Under the old one another lesson may be brought next.
+ */
+function underNewNumbers(draft: Draft | null, data: CommonplaceYear, then: Map<UUID, string>): Draft | null {
+  const loaded = loadedOn(draft, data, then);
+  const numbers = new Map(data.lessons.map((l) => [l.id, l.number]));
+  const moved = new Map(loaded.flatMap(({ id, number: from }) => {
+    const to = numbers.get(id);
+    return from && to && numberKey(from) !== numberKey(to) ? [[id, { from, to }] as const] : [];
+  }));
+  if (!draft || moved.size === 0) return draft;
+  const choices = choicesOf(draft);
+  const lines = draft.text.split('\n');
+  for (const { lesson, source: { lines: [first] } } of makePlan(draft.text, data, loaded, choices).items) {
+    const number = lesson && moved.get(lesson.id);
+    if (number) lines[first] = withNumber(lines[first], number.from, number.to, data, data);
+  }
+  const text = lines.join('\n');
+  for (const [id, { from, to }] of moved) if (then.has(id)) then.set(id, withNumber(then.get(id)!, from, to, data, data));
+  const next = draft.loaded!.map((n) => [...moved.values()].find(({ from }) => numberKey(from) === numberKey(n))?.to ?? n);
+  texts.set(next, new Map(then));
+  const [before, after] = [draft.text, text].map((t) => lessonsOnPage(t, data, choices));
+  const decided = followChoices(choices, before, after);
+  return { ...draft, text, loaded: next, ...(decided === choices ? {} : { choices: decided }) };
+}
+
 export interface Brought {
   draft: Draft;
   /** How many were put on the page, or brought up to date there. */
@@ -253,7 +281,8 @@ export interface Brought {
  * Puts lessons below whatever is on the page already. One that stands there
  * is left alone when he wrote in it, and brought up to date when he didn't.
  */
-export function bringOnto(draft: Draft | null, data: CommonplaceYear, lessons: Lesson[], then: Map<UUID, string>): Brought {
+export function bringOnto(page: Draft | null, data: CommonplaceYear, lessons: Lesson[], then: Map<UUID, string>): Brought {
+  const draft = underNewNumbers(page, data, then);
   const here = draft?.text.trimEnd() ?? '';
   const loadedNow = loadedOn(draft, data, then);
   // What is remembered of an earlier page would be compared with this one.

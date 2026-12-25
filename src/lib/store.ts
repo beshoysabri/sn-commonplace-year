@@ -12,12 +12,12 @@ import { adoptIdentity, mergeFields, mergeYears, NOTHING, sameContent, sameYear,
 import { isFromOldCopy, lostLines, parseMarkdown, serializeMarkdown } from './markdown';
 import { mergePage } from './merge-text';
 import { numberDispenser } from './numbering';
-import { isClearing, isPageStep } from './page';
+import { isClearing, isPageStep, ON_THE_PAGE } from './page';
 import type { BridgeState, OpenNote, StandardNotesBridge } from './sn-bridge';
 import type { CommonplaceYear, Draft } from '../types/commonplace';
 import { baseOf, joinSigns, knows, newEditor, printOf, readSigns, sameSign, sign, withVersion, writeSigns, type Sign, type Version } from './versions';
-import { completePage, followBook, mergeWhole, samePage, withAllLessons, wordsOn } from './whole-page';
-import { foldPage, unfoldPage } from './year-page';
+import { completePage, followBook, mergeWhole, samePage, withAllLessons, withoutRewritten, wordsOn } from './whole-page';
+import { foldPage, unfoldPage, yearPage } from './year-page';
 
 /** 'other' is a note whose text is not a commonplace year (yet). */
 export type NoteKind = 'loading' | 'year' | 'other';
@@ -43,10 +43,14 @@ export interface StoreState {
   /** What Undo and Redo would take back; null when there is nothing. */
   undo: string | null;
   redo: string | null;
-  /** Whether that step took the Desk's page along, and the page is still as the step left it: "3 lessons added". */
-  withPage: { undo: boolean; redo: boolean };
+  /** The same for who looks at the Write page: there his typing counts, and what he can't see there doesn't. */
+  onPage: { undo: string | null; redo: string | null };
   /** How often a step was taken back or done again. */
   turns: number;
+  /** What the page said, letter for letter, where the last of these turns was about his typing. */
+  field: string | null;
+  /** He has emptied the page himself: it does not show the year again before he asks for it. */
+  bare: boolean;
   toast: Toast | null;
   /** Small synced settings of the Desk (columns, row height…). */
   prefs: Record<string, unknown>;
@@ -75,12 +79,16 @@ interface Step {
   after: CommonplaceYear;
   key?: string;
   draft?: { before: Draft | null; after: Draft | null };
+  /** He has typed on the Desk's page, or decided something: what stood there, letter for letter. The book is the same before and after. */
+  field?: { before: string; after: string };
 }
 
 const TYPING_DELAY = 300;
 /** Who types without a pause is saved every so often all the same. */
 const LONGEST_DELAY = 2000;
 const MAX_STEPS = 100;
+/** Those of his typing are counted by themselves: they never push out a lesson that was deleted. */
+const MAX_TYPED = 300;
 /** For so long the note as it was before a save may still arrive. */
 const ON_ITS_WAY = 3000;
 /**
@@ -151,8 +159,10 @@ export class YearStore {
       unsaved: false,
       undo: null,
       redo: null,
-      withPage: { undo: false, redo: false },
+      onPage: { undo: null, redo: null },
       turns: 0,
+      field: null,
+      bare: false,
       toast: null,
       prefs: {},
     };
@@ -263,7 +273,7 @@ export class YearStore {
     this.savedAt = 0;
     this.answers = 0;
     this.answering = false;
-    this.show({ ...read, noteId, locked, unsaved: false, toast: null });
+    this.show({ ...read, noteId, locked, unsaved: false, toast: null, field: null, bare: false });
     if (homeless > 0) this.toast(`${homeless === 1 ? 'One line' : `${homeless} lines`} of this note had no place in the year. Look on the Write page of the Desk.`);
   }
 
@@ -427,8 +437,7 @@ export class YearStore {
       this.past[this.past.length - 1] = step;
     } else {
       step = { label, before, after, ...(key ? { key } : {}), ...(drafts ? { draft: drafts } : {}) };
-      this.past.push(step);
-      if (this.past.length > MAX_STEPS) this.past.shift();
+      this.record(step);
     }
     this.future = [];
     // The message below speaks of the last change: this one takes its place.
@@ -442,41 +451,61 @@ export class YearStore {
     return true;
   }
 
+  private record(step: Step) {
+    this.past.push(step);
+    const typed = this.past.filter((s) => s.field).length;
+    const isOver = typed > MAX_TYPED ? (s: Step) => !!s.field : this.past.length - typed > MAX_STEPS ? (s: Step) => !s.field : null;
+    if (isOver) this.past.splice(this.past.findIndex(isOver), 1);
+  }
+
   /**
    * The step that Undo takes back, or that Redo does again. One that changed
    * the Desk's page is passed over as long as something else stands there than
    * it has left: what he has written since is in the middle of it. (What was
-   * cleared comes back beside that.)
+   * cleared comes back beside that.) His typing is only taken back on the page.
    */
-  private next(steps: Step[], left: 'before' | 'after', now: Pick<StoreState, 'draft' | 'data'> = this.state): Step | undefined {
+  private next(steps: Step[], left: Side, now: PageAndBook = this.state, onPage = false): Step | undefined {
     for (let i = steps.length - 1; i >= 0; i--) {
       const step = steps[i];
-      if (!isPageStep(step.label) || (left === 'after' && isClearing(step.label)) || asLeft(step, left, now)) return step;
+      if (step.field ? onPage && asTyped(step, left, now) : !isPageStep(step.label) || (left === 'after' && isClearing(step.label)) || asLeft(step, left, now)) return step;
     }
     return undefined;
   }
 
-  /** The page that Undo, or Redo, leads to when its next step is one of the page; else undefined. */
-  pageBehind(way: 'undo' | 'redo'): Draft | null | undefined {
-    const step = way === 'undo' ? this.next(this.past, 'after') : this.next(this.future, 'before');
-    return step && isPageStep(step.label) && this.state.withPage[way] ? step.draft![way === 'undo' ? 'before' : 'after'] : undefined;
+  /**
+   * The same while he looks at the page: one thing after the other, as he did
+   * it there, his typing among it. With words on it nothing else is touched.
+   * On the page as the book has it a change from elsewhere is taken back too,
+   * but never by one Ctrl+Z too many after what he did on the page.
+   */
+  private nextOnPage(steps: Step[], left: Side, now: PageAndBook = this.state): Step | undefined {
+    const step = this.next(steps, left, now, true);
+    if (!step || step.field || asLeft(step, left, now)) return step;
+    const last = (steps === this.past ? this.future : this.past).at(-1);
+    return now.draft || isPageStep(step.label) || (last && (last.field || isPageStep(last.label))) ? undefined : step;
   }
 
   /** The book and the page as they are now, and which steps come next. */
-  private show(now: Pick<StoreState, 'data' | 'draft'> & Partial<StoreState>) {
-    const [undo, redo] = [this.next(this.past, 'after', now), this.next(this.future, 'before', now)];
-    this.set({ ...now, undo: undo?.label ?? null, redo: redo?.label ?? null, withPage: { undo: asLeft(undo, 'after', now), redo: asLeft(redo, 'before', now) } });
+  private show(now: PageAndBook & Partial<StoreState>) {
+    const label = (step: Step | undefined) => step?.label ?? null;
+    this.set({
+      ...now,
+      undo: label(this.next(this.past, 'after', now)),
+      redo: label(this.next(this.future, 'before', now)),
+      onPage: { undo: label(this.nextOnPage(this.past, 'after', now)), redo: label(this.nextOnPage(this.future, 'before', now)) },
+    });
   }
 
-  undo() {
-    this.undoStep(this.next(this.past, 'after'));
+  undo(onPage = false) {
+    this.undoStep(onPage ? this.nextOnPage(this.past, 'after') : this.next(this.past, 'after'));
   }
 
-  redo() {
-    const step = this.next(this.future, 'before');
+  redo(onPage = false) {
+    const step = onPage ? this.nextOnPage(this.future, 'before') : this.next(this.future, 'before');
     if (!step || this.refuse()) return;
     this.future.splice(this.future.indexOf(step), 1);
     this.past.push(step);
+    if (step.field) return this.retype(step, 'before', 'after');
     this.revert(step.before, step.after, step.draft && [step.draft.before, step.draft.after]);
     this.toast(`Done again: ${lowerFirst(step.label)}`, { label: 'Undo', run: () => this.undoStep(step) });
   }
@@ -487,6 +516,7 @@ export class YearStore {
     if (!step || at < 0 || this.refuse()) return;
     this.past.splice(at, 1);
     this.future.push(step);
+    if (step.field) return this.retype(step, 'after', 'before');
     const now = this.state.data;
     this.revert(step.after, step.before, step.draft && [step.draft.after, step.draft.before]);
     this.toast(sayUndone(step, now, this.state.data), { label: 'Redo', run: () => this.redo() });
@@ -500,21 +530,60 @@ export class YearStore {
     const now = this.state.data;
     const data = now === from ? to : settleNumbers(mergeYears(from, to, now, 'now'), now);
     const page = followBook(this.state.draft, now, data);
-    this.show({ data, draft: draft ? mergeDrafts(followBook(draft[0], from, data), followBook(draft[1], to, data), page, data) : page, turns: this.state.turns + 1 });
+    const goal = draft && withoutRewritten(followBook(draft[1], to, data), this.state.draft, now, data);
+    this.show({ data, draft: draft ? mergeDrafts(followBook(draft[0], from, data), goal!, page, data) : page, field: null, turns: this.state.turns + 1 });
     this.dirty = true;
     this.answers = 0;
     this.answering = false;
     this.flush();
   }
 
+  /** The page as it was before he typed this, or after it. What he has decided on the cards since then stays. */
+  private retype({ draft, field, ...book }: Step, from: Side, to: Side) {
+    const { data, draft: now, turns } = this.state;
+    const [was, goal] = [from, to].map((side) => followBook(draft![side], book[side], data));
+    const page = mergeDrafts(was, goal, now, data);
+    const isAsThen = page ? page.text === field![to] : yearPage(book[to]).text === yearPage(data).text;
+    this.keepPage(page, { field: isAsThen ? field![to] : null, bare: !page && isAsThen && isBare(field![to], data), turns: turns + 1 });
+  }
+
+  /**
+   * What he has typed on the Desk's page (`field`), or decided there, and the
+   * unfinished page it makes. Letters that belong together (`group`) are taken
+   * back together.
+   */
+  type(draft: Draft | null, field: { before: string; after: string }, group: string, label: string = ON_THE_PAGE.typing) {
+    if (this.state.kind !== 'year' || this.refuse()) return;
+    const { data, draft: before } = this.state;
+    const after = draft?.text.trim() ? draft : null;
+    const last = this.past.at(-1);
+    const goesOn = last?.field && last.key === group && last.field.after === field.before && last.after === data;
+    const step: Step = goesOn
+      ? { ...last, draft: { before: last.draft!.before, after }, field: { before: last.field!.before, after: field.after } }
+      : { label, before: data, after: data, key: group, draft: { before, after }, field };
+    if (goesOn) this.past.pop();
+    this.record(step);
+    this.future = [];
+    this.keepPage(after, { bare: !after && isBare(field.after, data) });
+  }
+
   /** Keeps the Desk's unfinished text in the note. */
   setDraft(draft: Draft | null) {
     if (this.state.kind !== 'year' || this.refuse()) return;
-    this.show({ data: this.state.data, draft: draft?.text.trim() ? draft : null });
+    this.keepPage(draft?.text.trim() ? draft : null);
+  }
+
+  private keepPage(draft: Draft | null, more: Partial<StoreState> = {}) {
+    this.show({ data: this.state.data, draft, ...more });
     this.answers = 0;
     this.answering = false;
     this.since ??= Date.now();
     this.saveSoon(Math.min(TYPING_DELAY, this.since + LONGEST_DELAY - Date.now()));
+  }
+
+  /** The Write page shows the year again, or it stays empty as he has left it. */
+  setBare(bare: boolean) {
+    if (bare !== this.state.bare) this.set({ bare });
   }
 
   /** Makes a year out of a note that isn't one. Nothing is saved before the first change. */
@@ -554,9 +623,22 @@ export class YearStore {
   }
 }
 
+type Side = 'before' | 'after';
+type PageAndBook = Pick<StoreState, 'draft' | 'data'>;
+
 /** Whether the step took the page along, and the page says what it said then. */
-const asLeft = (step: Step | undefined, side: 'before' | 'after', { draft, data }: Pick<StoreState, 'draft' | 'data'>): boolean =>
-  !!step?.draft && wordsOn(step.draft[side], data) === wordsOn(draft, data);
+const asLeft = (step: Step, side: Side, { draft, data }: PageAndBook): boolean =>
+  !!step.draft && wordsOn(step.draft[side], data) === wordsOn(draft, data);
+
+/** Whether the page is as he had typed it then. Where nothing on it is unfinished it shows the book: that must be the same as well. */
+function asTyped({ draft, ...book }: Step, side: Side, now: PageAndBook): boolean {
+  const then = draft![side];
+  if (then === now.draft) return !!then || yearPage(book[side]).text === yearPage(now.data).text;
+  return !!then && !!now.draft && !then.whole === !now.draft.whole && wordsOn(then, now.data) === wordsOn(now.draft, now.data);
+}
+
+/** An empty page in a year that has lessons: he has emptied it. */
+const isBare = (page: string, data: CommonplaceYear) => !page.trim() && data.lessons.length > 0;
 
 const lowerFirst = (s: string) => (/^\p{Lu}\p{Ll}/u.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
 
@@ -634,6 +716,9 @@ function mergeDrafts(was: Draft | null, mine: Draft | null, theirs: Draft | null
     return m && t ? mergeDrafts(w, m, t, data) : (m ?? t);
   }
   const both = mergeFields(was ?? { text: '' }, mine, theirs);
+  // Where the words are the same on one side, only something was decided there: the page is the other one, letter for letter.
+  const other = !was || !was.whole !== !mine.whole ? null : was.text === theirs.text ? mine : was.text === mine.text ? theirs : null;
+  if (other) return { ...other, ...(both.choices ? { choices: both.choices } : {}) };
   if (mine.whole) return mergeWhole(was, mine, theirs, both, data);
   // How the lessons on it looked when they were brought is only known of either page, not of both together.
   return { ...both, ...(both.loaded ? { loaded: [...both.loaded] } : {}), text: mergePage(was?.text ?? '', mine.text, theirs.text) };

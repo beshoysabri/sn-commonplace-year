@@ -1,33 +1,20 @@
 import { startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { insertText, NARROW, placeIn, useMedia, useText } from '../../lib/hooks';
 import { commandOf } from '../../lib/keys';
-import { CloseIcon, UndoIcon } from '../../lib/icons';
-import { broughtTexts, changePage, choicesOf, insertApart, isClearing, isPageStep, leftAfterAdding, loadedOn, sayAdded, stepsOnPage, tidyPage } from '../../lib/page';
+import { CloseIcon, RedoIcon, UndoIcon } from '../../lib/icons';
+import { broughtTexts, changePage, choicesOf, insertApart, isClearing, isPageStep, leftAfterAdding, loadedOn, ON_THE_PAGE, sayAdded, tidyPage } from '../../lib/page';
 import { applyPlan, lessonsOnPage, makePlan, NO_CHOICES, plural, sayApplied, sayChecks, sayTally, tally, toCheck, type Applied, type Check, type Choices, type Loaded, type Plan } from '../../lib/plan';
 import { looksLikeCells, rowsFromHtml, rowsFromText } from '../../lib/reading/cells';
 import { withHeadings } from '../../lib/reading/headings';
 import { normalizeBreaks } from '../../lib/reading/text';
 import type { YearStore } from '../../lib/store';
 import { cellsToText } from '../../lib/table';
-import { isOutOfOrder, listOn, loadedOnWhole, nextOnPage, numberBelow, planWhole, putList, restingPage, sayPut, tidyWhole, typedOn, waitsAt, wholeAfterAdding, withNext, withoutWaiting, type PutOn } from '../../lib/whole-page';
+import { isOutOfOrder, listOn, loadedOnWhole, nextOnPage, numberBelow, planWhole, putBack, putList, restingPage, sayPut, tidyWhole, typedOn, waitsAt, wholeAfterAdding, withNext, withoutWaiting, type PutOn } from '../../lib/whole-page';
 import type { CommonplaceYear, Draft } from '../../types/commonplace';
 import { ErrorBoundary } from '../ErrorBoundary';
 import { Understood, type Choose } from './Understood';
 
 type Side = 'page' | 'read';
-
-/** What the field itself remembers of his typing, since the page was last put there from here. */
-interface Typing {
-  /** There is something it can take back, or do again. */
-  undo: boolean;
-  redo: boolean;
-  typed: boolean;
-  /** The page as he typed it last. */
-  last: string;
-  /** Something was done with it after that, and it still says the same: it went into the book. Undo takes that back first. */
-  step: boolean;
-}
-const newTyping = (page: string): Typing => ({ undo: false, redo: false, typed: false, last: page, step: false });
 
 /** Turning the phone builds the page anew; he stays on the side he was on. */
 const sides = new WeakMap<YearStore, Side>();
@@ -45,7 +32,6 @@ interface WriteProps {
   startAt: number | null;
   /** He has emptied the page himself: it does not show the year again before he asks for it. */
   bare: boolean;
-  onBare: (bare: boolean) => void;
   /** Brings all lessons onto a page that has only some. */
   onAll?: () => void;
   /** Shows in the Table what came from the page into the book as it was then. */
@@ -59,18 +45,18 @@ interface WriteProps {
  * lesson he writes on. Once he has changed something the page is kept in the
  * note until that is in the book, and so is what was decided about it.
  */
-export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll, onShow, onClose }: WriteProps) {
+export function Write({ store, data, draft, locked, startAt, bare, onAll, onShow, onClose }: WriteProps) {
   const narrow = useMedia(NARROW);
   const touch = useMedia('(pointer: coarse)');
   const page = useRef<HTMLTextAreaElement>(null);
   const pasted = useRef(0);
   const rest = useMemo(() => restingPage(data, locked), [data, locked]);
   const kept = draft?.text ?? (bare ? '' : rest);
+  const { turns, field, onPage } = store.getSnapshot();
   const [text, setText] = useState(kept);
   const [pushed, setPushed] = useState(kept);
-  /** The page as a step, Undo, another device or the book left it. What he has typed since then the field takes back by itself. */
-  const [set, setSet] = useState(kept);
-  const typing = useRef<Typing>(newTyping(kept));
+  const [turned, setTurned] = useState(turns);
+  const [letters] = useState(newLetters);
   const [side, setSideNow] = useState<Side>(() => (startAt !== null ? 'page' : (sides.get(store) ?? 'page')));
   const setSide = (next: Side) => {
     sides.set(store, next);
@@ -82,17 +68,17 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
   const [looking, setLooking] = useState<{ check: Check; turn: number } | null>(null);
 
   // Undo, another device, or a change in the book: the page is another one.
-  if (kept !== pushed && !(kept === '' && !text.trim())) {
+  if (turns !== turned) {
+    setTurned(turns);
+    setPushed(kept);
+    setText(field ?? kept);
+  } else if (kept !== pushed && !(kept === '' && !text.trim())) {
     setPushed(kept);
     setText(kept);
-    setSet(kept);
   }
 
-  // Another text than the one he typed: what the field remembers of its letters belongs to the old one.
-  useLayoutEffect(() => {
-    if (page.current && page.current.value !== text) typing.current = newTyping(text);
-  });
-  useText(page, text);
+  // When he comes back to it, the page shows the year.
+  useEffect(() => () => store.setBare(false), [store]);
 
   /**
    * What is to be done as soon as the page says something else, such as putting the caret
@@ -108,7 +94,8 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
     const back = last && last.noteId === noteId && last.draft.text === clean ? last.draft : null;
     return now ?? back ?? (bare ? { text: '' } : null);
   };
-  const type = (value: string) => {
+  /** `run` names the letters that belong together: Undo takes them back together. */
+  const type = (value: string, run: string) => {
     const clean = normalizeBreaks(value);
     const { toast, undo, noteId, draft: now } = store.getSnapshot();
     // "Page tidied. Undo" speaks of the page as it was before he went on writing.
@@ -119,17 +106,16 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
     const next = typedOn(pageBefore(clean), text, clean, data);
     setText(clean);
     setPushed(next ? clean : clean.trim() ? rest : '');
-    if (!next) onBare(!clean.trim() && data.lessons.length > 0);
-    store.setDraft(next);
+    store.type(next, { before: text, after: clean }, run);
   };
 
   const choices = choicesOf(draft);
   const choose = useCallback<Choose>(
     (change) => {
       const now = store.getSnapshot().draft;
-      if (now) store.setDraft({ ...now, choices: { ...choicesOf(now), ...change(choicesOf(now)) } });
+      if (now) store.type({ ...now, choices: { ...choicesOf(now), ...change(choicesOf(now)) } }, { before: now.text, after: now.text }, letters.alone(), ON_THE_PAGE.choosing);
     },
-    [store],
+    [store, letters],
   );
 
   const broughtIn = draft?.loaded;
@@ -166,7 +152,6 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
     const next = draft?.whole ? wholeAfterAdding(draft, latest, choices, data, applied.data) : leftAfterAdding(draft, latest, choices, data);
     stay();
     if (!store.change(sayApplied(applied), applied.data, { toast: sayAdded(applied, latest, choices), draft: next })) return;
-    typing.current.step = true;
     setSide('page');
     if (!whole) return onShow(applied, data);
     // The page is the year with all of it, and he goes on where he was.
@@ -190,7 +175,7 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
   const clear = () => {
     stay();
     if (!(goesBack ? changePage(store, 'discard', null, 'Changes discarded.') : changePage(store, 'clear', null, 'Page cleared.'))) return;
-    onBare(!goesBack && data.lessons.length > 0);
+    store.setBare(!goesBack && data.lessons.length > 0);
     writeOn();
   };
 
@@ -219,90 +204,62 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
     if (side === 'read') setSide('page');
   };
 
-  /** What is put in from here as if it were typed: it is heard of as such, or not at all. */
-  const ours = useRef<'typed' | 'unheard' | null>(null);
-  const insert = (el: HTMLTextAreaElement, words: string, as: 'typed' | 'unheard' = 'typed'): boolean => {
-    ours.current = as;
-    const isNative = insertText(el, words);
-    ours.current = null;
-    return isNative;
+  /** A text comes onto the page in one piece, and Undo takes it off as one. */
+  const putText = (words: string, caret: number) => {
+    type(words, letters.alone());
+    onceShown(() => caretAt(caret));
   };
-  /** The page is a step further. The field gets only the lines that are new, as if he had typed them: so Ctrl+Z goes on from there to what he did before. */
-  const putOn = (el: HTMLTextAreaElement, was: string, put: Pick<PutOn, 'text' | 'caret'> & Partial<PutOn>, step: 'list' | 'cells', said: string): boolean => {
-    const { from, to, lines, page: goal } = linesBetween(was, put.text);
-    const next = listOn(pageBefore(goal), goal, data, put.news);
+  /** The page is a step further: what has come onto it is said, and can be taken off again there. */
+  const putOn = (put: Pick<PutOn, 'text' | 'caret'> & Partial<PutOn>, step: 'list' | 'cells', said: string): boolean => {
+    const next = listOn(pageBefore(put.text), put.text, data, put.news);
     if (!next) return false;
-    el.setSelectionRange(from, to);
-    if (insert(el, lines, 'unheard') && el.value === goal) {
-      typing.current = { undo: true, redo: false, typed: true, last: goal, step: false };
-      setText(goal);
-      setPushed(goal);
-    } else typing.current = newTyping(goal);
     workHere();
     onceShown(() => caretAt(put.caret));
     changePage(store, step, next, said);
     return true;
   };
   /**
-   * Puts a list from elsewhere among the lessons of the year, in our own form: one step, that Undo takes back.
-   * One lesson by itself goes in as if he had typed it there, and so do lessons that he has only moved.
-   * Says how many there are; none when the text goes in as it stands.
+   * Puts a list from elsewhere among the lessons of the year, in our own form.
+   * One lesson by itself goes in as if he had typed it there. Says how many
+   * there are; none when the text goes in as it stands.
    */
-  const putIn = (el: HTMLTextAreaElement, was: string, at: [number, number], list: string): number => {
-    const put = (resting || whole) && data.lessons.length > 0 ? putList(was, at, list, data) : null;
+  const putIn = (at: [number, number], list: string): number => {
+    const put = (resting || whole) && data.lessons.length > 0 ? putList(text, at, list, data) : null;
     if (!put) return 0;
-    if (el.value !== was) {
-      // It stands there already, as it came: that goes first.
-      ours.current = 'unheard';
-      document.execCommand?.('undo');
-      ours.current = null;
-      if (el.value !== was) {
-        el.value = was;
-        setSet(was);
-      }
-    }
-    if (put.count > 1 && putOn(el, was, put, 'list', sayPut(put))) return put.count;
-    const { from, to, lines } = linesBetween(was, put.text);
-    el.setSelectionRange(from, to);
-    insert(el, lines);
-    caretAt(put.caret);
+    if (put.count < 2 || !putOn(put, 'list', sayPut(put))) putText(put.text, put.caret);
     return put.count;
   };
+
+  /**
+   * One step back on the page, or one forward again: his typing, a list, what has just gone into the book. A key
+   * that he holds down takes back what he did on the page, and stops before the book.
+   */
+  const turn = (forward: boolean, isHeld = false) => {
+    if (isHeld && isBook(store.getSnapshot().onPage[forward ? 'redo' : 'undo'])) return;
+    if (forward) store.redo(true);
+    else store.undo(true);
+  };
   /** He has just taken words away by dragging them: they are about to come down in another place. */
-  const dragging = useRef(false);
+  const dragged = useRef('');
   const onType = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    if (ours.current === 'unheard') return;
     const el = e.currentTarget;
     const { inputType = '' } = e.nativeEvent as InputEvent;
-    const isMoved = dragging.current;
-    dragging.current = inputType === 'deleteByDrag';
-    const now = typing.current;
-    const back = inputType === 'historyUndo';
-    if (back || inputType === 'historyRedo') {
-      // The menu of the browser knows nothing of our steps: what it brings then belongs to another page.
-      if (back ? !now.undo : !now.redo) {
-        el.value = text;
-        return;
-      }
-      typing.current = { ...now, undo: !back || el.value !== set, redo: back || el.value !== now.last };
-      // A list that came as a step goes, and comes back, as one: with all that was decided about it.
-      const behind = store.pageBehind(back ? 'undo' : 'redo');
-      if (behind === undefined || el.value !== (behind?.text ?? rest)) return type(el.value);
-      setText(el.value);
-      setPushed(el.value);
-      if (back) store.undo();
-      else store.redo();
+    if (/^history(?:Undo|Redo)$/.test(inputType)) {
+      // The browser could not be kept from it. It knows only the letters, and nothing of what was done with the page.
+      el.value = text;
+      turn(inputType === 'historyRedo');
       return;
     }
+    const isMoved = dragged.current;
     // Some keyboards put in what was copied as if he had typed it, and what is dragged here comes so too.
-    if (!ours.current && !isMoved && /^insert(?:Text|CompositionText|ReplacementText|FromDrop)$/.test(inputType)) {
+    if (!isMoved && /^insert(?:Text|CompositionText|ReplacementText|FromDrop)$/.test(inputType)) {
       const to = el.selectionEnd;
       const end = text.length - (el.value.length - to);
       let start = 0;
       while (start < Math.min(end, to) && text[start] === el.value[start]) start += 1;
       const words = normalizeBreaks(el.value.slice(start, to));
       const isOne = words.split('\n').filter((s) => s.trim()).length < 2;
-      const count = isOne || text.slice(end) !== el.value.slice(to) ? 0 : putIn(el, text, [start, end], words);
+      const count = isOne || text.slice(end) !== el.value.slice(to) ? 0 : putIn([start, end], words);
       if (count > 0) {
         justPasted.current = true;
         setLine(-1);
@@ -310,9 +267,28 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
         return;
       }
     }
-    typing.current = { undo: true, redo: false, typed: true, last: normalizeBreaks(el.value), step: false };
+    const run = isMoved || letters.next(text, el.value, el.selectionEnd, inputType);
+    dragged.current = inputType === 'deleteByDrag' ? run : '';
     workHere();
-    type(el.value);
+    type(el.value, run);
+  };
+  // The menu of the browser, and the Undo of some keyboards, do what Ctrl+Z does.
+  const onHistory = useSteady((e: InputEvent) => {
+    if (!/^history(?:Undo|Redo)$/.test(e.inputType) || !e.cancelable) return;
+    e.preventDefault();
+    turn(e.inputType === 'historyRedo');
+  });
+  useEffect(() => {
+    const el = page.current;
+    el?.addEventListener('beforeinput', onHistory);
+    return () => el?.removeEventListener('beforeinput', onHistory);
+  }, [onHistory, narrow, side]);
+
+  /** What he has cut out of this page last: where he puts it in again it is what it was, with its number and all he has decided. */
+  const taken = useRef<{ noteId: string | null; words: string } | null>(null);
+  const onCut = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const { value, selectionStart, selectionEnd } = e.currentTarget;
+    if (selectionStart < selectionEnd) taken.current = { noteId: store.getSnapshot().noteId, words: value.slice(selectionStart, selectionEnd) };
   };
 
   const onPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
@@ -321,6 +297,15 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
     const el = e.currentTarget;
     const plain = e.clipboardData.getData('text/plain');
     const html = e.clipboardData.getData('text/html');
+    const { noteId, words } = taken.current ?? {};
+    if (words !== undefined && noteId === store.getSnapshot().noteId && normalizeBreaks(plain) === words && !text.includes(words.trim())) {
+      // Only moved. In the middle of a lesson it goes in as it stands.
+      const put = resting || whole ? putBack(text, [el.selectionStart, el.selectionEnd], words, data) : null;
+      if (!put) return;
+      e.preventDefault();
+      putText(put.text, put.caret);
+      return;
+    }
     const rows = rowsFromHtml(html) ?? (plain.includes('\t') ? rowsFromText(plain).map((r) => r.cells) : null);
     // Where a number waits, one lesson is pasted below it. What has a number of its own takes its place.
     const waits = waitsAt(text, data);
@@ -331,20 +316,17 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
       if (readable) {
         e.preventDefault();
         isList = true;
-        putOn(el, text, insertApart(text, from, to, readable), 'cells', 'The cells are on the page, as text.');
+        putOn(insertApart(text, from, to, readable), 'cells', 'The cells are on the page, as text.');
       }
     } else {
       const headed = withHeadings(normalizeBreaks(plain), html);
       const lessons = lessonsIn(headed, data);
       isList = lessons.length > 1;
       const takesPlace = from !== el.selectionStart && (isList || !!lessons[0]?.read.number);
-      if (putIn(el, text, [el.selectionStart, el.selectionEnd], headed) > 0) e.preventDefault();
+      if (putIn([el.selectionStart, el.selectionEnd], headed) > 0) e.preventDefault();
       else if (takesPlace || headed !== normalizeBreaks(plain)) {
         e.preventDefault();
-        // The line break behind the number stays: Chrome could not do it again after an Undo.
-        if (takesPlace) el.setSelectionRange(from, text.trimEnd().length);
-        insert(el, headed);
-        follow(el);
+        putText(text.slice(0, from) + headed + text.slice(takesPlace ? text.trimEnd().length : el.selectionEnd), from + headed.length);
       }
     }
     if (isList) lookSoon();
@@ -402,6 +384,27 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
     el.scrollTop = atEnd ? el.scrollHeight : known!.top;
   };
 
+  // Something was taken back or done again: he goes on at that place. When he has pressed a button for it, his next
+  // letter belongs on the page as well.
+  const seen = useRef(turns);
+  useLayoutEffect(() => {
+    const el = page.current;
+    if (seen.current === turns) return;
+    seen.current = turns;
+    if (!el) return;
+    const on = document.activeElement;
+    const was = el.value;
+    el.value = text;
+    const comes = !touch && on !== el && (!on || on === document.body || !!on.closest('.cp-toast-place, .cp-desk-steps'));
+    if (comes) el.focus({ preventScroll: true });
+    if (was === text) return comes ? comeBack() : undefined;
+    const at = endOfChange(was, text);
+    // On some phones a caret that is put somewhere brings the keyboard up.
+    if (!touch || on === el) el.setSelectionRange(at, at);
+    follow(el, at);
+  });
+  useText(page, text);
+
   const brought = useRef(startAt);
   const shown = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
@@ -421,20 +424,6 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
     waiting.current = [];
     for (const does of all) does();
   });
-
-  // He has pressed Undo in a message, or above the page, and writes on: his next letter belongs on the page.
-  const { turns } = store.getSnapshot();
-  const turned = useRef(turns);
-  useLayoutEffect(() => {
-    if (turned.current === turns) return;
-    turned.current = turns;
-    const on = document.activeElement;
-    if (touch || !page.current || (on && on !== document.body && !on.closest('.cp-toast-place, .cp-desk-steps'))) return;
-    comeBack();
-    page.current.focus({ preventScroll: true });
-    // Only when something was taken back or done again.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [turns]);
 
   // Lines break elsewhere on another width: where he writes stays in sight, also once all of it has found its place.
   useEffect(() => {
@@ -498,47 +487,29 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
       return;
     }
     if (key !== 'z' && key !== 'y') return;
-    const forward = key === 'y' || e.shiftKey;
-    const state = store.getSnapshot();
-    const steps = stepsOnPage(state);
-    // What he has discarded does not come back into the middle of what he wrote after that.
-    const isOver = !forward && isClearing(steps.undo) && !state.withPage.undo;
-    const step = forward ? steps.redo : isOver ? null : steps.undo;
-    const now = typing.current;
-    // What he typed, the field itself takes back and does again; what was done with the page since goes before that.
-    if (forward ? now.redo : now.undo && !(now.step && step)) return;
-    // It has nothing more of this page. Then come the steps: on an unfinished page its own, else those of the
-    // book that the page shows, but never by one Ctrl+Z too many after his own letters.
     e.preventDefault();
-    if (!step || (!isPageStep(step) && now.typed && !now.step && !(forward && draft))) return;
-    if (forward) store.redo();
-    else store.undo();
-    typing.current.step = forward;
+    turn(key === 'y' || e.shiftKey, e.repeat);
   };
 
-  // Wherever he pressed last, on a card or beside it: as long as the page is unfinished
-  // Ctrl+Z speaks of the page, never of the lessons that went into the book before.
+  // Wherever he pressed last, on a card or beside it: Ctrl+Z speaks of the page, never of the lessons that went into
+  // the book before he began to write.
   const onKeyBeside = useSteady((e: KeyboardEvent) => {
     const el = e.target as HTMLElement | null;
     const isField = !!el?.closest?.('textarea, select, [contenteditable], input:not([type=checkbox])');
-    if (!store.getSnapshot().draft || isField || !(e.ctrlKey || e.metaKey) || e.altKey || document.querySelector('[aria-modal="true"]')) return;
+    if (isField || !(e.ctrlKey || e.metaKey) || e.altKey || document.querySelector('[aria-modal="true"]')) return;
     const key = commandOf(e).toLowerCase();
     if (key !== 'z' && key !== 'y') return;
     e.preventDefault();
     e.stopPropagation();
-    const { undo, redo } = stepsOnPage(store.getSnapshot());
-    if (key === 'y' || e.shiftKey) {
-      if (redo) store.redo();
-    } else if (undo) store.undo();
+    turn(key === 'y' || e.shiftKey, e.repeat);
   });
   useEffect(() => {
     window.addEventListener('keydown', onKeyBeside, true);
     return () => window.removeEventListener('keydown', onKeyBeside, true);
   }, [onKeyBeside]);
 
-  const undoable = stepsOnPage(store.getSnapshot()).undo;
   // What was done elsewhere in the book is not offered here: he would not see what it takes back.
-  const takeBack = draft || added || isPageStep(undoable) ? undoable : null;
+  const takeBack = draft || added || !isBook(onPage.undo) ? onPage.undo : null;
 
   const add = (
     <button type="button" className="cp-btn cp-btn-primary" disabled={total === 0 || locked} onClick={apply}>
@@ -618,6 +589,7 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
         aria-label="Your page"
         placeholder={`${data.lessons.length > 0 ? '' : `${nextOnPage('', data)}\n“When you’re sad, learn something.”\n— Merlin\nThemes: learning\n\n`}Paste or type as many lessons as you like. You see each one before it goes into the book.`}
         onChange={onType}
+        onCut={onCut}
         onPaste={onPaste}
         onPointerDown={() => {
           justPasted.current = false;
@@ -645,7 +617,7 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
           )}
         </ErrorBoundary>
       )}
-      {blank && !narrow && <Examples onTry={(t) => { type(t); writeOn(); }} />}
+      {blank && !narrow && <Examples onTry={(t) => { type(t, letters.alone()); writeOn(); }} />}
     </div>
   );
 
@@ -665,15 +637,20 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
             </button>
           )}
           {takeBack && (
-            <button type="button" className="cp-icon-btn" onClick={() => store.undo()} aria-label={`Undo: ${takeBack}`}>
+            <button type="button" className="cp-icon-btn" onClick={() => turn(false)} aria-label={`Undo: ${takeBack}`}>
               <UndoIcon size={16} />
+            </button>
+          )}
+          {onPage.redo && (
+            <button type="button" className="cp-icon-btn" onClick={() => turn(true)} aria-label={`Redo: ${onPage.redo}`}>
+              <RedoIcon size={16} />
             </button>
           )}
         </div>
       )}
       <div className={narrow ? 'cp-write-one' : 'cp-write-two'}>
         {(!narrow || side === 'page') && paper}
-        {narrow && side === 'page' && blank && <Examples onTry={(t) => { type(t); setSide('read'); }} />}
+        {narrow && side === 'page' && blank && <Examples onTry={(t) => { type(t, letters.alone()); setSide('read'); }} />}
         {(!narrow || side === 'read') && understood}
       </div>
       {foot}
@@ -683,23 +660,47 @@ export function Write({ store, data, draft, locked, startAt, bare, onBare, onAll
 
 const newsIn = ({ added, changed }: Applied) => added.length + changed.length;
 
-/**
- * The lines in which two texts differ, for putting the new ones in the place
- * of the old ones. Whole lines, so that Undo and Redo leave the caret at the
- * beginning of one. And never the last line break of the field: Chrome forgets
- * a line when it does such a change again.
- */
-function linesBetween(was: string, now: string): { from: number; to: number; lines: string; page: string } {
-  const goal = was.endsWith('\n') && !now.endsWith('\n') ? `${now}\n` : now;
-  const least = Math.min(was.length, goal.length);
-  let from = 0;
-  while (from < least && was[from] === goal[from]) from += 1;
-  from = was.slice(0, from).lastIndexOf('\n') + 1;
+/** A step that has changed the book, not only the page. */
+const isBook = (label: string | null) => !!label && !isPageStep(label) && !Object.values<string>(ON_THE_PAGE).includes(label);
+
+/** Where a text goes on being the same after the place at which another one has changed into it. */
+function endOfChange(was: string, now: string): number {
+  const least = Math.min(was.length, now.length);
+  let start = 0;
+  while (start < least && was[start] === now[start]) start += 1;
   let same = 0;
-  while (same < least - from && was[was.length - 1 - same] === goal[goal.length - 1 - same]) same += 1;
-  const end = was.slice(was.length - same);
-  const rest = end.includes('\n') ? end.length - end.indexOf('\n') : 0;
-  return { from, to: was.length - rest, lines: goal.slice(from, goal.length - rest), page: goal };
+  while (same < least - start && was[was.length - 1 - same] === now[now.length - 1 - same]) same += 1;
+  return now.length - same;
+}
+
+/** So long he may stop to think, and what he types is still the same run of letters. */
+const PAUSE = 1000;
+const LONG_RUN = 40;
+
+/**
+ * Which letters belong together, so that Undo takes back neither one by one
+ * nor all at once: what he types at one place without a pause, up to a new
+ * line; what he deletes there; and everything that comes in one piece.
+ */
+function newLetters() {
+  let [count, kind, at, time, long] = [0, '', -1, 0, 0];
+  const alone = () => {
+    kind = '';
+    return `typing ${(count += 1)}`;
+  };
+  const next = (was: string, now: string, caret: number, inputType: string): string => {
+    const more = now.length - was.length;
+    const from = caret - more;
+    const isIn = more > 0 && was.slice(0, from) === now.slice(0, from) && was.slice(from) === now.slice(caret);
+    const isOut = more < 0 && was.slice(0, caret) === now.slice(0, caret) && was.slice(from) === now.slice(caret);
+    const words = isIn ? now.slice(from, caret) : '';
+    const new_ = !/^(?:insert(?:Text|CompositionText)|deleteContent(?:Backward|Forward))$/.test(inputType) || words.includes('\n') ? '' : isIn ? 'in' : isOut ? 'out' : '';
+    const goesOn = !!new_ && new_ === kind && Date.now() - time < PAUSE && (at === from || (isOut && at === caret)) && !(long >= LONG_RUN && /\s$/.test(was.slice(0, from)) && isIn);
+    if (!goesOn) [count, long] = [count + 1, 0];
+    [kind, at, time, long] = [new_, caret, Date.now(), long + Math.abs(more)];
+    return `typing ${count}`;
+  };
+  return { alone, next };
 }
 
 /** Beside the year as it is: what can be done with this page. */
@@ -807,13 +808,13 @@ function topOf(el: HTMLTextAreaElement, at: number): number {
   return top;
 }
 
-/** Brings the caret into sight. The browser does it for what is typed, not for what is put in from here. */
-function follow(el: HTMLTextAreaElement) {
-  if (!el.value.slice(el.selectionEnd).trim()) {
+/** Brings the caret into sight, or another place. The browser does it for what is typed, not for what is put in from here. */
+function follow(el: HTMLTextAreaElement, at = el.selectionEnd) {
+  if (!el.value.slice(at).trim()) {
     el.scrollTop = el.scrollHeight;
     return;
   }
-  const top = topOf(el, el.selectionEnd);
+  const top = topOf(el, at);
   if (top < el.scrollTop || top > el.scrollTop + el.clientHeight * 0.8) el.scrollTop = Math.max(0, top - el.clientHeight / 2);
 }
 
